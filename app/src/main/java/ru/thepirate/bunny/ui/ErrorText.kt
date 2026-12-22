@@ -21,5 +21,7 @@ fun errorText(error: UiError): String = when (error) {
         stringResource(R.string.error_server)
     }
     UiError.Timeout -> stringResource(R.string.error_timeout)
+    UiError.NotBound -> stringResource(R.string.error_no_bound_pc)
+    UiError.SessionBusy -> stringResource(R.string.error_session_busy)
     UiError.Unknown -> stringResource(R.string.error_unknown)
 }

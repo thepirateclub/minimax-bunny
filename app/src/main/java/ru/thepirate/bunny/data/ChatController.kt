@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeout
 class ChatController internal constructor(
     private val owner: BunnyController,
     private val api: CloudApi,
-) {
+) : ChatUiController, ModelPicker {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
@@ -25,11 +25,11 @@ class ChatController internal constructor(
     private var modelsJob: Job? = null
     private var localCounter = 0L
 
-    var modelsState by mutableStateOf<ModelsUiState>(ModelsUiState.Idle)
+    override var modelsState by mutableStateOf<ModelsUiState>(ModelsUiState.Idle)
         private set
-    var selectedModel by mutableStateOf<CloudModel?>(null)
+    override var selectedModel by mutableStateOf<CloudModel?>(null)
         private set
-    val conversations = mutableStateMapOf<String, ConversationState>()
+    override val conversations = mutableStateMapOf<String, ConversationState>()
 
     /** Сброс при выходе из аккаунта или истечении входа. */
     fun reset() {
@@ -47,11 +47,11 @@ class ChatController internal constructor(
         localCounter = 0L
     }
 
-    fun ensureModelsLoaded() {
+    override fun ensureModelsLoaded() {
         if (modelsState is ModelsUiState.Idle) loadModels()
     }
 
-    fun loadModels() {
+    override fun loadModels() {
         if (owner.authState !is AuthUiState.LoggedIn) return
         modelsJob?.cancel()
         modelsState = ModelsUiState.Loading
@@ -72,22 +72,22 @@ class ChatController internal constructor(
         }
     }
 
-    fun selectModel(model: CloudModel) {
+    override fun selectModel(model: CloudModel) {
         if (conversations.values.any { it.sending }) return
         selectedModel = model
     }
 
-    fun updateDraft(key: String, text: String) {
+    override fun updateDraft(key: String, text: String) {
         update(key) { it.copy(draft = text) }
     }
 
-    fun ensureConversationLoaded(key: String, sessionId: String) {
+    override fun ensureConversationLoaded(key: String, sessionId: String) {
         val state = conversations[key]
         if (state != null && (state.historyLoaded || state.loadingHistory)) return
         loadHistory(key, sessionId)
     }
 
-    fun loadHistory(key: String, sessionId: String) {
+    override fun loadHistory(key: String, sessionId: String) {
         if (sessionId.isBlank()) {
             update(key) { it.copy(historyError = UiError.InvalidResponse, historyLoaded = true) }
             return
@@ -119,7 +119,7 @@ class ChatController internal constructor(
         }
     }
 
-    fun loadOlder(key: String, sessionId: String) {
+    override fun loadOlder(key: String, sessionId: String) {
         val current = conversations[key] ?: return
         if (current.loadingOlder || !current.hasMore) return
         val cursor = current.nextCursor ?: return
@@ -148,7 +148,7 @@ class ChatController internal constructor(
         }
     }
 
-    fun sendMessage(key: String, knownSessionId: String? = null) {
+    override fun sendMessage(key: String, knownSessionId: String?) {
         val state = conversations[key] ?: ConversationState()
         if (state.sending) return
         if (knownSessionId != null && (!state.historyLoaded || state.sessionId != knownSessionId)) return
@@ -157,7 +157,7 @@ class ChatController internal constructor(
         startSend(key, text, knownSessionId, null, null)
     }
 
-    fun retry(key: String) {
+    override fun retry(key: String) {
         val state = conversations[key] ?: return
         if (state.sending) return
         val text = state.failedUserText ?: return
@@ -172,7 +172,7 @@ class ChatController internal constructor(
     }
 
     /** Останавливает ответ: частичный текст остаётся, пустой placeholder убирается. */
-    fun stop(key: String) {
+    override fun stop(key: String) {
         val state = conversations[key] ?: return
         if (!state.sending) return
         sendJobs.remove(key)?.cancel()
@@ -202,7 +202,7 @@ class ChatController internal constructor(
     }
 
     /** Перезапрос ответа: последний ответ Bunny заменяется новым на тот же вопрос. */
-    fun regenerate(key: String, assistantMessageId: String) {
+    override fun regenerate(key: String, assistantMessageId: String) {
         val state = conversations[key] ?: return
         if (state.sending) return
         val index = state.messages.indexOfLast { it.id == assistantMessageId }
@@ -219,7 +219,7 @@ class ChatController internal constructor(
     }
 
     /** Новый общий чат: текущая переписка очищается, выбранная модель остаётся. */
-    fun newChat(key: String) {
+    override fun newChat(key: String) {
         sendJobs.remove(key)?.cancel()
         historyJobs.remove(key)?.cancel()
         olderJobs.remove(key)?.cancel()

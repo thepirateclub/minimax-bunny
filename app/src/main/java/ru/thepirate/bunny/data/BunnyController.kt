@@ -62,6 +62,9 @@ class BunnyController private constructor(context: Context) {
     /** Привязка к ПК через Remote Control. */
     val rc = RcController(context.applicationContext, this)
 
+    /** Диалоги Bunny на привязанном ПК и переписка в них. */
+    val rcChat = RcChatController(context.applicationContext, this)
+
     init {
         if (store.load() != null) {
             authState = AuthUiState.LoggedIn
@@ -135,6 +138,7 @@ class BunnyController private constructor(context: Context) {
         agentName = null
         chat.reset()
         rc.reset()
+        rcChat.reset()
         sessionsState = SessionsUiState.Idle
         authState = AuthUiState.LoggedIn
         loadSessions()
@@ -151,6 +155,7 @@ class BunnyController private constructor(context: Context) {
         sessionsState = SessionsUiState.Idle
         chat.reset()
         rc.reset()
+        rcChat.reset()
         if (tokens != null) {
             scope.launch {
                 try {
@@ -289,6 +294,7 @@ class BunnyController private constructor(context: Context) {
         agentName = null
         chat.reset()
         rc.reset()
+        rcChat.reset()
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
     }
@@ -296,10 +302,12 @@ class BunnyController private constructor(context: Context) {
     internal fun mapError(e: Exception): UiError = when (e) {
         is AuthRequiredException -> UiError.AuthRequired
         is NoAgentException -> UiError.NoAgent
+        is NotBoundException -> UiError.NotBound
         is NetworkFailure -> UiError.Network
         is InvalidResponseException -> UiError.InvalidResponse
         is CloudApiException -> when {
             e.status == 401 -> UiError.AuthRequired
+            e.upstreamCode == "local_session_busy" -> UiError.SessionBusy
             e.baseCode != null -> UiError.Server(e.baseCode)
             e.serverMessage != null -> UiError.Upstream(e.serverMessage)
             else -> UiError.Http(e.status)

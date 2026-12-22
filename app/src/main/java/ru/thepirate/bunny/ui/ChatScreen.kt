@@ -51,7 +51,9 @@ import ru.thepirate.bunny.data.SessionsUiState
 fun ChatScreen(controller: BunnyController, onOpenChats: () -> Unit) {
     when (controller.authState) {
         AuthUiState.LoggedIn -> ConversationScreen(
-            controller = controller,
+            chat = controller.chat,
+            modelPicker = controller.chat,
+            loggedIn = true,
             chatKey = ChatController.NEW_CHAT_KEY,
             sessionId = null,
             onOpenChats = onOpenChats,

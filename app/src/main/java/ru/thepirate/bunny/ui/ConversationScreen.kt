@@ -43,24 +43,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
-import ru.thepirate.bunny.data.AuthUiState
-import ru.thepirate.bunny.data.BunnyController
-import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.ChatMessage
+import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
+import ru.thepirate.bunny.data.ModelPicker
 import ru.thepirate.bunny.data.UiError
 
-/** Общий чат с Bunny или переписка в старом облачном чате. */
+/** Переписка с Bunny: общий облачный чат, старый облачный чат или диалог на ПК. */
 @Composable
 fun ConversationScreen(
-    controller: BunnyController,
+    chat: ChatUiController,
+    modelPicker: ModelPicker?,
+    loggedIn: Boolean,
     chatKey: String,
     sessionId: String?,
     onOpenChats: (() -> Unit)?,
-    onNewChat: () -> Unit,
+    onNewChat: (() -> Unit)?,
     onSessionExpired: () -> Unit,
 ) {
-    val loggedIn = controller.authState is AuthUiState.LoggedIn
     LaunchedEffect(loggedIn) {
         if (!loggedIn) onSessionExpired()
     }
@@ -69,9 +69,8 @@ fun ConversationScreen(
         Box(Modifier.fillMaxSize())
         return
     }
-    val chat = controller.chat
     LaunchedEffect(chatKey, sessionId) {
-        chat.ensureModelsLoaded()
+        modelPicker?.ensureModelsLoaded()
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
@@ -120,6 +119,7 @@ fun ConversationScreen(
         SendErrorBar(chat, chatKey, state)
         ChatInputBar(
             chat = chat,
+            modelPicker = modelPicker,
             key = chatKey,
             sessionId = sessionId,
             state = state,
@@ -132,7 +132,7 @@ fun ConversationScreen(
 
 @Composable
 private fun MessageList(
-    chat: ChatController,
+    chat: ChatUiController,
     key: String,
     sessionId: String?,
     state: ConversationState,
@@ -171,7 +171,8 @@ private fun MessageList(
             val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
             MessageItem(
                 message = message,
-                canRegenerate = message.role == "assistant" &&
+                canRegenerate = chat.supportsRegenerate &&
+                    message.role == "assistant" &&
                     revIndex == 0 &&
                     precedingUser != null &&
                     !state.sending,
@@ -355,7 +356,7 @@ private fun ActionIconButton(icon: ImageVector, description: String, onClick: ()
 
 @Composable
 private fun HistoryError(
-    chat: ChatController,
+    chat: ChatUiController,
     key: String,
     sessionId: String,
     error: UiError,
@@ -374,7 +375,7 @@ private fun HistoryError(
 }
 
 @Composable
-private fun SendErrorBar(chat: ChatController, key: String, state: ConversationState) {
+private fun SendErrorBar(chat: ChatUiController, key: String, state: ConversationState) {
     val error = state.sendError
     if (error != null) {
         Column(
@@ -400,7 +401,7 @@ private fun SendErrorBar(chat: ChatController, key: String, state: ConversationS
 }
 
 @Composable
-private fun OlderRow(chat: ChatController, key: String, sessionId: String, state: ConversationState) {
+private fun OlderRow(chat: ChatUiController, key: String, sessionId: String, state: ConversationState) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

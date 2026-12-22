@@ -71,5 +71,7 @@ sealed interface UiError {
     data class Server(val code: Int?) : UiError
     data class Upstream(val text: String) : UiError
     data object Timeout : UiError
+    data object NotBound : UiError
+    data object SessionBusy : UiError
     data object Unknown : UiError
 }

@@ -43,20 +43,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
-import ru.thepirate.bunny.data.ChatController
+import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
+import ru.thepirate.bunny.data.ModelPicker
 import ru.thepirate.bunny.data.ModelsUiState
 
 /** Нижняя плашка ввода: поле, плюс, список чатов, выбор модели, отправка и подпись. */
 @Composable
 fun ChatInputBar(
-    chat: ChatController,
+    chat: ChatUiController,
+    modelPicker: ModelPicker?,
     key: String,
     sessionId: String?,
     state: ConversationState,
     enabled: Boolean,
     onOpenChats: (() -> Unit)?,
-    onNewChat: () -> Unit,
+    onNewChat: (() -> Unit)?,
 ) {
     val canSend = enabled && state.draft.isNotBlank() && !state.sending
     val send: () -> Unit = { if (canSend) chat.sendMessage(key, sessionId) }
@@ -104,7 +106,9 @@ fun ChatInputBar(
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NewChatMenu(enabled = enabled && !state.sending, onNewChat = onNewChat)
+                    if (onNewChat != null) {
+                        NewChatMenu(enabled = enabled && !state.sending, onNewChat = onNewChat)
+                    }
                     if (onOpenChats != null) {
                         RoundIconButton(
                             icon = ChatIcons.Chats,
@@ -113,7 +117,9 @@ fun ChatInputBar(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    ModelSelector(chat, state.sending)
+                    if (modelPicker != null) {
+                        ModelSelector(modelPicker, state.sending)
+                    }
                     Spacer(Modifier.width(4.dp))
                     SendStopButton(
                         sending = state.sending,
@@ -222,9 +228,9 @@ private fun SendStopButton(
 }
 
 @Composable
-private fun ModelSelector(chat: ChatController, sending: Boolean) {
-    val state = chat.modelsState
-    val selected = chat.selectedModel
+private fun ModelSelector(picker: ModelPicker, sending: Boolean) {
+    val state = picker.modelsState
+    val selected = picker.selectedModel
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(sending) {
         if (sending) expanded = false
@@ -254,7 +260,7 @@ private fun ModelSelector(chat: ChatController, sending: Boolean) {
                 ModelsUiState.Idle -> {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_model_loading)) },
-                        onClick = { chat.loadModels() },
+                        onClick = { picker.loadModels() },
                     )
                 }
 
@@ -268,11 +274,11 @@ private fun ModelSelector(chat: ChatController, sending: Boolean) {
                 is ModelsUiState.Failed -> {
                     DropdownMenuItem(
                         text = { Text(errorText(state.error)) },
-                        onClick = { chat.loadModels() },
+                        onClick = { picker.loadModels() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_retry)) },
-                        onClick = { chat.loadModels() },
+                        onClick = { picker.loadModels() },
                     )
                 }
 
@@ -290,7 +296,7 @@ private fun ModelSelector(chat: ChatController, sending: Boolean) {
                         DropdownMenuItem(
                             text = { Text(model.displayName) },
                             onClick = {
-                                chat.selectModel(model)
+                                picker.selectModel(model)
                                 expanded = false
                             },
                             enabled = !sending,

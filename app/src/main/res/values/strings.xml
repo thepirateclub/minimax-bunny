@@ -68,6 +68,8 @@
     <string name="error_invalid_response">The server returned an unexpected response.</string>
     <string name="error_no_agent">This account has no Bunny cloud agent.</string>
     <string name="error_timeout">Bunny did not respond in time.</string>
+    <string name="error_no_bound_pc">No PC is paired yet. Pair it on Remote control (PC).</string>
+    <string name="error_session_busy">The chat is busy on the PC. Wait until the answer finishes, then try again.</string>
     <string name="error_unknown">Something went wrong.</string>
 
     <string name="messages_load_older">Load older messages</string>
@@ -81,7 +83,11 @@
     <string name="rc_checking">Checking…</string>
     <string name="rc_refresh">Refresh</string>
     <string name="rc_bound_title">PC connected</string>
-    <string name="rc_bound_hint">PC chats will appear here next.</string>
+    <string name="rc_bound_hint">Pick a chat from the PC to continue it here.</string>
+    <string name="rc_sessions_title">Chats on the PC</string>
+    <string name="rc_sessions_empty">No chats on the PC yet.</string>
+    <string name="rc_sessions_running">Running on PC</string>
+    <string name="nav_menu_open">Open menu</string>
     <string name="rc_unknown_device">PC</string>
     <string name="rc_device_online">Online</string>
     <string name="rc_device_offline">Offline</string>

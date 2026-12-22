@@ -8,6 +8,11 @@ import androidx.compose.ui.unit.dp
 
 /** Векторные иконки чата без внешних библиотек иконок. */
 object ChatIcons {
+    val Menu: ImageVector = icon(
+        "Menu",
+        "M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z",
+    )
+
     val Add: ImageVector = icon("Add", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
 
     val ArrowUp: ImageVector = icon(
