@@ -1,0 +1,64 @@
+package ru.thepirate.bunny.data
+
+data class TokenSet(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtMs: Long,
+    val scope: String,
+)
+
+data class DeviceAuthorization(
+    val deviceCode: String,
+    val userCode: String,
+    val verificationUri: String,
+    val verificationUriComplete: String?,
+    val expiresInSec: Int,
+    val intervalSec: Int,
+)
+
+data class CloudAgent(val name: String, val role: String?)
+
+data class CloudSession(
+    val sessionId: String,
+    val title: String,
+    val agentName: String?,
+    val createdAtMs: Long?,
+    val updatedAtMs: Long?,
+    val archived: Boolean,
+    val status: String?,
+)
+
+data class CloudToolCall(
+    val toolName: String,
+    val toolCallId: String,
+    val status: Int?,
+    val args: String?,
+    val result: String?,
+)
+
+data class CloudMessage(
+    val msgId: String,
+    val role: String,
+    val timestampMs: Long?,
+    val content: String,
+    val msgType: Int?,
+    val toolCalls: List<CloudToolCall>,
+)
+
+data class CloudPage<T>(
+    val items: List<T>,
+    val nextCursor: String?,
+    val hasMore: Boolean,
+)
+
+sealed interface UiError {
+    data object Network : UiError
+    data object AuthRequired : UiError
+    data object InvalidResponse : UiError
+    data object NoAgent : UiError
+    data object LoginDenied : UiError
+    data object LoginExpired : UiError
+    data class Http(val status: Int) : UiError
+    data class Server(val code: Int?) : UiError
+    data object Unknown : UiError
+}

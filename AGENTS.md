@@ -1,6 +1,6 @@
 # MiniMax Bunny
 
-Неофициальное Android-приложение с функционалом Bunny (общий чат, workbench, tasks, настройки моделей и расписаний). На текущем этапе это каркас: только экраны-заглушки и переходы между ними, без сети, данных, авторизации и фоновых сервисов.
+Неофициальное Android-приложение с функционалом Bunny (общий чат, workbench, tasks, настройки моделей и расписаний). В разделе Chat реализованы вход в аккаунт MiniMax, загрузка облачных чатов и чтение сообщений выбранного чата; Workbench, Tasks и экраны настроек пока заглушки.
 
 ## Стек
 
@@ -42,18 +42,22 @@
 - `app/src/main/java/ru/thepirate/bunny/ui/BunnyApp.kt` - маршруты, `NavHost`, верхняя и нижняя панели.
 - `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - пустые экраны-заглушки и список настроек.
 - `app/src/main/java/ru/thepirate/bunny/ui/theme/Theme.kt` - тема Material 3.
+- `app/src/main/java/ru/thepirate/bunny/data/` - сеть и состояние: `OAuthClient.kt` (OAuth device flow), `CloudApi.kt` (облачные чаты и сообщения), `BunnyController.kt` (состояние входа и загрузки), `SessionStore.kt` (токены в приватных SharedPreferences), `Http.kt`, `Json.kt`, `Models.kt`.
+- `app/src/main/java/ru/thepirate/bunny/ui/ChatScreen.kt` - вход, экран ожидания подтверждения и список чатов; `MessagesScreen.kt` - сообщения чата; `ErrorText.kt`, `Format.kt` - тексты ошибок и дат.
 - `app/src/main/res/mipmap-*` - иконка приложения: сгенерирована на основе аватара Bunny из ПК-версии MiniMax Code (`app.asar`, `out/_next/static/media/bunny-avatar.7c122f54.png`, 498x498); adaptive foreground 432x432 с персонажем в зоне 66dp, фон - радиальный градиент `drawable/ic_launcher_background.xml` (небесно-голубой: `#F4FAFF` в центре, `#6FB7EA` на краю 36dp).
 
 ## Экраны
 
-- Chat (общий чат) - стартовый экран, пустой.
+- Chat (общий чат) - стартовый экран: если вход не выполнен, предлагает войти через код и ссылку в браузере; после входа показывает облачные чаты аккаунта MiniMax с обновлением, постраничной загрузкой, состояниями загрузки и ошибок. Нажатие на чат открывает его сообщения.
 - Workbench - пустой.
 - Tasks - пустой.
 - Settings - список пунктов: Model mode, Bunny assistant model, Task model, Schedule task. Каждый пункт открывает пустой экран с заголовком и кнопкой возврата.
 
 ## Правила
 
-- В приложении только функционал Bunny; не добавлять сеть, авторизацию, фоновые сервисы, аналитику и сторонние SDK без явной просьбы.
+- В приложении только функционал Bunny; не добавлять фоновые сервисы, аналитику и сторонние SDK без явной просьбы. Сеть и вход разрешены только для аккаунта MiniMax и облачных чатов Bunny.
+- Вход: OAuth 2.0 Device Authorization Flow с PKCE S256 (`client_id=mcode-public`, `scope=agent.default`, `audience=agent-backend`) на `https://account.minimax.io/oauth2/*`; логин, пароль и код подтверждения вводит только пользователь в браузере. Токены хранятся только в приватных SharedPreferences (`bunny_auth`) и не логируются; токены с ПК не копировать.
+- Облачные чаты: `https://code.minimax.io/minimax-cloud/api/v1/...` (`agent`, `agent/{name}/session`, `session/{id}/message`) с Bearer-токеном и подписью `x-timestamp`/`x-signature` (MD5, как в ПК-версии), `client=desktop`; при 401 один раз обновить токен. Локальные API ПК-версии (`/minimax-desktop/...`) в приложении не использовать.
 - Не добавлять признаки официального продукта MiniMax: идентификатор пакета `ru.thepirate.bunny`, название на экране MiniMax Bunny.
 - Файлы кода - до 500 строк; UI-строки держать в `res/values/strings.xml`.
 - Коммиты - в ветку `main`, push не делать без разрешения.

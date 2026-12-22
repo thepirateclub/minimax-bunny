@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,15 +18,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.BunnyController
 
 object Routes {
     const val CHAT = "chat"
@@ -36,6 +42,10 @@ object Routes {
     const val BUNNY_ASSISTANT_MODEL = "settings/bunny_assistant_model"
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
+    const val CHAT_SESSION = "chat/session/{sessionId}"
+    const val ARG_SESSION_ID = "sessionId"
+
+    fun chatSession(sessionId: String): String = "chat/session/${Uri.encode(sessionId)}"
 }
 
 private data class TopLevelItem(val route: String, @param:StringRes val titleRes: Int)
@@ -67,11 +77,19 @@ fun BunnyApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.CHAT
     val isTopLevel = topLevelItems.any { it.route == currentRoute }
+    val context = LocalContext.current
+    val controller = remember { BunnyController.get(context) }
+    val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
+    val screenTitle = if (currentRoute == Routes.CHAT_SESSION) {
+        controller.sessionTitle(sessionId) ?: stringResource(R.string.nav_chat)
+    } else {
+        stringResource(titleFor(currentRoute))
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(titleFor(currentRoute))) },
+                title = { Text(screenTitle) },
                 navigationIcon = {
                     if (!isTopLevel) {
                         IconButton(onClick = { navController.navigateUp() }) {
@@ -115,7 +133,12 @@ fun BunnyApp() {
             startDestination = Routes.CHAT,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(Routes.CHAT) { EmptyScreen() }
+            composable(Routes.CHAT) {
+                ChatScreen(
+                    controller = controller,
+                    onOpenSession = { session -> navController.navigate(Routes.chatSession(session.sessionId)) },
+                )
+            }
             composable(Routes.WORKBENCH) { EmptyScreen() }
             composable(Routes.TASKS) { EmptyScreen() }
             composable(Routes.SETTINGS) {
@@ -125,6 +148,13 @@ fun BunnyApp() {
             composable(Routes.BUNNY_ASSISTANT_MODEL) { EmptyScreen() }
             composable(Routes.TASK_MODEL) { EmptyScreen() }
             composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
+            composable(
+                route = Routes.CHAT_SESSION,
+                arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
+            ) { entry ->
+                val sessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
+                MessagesScreen(controller = controller, sessionId = sessionId)
+            }
         }
     }
 }
