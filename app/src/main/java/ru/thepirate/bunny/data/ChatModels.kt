@@ -21,6 +21,7 @@ data class ChatMessage(
     val thinkingCount: Int = 0,
     val toolCalls: List<ChatToolCall> = emptyList(),
     val timestampMs: Long? = null,
+    val durationMs: Long? = null,
     val streaming: Boolean = false,
 )
 

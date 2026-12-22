@@ -99,7 +99,7 @@ class ChatController internal constructor(
                 val page = owner.authorized { token ->
                     api.listMessages(token, sessionId, null, HISTORY_PAGE_SIZE)
                 }
-                val mapped = page.items.mapNotNull { mapHistory(it) }.distinctBy { it.id }
+                val mapped = page.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
                 update(key) {
                     it.copy(
                         sessionId = sessionId,
@@ -130,7 +130,7 @@ class ChatController internal constructor(
                 val page = owner.authorized { token ->
                     api.listMessages(token, sessionId, cursor, HISTORY_PAGE_SIZE)
                 }
-                val mapped = page.items.mapNotNull { mapHistory(it) }.distinctBy { it.id }
+                val mapped = page.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
                 update(key) { base ->
                     base.copy(
                         messages = (mapped + base.messages).distinctBy { it.id },
@@ -182,7 +182,11 @@ class ChatController internal constructor(
             fresh.messages
         } else if (streaming.content.isNotBlank() || streaming.toolCalls.isNotEmpty() || streaming.thinkingCount > 0) {
             fresh.messages.map {
-                if (it.id == streaming.id) it.copy(streaming = false) else it
+                if (it.id == streaming.id) {
+                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                } else {
+                    it
+                }
             }
         } else {
             fresh.messages.filterNot { it.id == streaming.id }
@@ -195,6 +199,31 @@ class ChatController internal constructor(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
         )
+    }
+
+    /** Перезапрос ответа: последний ответ Bunny заменяется новым на тот же вопрос. */
+    fun regenerate(key: String, assistantMessageId: String) {
+        val state = conversations[key] ?: return
+        if (state.sending) return
+        val index = state.messages.indexOfLast { it.id == assistantMessageId }
+        if (index <= 0) return
+        if (state.messages[index].role != "assistant") return
+        val user = state.messages.getOrNull(index - 1)?.takeIf { it.role == "user" } ?: return
+        startSend(
+            key = key,
+            text = user.content,
+            knownSessionId = state.sessionId,
+            existingUserMessageId = user.id,
+            dropAssistantId = assistantMessageId,
+        )
+    }
+
+    /** Новый общий чат: текущая переписка очищается, выбранная модель остаётся. */
+    fun newChat(key: String) {
+        sendJobs.remove(key)?.cancel()
+        historyJobs.remove(key)?.cancel()
+        olderJobs.remove(key)?.cancel()
+        conversations.remove(key)
     }
 
     private fun startSend(
@@ -361,7 +390,11 @@ class ChatController internal constructor(
         )
         if (error == null && hasPartial) {
             val messages = state.messages.map {
-                if (it.id == assistantId) it.copy(streaming = false) else it
+                if (it.id == assistantId) {
+                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                } else {
+                    it
+                }
             }
             conversations[key] = state.copy(
                 messages = messages,
@@ -376,7 +409,11 @@ class ChatController internal constructor(
         val effectiveError = error ?: UiError.InvalidResponse
         val messages = if (hasPartial) {
             state.messages.map {
-                if (it.id == assistantId) it.copy(streaming = false) else it
+                if (it.id == assistantId) {
+                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                } else {
+                    it
+                }
             }
         } else {
             state.messages.filterNot { it.id == assistantId }
@@ -400,87 +437,13 @@ class ChatController internal constructor(
         conversations[key] = state.copy(messages = messages)
     }
 
-    private fun upsertToolCall(calls: List<ChatToolCall>, update: StreamToolCall): List<ChatToolCall> {
-        val id = update.id?.takeIf { it.isNotBlank() }
-            ?: update.name?.takeIf { it.isNotBlank() }
-            ?: return calls
-        val index = calls.indexOfLast { it.id == id }
-        val existing = if (index >= 0) calls[index] else null
-        val args = when {
-            update.argsDelta != null -> existing?.args.orEmpty() + update.argsDelta
-            update.args != null -> update.args
-            else -> existing?.args
-        }
-        val merged = ChatToolCall(
-            id = id,
-            name = update.name?.takeIf { it.isNotBlank() } ?: existing?.name.orEmpty(),
-            status = update.status ?: existing?.status,
-            args = args,
-        )
-        return if (index >= 0) {
-            calls.toMutableList().also { it[index] = merged }
-        } else {
-            calls + merged
-        }
-    }
-
-    private fun toChatToolCall(call: StreamToolCall, fallbackId: String): ChatToolCall {
-        val id = call.id?.takeIf { it.isNotBlank() }
-            ?: call.name?.takeIf { it.isNotBlank() }
-            ?: fallbackId
-        return ChatToolCall(
-            id = id,
-            name = call.name.orEmpty(),
-            status = call.status,
-            args = call.args,
-        )
-    }
-
-    private fun mapHistory(message: CloudMessage): ChatMessage? {
-        val role = message.role.lowercase()
-        if (role != "user" && role != "assistant") return null
-        val content = message.content.trim()
-        if (role == "user") {
-            if (content.isEmpty()) return null
-            return ChatMessage(
-                id = message.msgId,
-                role = "user",
-                content = content,
-                timestampMs = message.timestampMs,
-            )
-        }
-        val calls = message.toolCalls.mapIndexed { index, call ->
-            ChatToolCall(
-                id = call.toolCallId.ifBlank { "tc-${message.msgId}-$index" },
-                name = call.toolName,
-                status = normalizeToolStatus(call.status),
-                args = call.args,
-            )
-        }
-        if (content.isEmpty() && message.thinkingContent.isBlank() && calls.isEmpty()) return null
-        return ChatMessage(
-            id = message.msgId,
-            role = "assistant",
-            content = content,
-            thinkingCount = if (message.thinkingContent.isNotBlank()) 1 else 0,
-            toolCalls = calls,
-            timestampMs = message.timestampMs,
-        )
-    }
-
-    private fun streamError(message: String?, code: Int?): UiError {
-        val text = message?.trim().orEmpty()
-        if (text.isNotEmpty()) return UiError.Upstream(text)
-        if (code != null) return UiError.Server(code)
-        return UiError.Unknown
-    }
+    private fun elapsedSince(message: ChatMessage): Long? =
+        message.timestampMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
 
     private fun update(key: String, transform: (ConversationState) -> ConversationState) {
         val current = conversations[key] ?: ConversationState()
         conversations[key] = transform(current)
     }
-
-    private class StreamFailure(val upstreamMessage: String?, val code: Int?) : Exception()
 
     companion object {
         const val NEW_CHAT_KEY = "new"

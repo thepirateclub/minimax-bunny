@@ -173,6 +173,12 @@ fun BunnyApp() {
                     chatKey = sessionId,
                     sessionId = sessionId,
                     onOpenChats = null,
+                    onNewChat = {
+                        val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
+                        if (!popped) {
+                            navController.navigate(Routes.CHAT) { launchSingleTop = true }
+                        }
+                    },
                     onSessionExpired = backToLogin,
                 )
             }

@@ -55,6 +55,7 @@ fun ChatScreen(controller: BunnyController, onOpenChats: () -> Unit) {
             chatKey = ChatController.NEW_CHAT_KEY,
             sessionId = null,
             onOpenChats = onOpenChats,
+            onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
             onSessionExpired = {},
         )
         else -> LoginPane(controller)

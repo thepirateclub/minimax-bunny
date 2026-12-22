@@ -35,12 +35,19 @@
     <string name="chat_chats_button">Chats</string>
     <string name="chat_empty_title">Start a chat with Bunny</string>
     <string name="chat_waiting">Waiting for Bunny…</string>
-    <string name="chat_input_placeholder">Message Bunny</string>
+    <string name="chat_input_placeholder">Ask anything</string>
     <string name="chat_send">Send</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_model_default">Default model</string>
     <string name="chat_model_loading">Loading models…</string>
     <string name="chat_model_selected">&#10003;</string>
+    <string name="chat_ai_caption">MiniMax Code is AI and can make mistakes</string>
+    <string name="chat_new_chat">New chat</string>
+    <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_regenerate">Regenerate</string>
+    <string name="chat_copied">Copied</string>
+    <string name="chat_answer_time_seconds">Replied in %1$d s</string>
+    <string name="chat_answer_time_minutes">Replied in %1$d m %2$d s</string>
 
     <string name="chat_action_plugins">Used plugin tools %1$d times</string>
     <string name="chat_action_edited">Edited %1$d file(s)</string>
