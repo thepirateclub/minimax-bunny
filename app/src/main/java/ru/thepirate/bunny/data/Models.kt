@@ -42,7 +42,16 @@ data class CloudMessage(
     val timestampMs: Long?,
     val content: String,
     val msgType: Int?,
+    val thinkingContent: String,
     val toolCalls: List<CloudToolCall>,
+)
+
+data class CloudModel(
+    val providerId: String,
+    val modelId: String,
+    val displayName: String,
+    val selected: Boolean,
+    val variant: String?,
 )
 
 data class CloudPage<T>(
@@ -60,5 +69,6 @@ sealed interface UiError {
     data object LoginExpired : UiError
     data class Http(val status: Int) : UiError
     data class Server(val code: Int?) : UiError
+    data class Upstream(val text: String) : UiError
     data object Unknown : UiError
 }

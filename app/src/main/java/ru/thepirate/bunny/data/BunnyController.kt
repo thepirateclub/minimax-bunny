@@ -71,6 +71,9 @@ class BunnyController private constructor(context: Context) {
         private set
     val messagesState = mutableStateMapOf<String, MessagesUiState>()
 
+    /** Общий чат с Bunny и переписка в старых облачных чатах. */
+    val chat = ChatController(this, api)
+
     init {
         if (store.load() != null) {
             authState = AuthUiState.LoggedIn
@@ -143,6 +146,7 @@ class BunnyController private constructor(context: Context) {
         store.save(tokens)
         agentName = null
         messagesState.clear()
+        chat.reset()
         sessionsState = SessionsUiState.Idle
         authState = AuthUiState.LoggedIn
         loadSessions()
@@ -160,6 +164,7 @@ class BunnyController private constructor(context: Context) {
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
         messagesState.clear()
+        chat.reset()
         if (tokens != null) {
             scope.launch {
                 try {
@@ -282,6 +287,8 @@ class BunnyController private constructor(context: Context) {
         api.listMessages(token, sessionId, before, MESSAGE_PAGE_SIZE)
     }
 
+    internal suspend fun resolveAgent(token: String): String = ensureAgent(token)
+
     private suspend fun ensureAgent(token: String): String {
         agentName?.let { return it }
         return agentMutex.withLock {
@@ -293,6 +300,8 @@ class BunnyController private constructor(context: Context) {
             chosen.name
         }
     }
+
+    internal suspend fun <T> authorized(block: suspend (String) -> T): T = withAuth(block)
 
     private suspend fun <T> withAuth(block: suspend (String) -> T): T {
         val stored = store.load() ?: throw AuthRequiredException()
@@ -346,11 +355,12 @@ class BunnyController private constructor(context: Context) {
     private fun markLoggedOut() {
         store.clear()
         agentName = null
+        chat.reset()
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
     }
 
-    private fun mapError(e: Exception): UiError = when (e) {
+    internal fun mapError(e: Exception): UiError = when (e) {
         is AuthRequiredException -> UiError.AuthRequired
         is NoAgentException -> UiError.NoAgent
         is NetworkFailure -> UiError.Network
@@ -358,6 +368,7 @@ class BunnyController private constructor(context: Context) {
         is CloudApiException -> when {
             e.status == 401 -> UiError.AuthRequired
             e.baseCode != null -> UiError.Server(e.baseCode)
+            e.serverMessage != null -> UiError.Upstream(e.serverMessage)
             else -> UiError.Http(e.status)
         }
         is OAuthFailure -> e.httpStatus?.let { UiError.Http(it) } ?: UiError.Unknown

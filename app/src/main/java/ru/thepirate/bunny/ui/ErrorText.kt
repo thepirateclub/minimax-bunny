@@ -14,6 +14,7 @@ fun errorText(error: UiError): String = when (error) {
     UiError.LoginDenied -> stringResource(R.string.login_denied)
     UiError.LoginExpired -> stringResource(R.string.login_expired)
     is UiError.Http -> stringResource(R.string.error_http, error.status)
+    is UiError.Upstream -> error.text.ifBlank { stringResource(R.string.error_server) }
     is UiError.Server -> if (error.code != null) {
         stringResource(R.string.error_server_code, error.code)
     } else {
