@@ -59,6 +59,9 @@ class BunnyController private constructor(context: Context) {
     /** Общий чат с Bunny и переписка в старых облачных чатах. */
     val chat = ChatController(this, api)
 
+    /** Привязка к ПК через Remote Control. */
+    val rc = RcController(context.applicationContext, this)
+
     init {
         if (store.load() != null) {
             authState = AuthUiState.LoggedIn
@@ -131,6 +134,7 @@ class BunnyController private constructor(context: Context) {
         store.save(tokens)
         agentName = null
         chat.reset()
+        rc.reset()
         sessionsState = SessionsUiState.Idle
         authState = AuthUiState.LoggedIn
         loadSessions()
@@ -146,6 +150,7 @@ class BunnyController private constructor(context: Context) {
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
         chat.reset()
+        rc.reset()
         if (tokens != null) {
             scope.launch {
                 try {
@@ -283,6 +288,7 @@ class BunnyController private constructor(context: Context) {
         store.clear()
         agentName = null
         chat.reset()
+        rc.reset()
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
     }

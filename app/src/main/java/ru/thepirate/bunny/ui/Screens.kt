@@ -27,6 +27,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
         SettingsItem(R.string.settings_bunny_assistant_model, Routes.BUNNY_ASSISTANT_MODEL),
         SettingsItem(R.string.settings_task_model, Routes.TASK_MODEL),
         SettingsItem(R.string.settings_schedule_task, Routes.SCHEDULE_TASK),
+        SettingsItem(R.string.settings_remote_control, Routes.REMOTE_CONTROL),
     )
 
     Column(modifier = Modifier.fillMaxSize()) {

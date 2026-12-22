@@ -9,6 +9,7 @@
     <string name="settings_bunny_assistant_model">Bunny assistant model</string>
     <string name="settings_task_model">Task model</string>
     <string name="settings_schedule_task">Schedule task</string>
+    <string name="settings_remote_control">Remote control (PC)</string>
 
     <string name="sign_in_title">Sign in to MiniMax</string>
     <string name="sign_in_description">Sign in to the MiniMax account to load Bunny chats from the server.</string>
@@ -72,4 +73,16 @@
     <string name="messages_load_older">Load older messages</string>
     <string name="messages_loading_older">Loading older messages…</string>
     <string name="messages_empty">No messages in this chat yet</string>
+
+    <string name="rc_title">Connect to PC</string>
+    <string name="rc_instructions">On the PC open Connection, then Control This Computer, then Add device. Get the 4-digit code and enter it here.</string>
+    <string name="rc_code_label">4-digit code</string>
+    <string name="rc_connect">Connect</string>
+    <string name="rc_checking">Checking…</string>
+    <string name="rc_refresh">Refresh</string>
+    <string name="rc_bound_title">PC connected</string>
+    <string name="rc_bound_hint">PC chats will appear here next.</string>
+    <string name="rc_unknown_device">PC</string>
+    <string name="rc_device_online">Online</string>
+    <string name="rc_device_offline">Offline</string>
 </resources>

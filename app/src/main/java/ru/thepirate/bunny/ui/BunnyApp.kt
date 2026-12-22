@@ -42,6 +42,7 @@ object Routes {
     const val BUNNY_ASSISTANT_MODEL = "settings/bunny_assistant_model"
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
+    const val REMOTE_CONTROL = "settings/remote_control"
     const val CHATS = "chat/list"
     const val CHAT_SESSION = "chat/session/{sessionId}"
     const val ARG_SESSION_ID = "sessionId"
@@ -69,6 +70,7 @@ private fun titleFor(route: String): Int = when (route) {
     Routes.BUNNY_ASSISTANT_MODEL -> R.string.settings_bunny_assistant_model
     Routes.TASK_MODEL -> R.string.settings_task_model
     Routes.SCHEDULE_TASK -> R.string.settings_schedule_task
+    Routes.REMOTE_CONTROL -> R.string.settings_remote_control
     else -> R.string.app_name
 }
 
@@ -163,6 +165,7 @@ fun BunnyApp() {
             composable(Routes.BUNNY_ASSISTANT_MODEL) { EmptyScreen() }
             composable(Routes.TASK_MODEL) { EmptyScreen() }
             composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
+            composable(Routes.REMOTE_CONTROL) { RemoteControlScreen(controller) }
             composable(
                 route = Routes.CHAT_SESSION,
                 arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
