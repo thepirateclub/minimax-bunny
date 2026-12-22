@@ -74,26 +74,27 @@ fun ConversationScreen(
     val state = chat.conversations[chatKey] ?: ConversationState()
     val historyLoading = sessionId != null && !state.historyLoaded &&
         state.historyError == null && state.messages.isEmpty()
+    val historyReady = sessionId == null || (state.historyLoaded && state.sessionId == sessionId)
     Column(modifier = Modifier.fillMaxSize()) {
-        ConversationHeader(chat, onOpenChats)
+        ConversationHeader(chat, onOpenChats, state.sending)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            val showHistoryError = sessionId != null && state.historyError != null &&
-                !state.historyLoaded && state.messages.isEmpty()
+            val historyError = state.historyError
             when {
                 historyLoading -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
 
-                showHistoryError && sessionId != null && state.historyError != null -> {
+                sessionId != null && historyError != null &&
+                    !state.historyLoaded && state.messages.isEmpty() -> {
                     HistoryError(
                         chat = chat,
                         key = chatKey,
                         sessionId = sessionId,
-                        error = state.historyError,
+                        error = historyError,
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
@@ -115,19 +116,19 @@ fun ConversationScreen(
             }
         }
         SendErrorBar(chat, chatKey, state)
-        InputBar(chat, chatKey, sessionId, state, enabled = !historyLoading)
+        InputBar(chat, chatKey, sessionId, state, enabled = historyReady)
     }
 }
 
 @Composable
-private fun ConversationHeader(chat: ChatController, onOpenChats: (() -> Unit)?) {
+private fun ConversationHeader(chat: ChatController, onOpenChats: (() -> Unit)?, sending: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelSelector(chat)
+        ModelSelector(chat, sending)
         Spacer(Modifier.weight(1f))
         if (onOpenChats != null) {
             TextButton(onClick = onOpenChats) {
@@ -138,10 +139,13 @@ private fun ConversationHeader(chat: ChatController, onOpenChats: (() -> Unit)?)
 }
 
 @Composable
-private fun ModelSelector(chat: ChatController) {
+private fun ModelSelector(chat: ChatController, sending: Boolean) {
     val state = chat.modelsState
     val selected = chat.selectedModel
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(sending) {
+        if (sending) expanded = false
+    }
     val label = when {
         state is ModelsUiState.Loading -> stringResource(R.string.chat_model_loading)
         selected != null -> selected.displayName
@@ -150,7 +154,7 @@ private fun ModelSelector(chat: ChatController) {
     Box {
         TextButton(
             onClick = { expanded = true },
-            enabled = state !is ModelsUiState.Loading,
+            enabled = state !is ModelsUiState.Loading && !sending,
         ) {
             Text(label)
         }
@@ -198,8 +202,9 @@ private fun ModelSelector(chat: ChatController) {
                                 chat.selectModel(model)
                                 expanded = false
                             },
+                            enabled = !sending,
                             trailingIcon = if (isSelected) {
-                                { Text("\u2713") }
+                                { Text(stringResource(R.string.chat_model_selected)) }
                             } else {
                                 null
                             },
@@ -223,14 +228,20 @@ private fun MessageList(
     val reversed = messages.asReversed()
     val showOlder = (state.hasMore || state.loadingOlder || state.olderError != null) && sessionId != null
     val lastMessage = messages.lastOrNull()
+    LaunchedEffect(lastMessage?.id) {
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
     LaunchedEffect(
-        lastMessage?.id,
         lastMessage?.content?.length,
         lastMessage?.streaming,
         lastMessage?.toolCalls?.size,
         lastMessage?.thinkingCount,
     ) {
-        if (reversed.isNotEmpty()) {
+        val atBottom = listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset <= AUTO_SCROLL_THRESHOLD_PX
+        if (atBottom && messages.isNotEmpty()) {
             listState.scrollToItem(0)
         }
     }
@@ -387,12 +398,21 @@ private fun InputBar(
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
         Spacer(Modifier.width(8.dp))
-        Button(
-            onClick = send,
-            enabled = canSend,
-            modifier = Modifier.padding(bottom = 4.dp),
-        ) {
-            Text(stringResource(R.string.chat_send))
+        if (state.sending) {
+            Button(
+                onClick = { chat.stop(key) },
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                Text(stringResource(R.string.chat_stop))
+            }
+        } else {
+            Button(
+                onClick = send,
+                enabled = canSend,
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                Text(stringResource(R.string.chat_send))
+            }
         }
     }
 }
@@ -431,3 +451,5 @@ private fun OlderRow(chat: ChatController, key: String, sessionId: String, state
         }
     }
 }
+
+private const val AUTO_SCROLL_THRESHOLD_PX = 80

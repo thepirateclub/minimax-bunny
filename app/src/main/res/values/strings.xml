@@ -37,8 +37,10 @@
     <string name="chat_waiting">Waiting for Bunny…</string>
     <string name="chat_input_placeholder">Message Bunny</string>
     <string name="chat_send">Send</string>
+    <string name="chat_stop">Stop</string>
     <string name="chat_model_default">Default model</string>
     <string name="chat_model_loading">Loading models…</string>
+    <string name="chat_model_selected">&#10003;</string>
 
     <string name="chat_action_plugins">Used plugin tools %1$d times</string>
     <string name="chat_action_edited">Edited %1$d file(s)</string>
@@ -57,6 +59,7 @@
     <string name="error_http">The server returned an error (HTTP %1$d).</string>
     <string name="error_invalid_response">The server returned an unexpected response.</string>
     <string name="error_no_agent">This account has no Bunny cloud agent.</string>
+    <string name="error_timeout">Bunny did not respond in time.</string>
     <string name="error_unknown">Something went wrong.</string>
 
     <string name="messages_load_older">Load older messages</string>

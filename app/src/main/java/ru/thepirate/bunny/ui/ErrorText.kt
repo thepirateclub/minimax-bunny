@@ -20,5 +20,6 @@ fun errorText(error: UiError): String = when (error) {
     } else {
         stringResource(R.string.error_server)
     }
+    UiError.Timeout -> stringResource(R.string.error_timeout)
     UiError.Unknown -> stringResource(R.string.error_unknown)
 }

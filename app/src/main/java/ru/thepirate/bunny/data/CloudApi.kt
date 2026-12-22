@@ -140,12 +140,8 @@ class CloudApi {
             val msgId = item.str("msg_id") ?: item.str("msgId") ?: throw InvalidResponseException()
             if (msgId.isBlank()) throw InvalidResponseException()
             val msgType = item.int("msg_type") ?: item.int("msgType")
-            val role = when {
-                msgType == MSG_TYPE_USER -> "user"
-                msgType == MSG_TYPE_SYSTEM_EVENT -> "system"
-                msgType != null -> "assistant"
-                else -> item.str("role")?.lowercase() ?: "assistant"
-            }
+            // Роль берётся из поля role: msg_type=1 (AgentContent) встречается и у пользователя, и у ассистента.
+            val role = item.str("role")?.trim()?.lowercase().orEmpty()
             val rawContent = item.str("msg_content") ?: item.str("msgContent") ?: ""
             val thinking = item.str("thinking_content")
                 ?: item.str("thinkingContent")
@@ -221,7 +217,7 @@ class CloudApi {
     }
 
     private suspend fun get(accessToken: String, path: String, query: String? = null): JSONObject {
-        val fullQuery = if (query.isNullOrEmpty()) "client=desktop" else "$query&client=desktop"
+        val fullQuery = if (query.isNullOrEmpty()) CLOUD_QUERY else "$query&$CLOUD_QUERY"
         val pathWithQuery = "$path?$fullQuery"
         val headers = linkedMapOf("Accept" to "application/json")
         headers.putAll(authHeaders(accessToken, pathWithQuery, "GET", null))
@@ -256,13 +252,13 @@ class CloudApi {
         method: String,
         body: String?,
     ): Map<String, String> {
-        val timeMs = (System.currentTimeMillis() / 1000L) * 1000L
-        val timestamp = (timeMs / 1000L).toString()
+        val nowMs = System.currentTimeMillis()
+        val timestamp = (nowMs / 1000L).toString()
         return mapOf(
             "Authorization" to "Bearer $accessToken",
             "x-timestamp" to timestamp,
             "x-signature" to sign(timestamp, body.orEmpty()),
-            "yy" to yy(pathWithQuery, method, body, timeMs),
+            "yy" to yy(pathWithQuery, method, body, nowMs),
         )
     }
 
@@ -425,8 +421,6 @@ class CloudApi {
         const val STREAM_BASE_URL = "https://agent-stream.minimax.io"
         const val CLOUD_QUERY = "client=desktop&region=en"
         const val SIGNATURE_SALT = "I*7Cf%WZ#S&%1RlZJ&C2"
-        const val MSG_TYPE_USER = 1
-        const val MSG_TYPE_SYSTEM_EVENT = 3
         val SESSION_STATUS_TYPES = listOf("idle", "started", "error", "aborted")
     }
 }

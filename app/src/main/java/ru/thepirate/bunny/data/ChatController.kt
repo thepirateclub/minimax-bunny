@@ -9,48 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
-
-sealed interface ModelsUiState {
-    data object Idle : ModelsUiState
-    data object Loading : ModelsUiState
-    data class Ready(val models: List<CloudModel>) : ModelsUiState
-    data class Failed(val error: UiError) : ModelsUiState
-}
-
-data class ChatToolCall(
-    val id: String,
-    val name: String,
-    val status: String?,
-    val args: String?,
-)
-
-data class ChatMessage(
-    val id: String,
-    val role: String,
-    val content: String,
-    val thinkingCount: Int = 0,
-    val toolCalls: List<ChatToolCall> = emptyList(),
-    val timestampMs: Long? = null,
-    val streaming: Boolean = false,
-)
-
-data class ConversationState(
-    val sessionId: String? = null,
-    val messages: List<ChatMessage> = emptyList(),
-    val historyLoaded: Boolean = false,
-    val loadingHistory: Boolean = false,
-    val historyError: UiError? = null,
-    val nextCursor: String? = null,
-    val hasMore: Boolean = false,
-    val loadingOlder: Boolean = false,
-    val olderError: UiError? = null,
-    val sending: Boolean = false,
-    val sendError: UiError? = null,
-    val failedUserText: String? = null,
-    val failedUserMessageId: String? = null,
-    val draft: String = "",
-)
+import kotlinx.coroutines.withTimeout
 
 /** Состояние общего чата с Bunny и переписки в старых облачных чатах. */
 class ChatController internal constructor(
@@ -112,6 +73,7 @@ class ChatController internal constructor(
     }
 
     fun selectModel(model: CloudModel) {
+        if (conversations.values.any { it.sending }) return
         selectedModel = model
     }
 
@@ -189,34 +151,79 @@ class ChatController internal constructor(
     fun sendMessage(key: String, knownSessionId: String? = null) {
         val state = conversations[key] ?: ConversationState()
         if (state.sending) return
+        if (knownSessionId != null && (!state.historyLoaded || state.sessionId != knownSessionId)) return
         val text = state.draft.trim()
         if (text.isEmpty()) return
-        startSend(key, text, knownSessionId, null)
+        startSend(key, text, knownSessionId, null, null)
     }
 
     fun retry(key: String) {
         val state = conversations[key] ?: return
         if (state.sending) return
         val text = state.failedUserText ?: return
-        startSend(key, text, state.sessionId, state.failedUserMessageId)
+        val existingUser = state.failedUserMessageId?.takeIf { id -> state.messages.any { it.id == id } }
+        startSend(
+            key = key,
+            text = text,
+            knownSessionId = state.sessionId,
+            existingUserMessageId = existingUser,
+            dropAssistantId = state.failedAssistantMessageId,
+        )
+    }
+
+    /** Останавливает ответ: частичный текст остаётся, пустой placeholder убирается. */
+    fun stop(key: String) {
+        val state = conversations[key] ?: return
+        if (!state.sending) return
+        sendJobs.remove(key)?.cancel()
+        val fresh = conversations[key] ?: state
+        val streaming = fresh.messages.lastOrNull { it.streaming }
+        val messages = if (streaming == null) {
+            fresh.messages
+        } else if (streaming.content.isNotBlank() || streaming.toolCalls.isNotEmpty() || streaming.thinkingCount > 0) {
+            fresh.messages.map {
+                if (it.id == streaming.id) it.copy(streaming = false) else it
+            }
+        } else {
+            fresh.messages.filterNot { it.id == streaming.id }
+        }
+        conversations[key] = fresh.copy(
+            messages = messages,
+            sending = false,
+            sendError = null,
+            failedUserText = null,
+            failedUserMessageId = null,
+            failedAssistantMessageId = null,
+        )
     }
 
     private fun startSend(
         key: String,
         text: String,
         knownSessionId: String?,
-        removeUserMessageId: String?,
+        existingUserMessageId: String?,
+        dropAssistantId: String?,
     ) {
         val state = conversations[key] ?: ConversationState()
-        val base = if (removeUserMessageId != null) {
-            state.messages.filterNot { it.id == removeUserMessageId }
+        val model = selectedModel
+        val base = if (dropAssistantId != null) {
+            state.messages.filterNot { it.id == dropAssistantId }
         } else {
             state.messages
         }
-        val userId = "local-u-${++localCounter}"
-        val assistantId = "local-a-${++localCounter}"
+        val existingUser = existingUserMessageId?.let { id -> base.firstOrNull { it.id == id } }
         val now = System.currentTimeMillis()
-        val userMessage = ChatMessage(id = userId, role = "user", content = text, timestampMs = now)
+        val assistantId = "local-a-${++localCounter}"
+        val newUser = if (existingUser == null) {
+            ChatMessage(
+                id = "local-u-${++localCounter}",
+                role = "user",
+                content = text,
+                timestampMs = now,
+            )
+        } else {
+            null
+        }
         val assistant = ChatMessage(
             id = assistantId,
             role = "assistant",
@@ -224,23 +231,31 @@ class ChatController internal constructor(
             timestampMs = now,
             streaming = true,
         )
+        val messages = if (newUser != null) base + newUser + assistant else base + assistant
         conversations[key] = state.copy(
             sessionId = state.sessionId?.takeIf { it.isNotBlank() } ?: knownSessionId,
-            messages = base + userMessage + assistant,
-            draft = if (removeUserMessageId != null) state.draft else "",
+            messages = messages,
+            draft = if (existingUser != null) state.draft else "",
             sending = true,
             sendError = null,
             failedUserText = null,
             failedUserMessageId = null,
+            failedAssistantMessageId = null,
         )
         sendJobs[key]?.cancel()
-        sendJobs[key] = scope.launch { runSend(key, assistantId, text) }
+        val job = scope.launch {
+            try {
+                runSend(key, assistantId, text, model)
+            } finally {
+                if (sendJobs[key] === coroutineContext[Job]) sendJobs.remove(key)
+            }
+        }
+        sendJobs[key] = job
     }
 
-    private suspend fun ensureSession(key: String): String {
+    private suspend fun ensureSession(key: String, model: CloudModel?): String {
         val existing = conversations[key]?.sessionId
         if (!existing.isNullOrBlank()) return existing
-        val model = selectedModel
         val sessionId = owner.authorized { token ->
             val agent = owner.resolveAgent(token)
             api.createSession(token, agent, model)
@@ -249,71 +264,80 @@ class ChatController internal constructor(
         return sessionId
     }
 
-    private suspend fun runSend(key: String, assistantId: String, text: String) {
+    private suspend fun runSend(
+        key: String,
+        assistantId: String,
+        text: String,
+        model: CloudModel?,
+    ) {
         try {
-            val sessionId = ensureSession(key)
+            val sessionId = ensureSession(key, model)
             var thinkingOpen = false
-            owner.authorized { token ->
-                api.sendMessageStream(token, sessionId, text, selectedModel).collect { event ->
-                    when (event) {
-                        is StreamEvent.TextDelta -> {
-                            thinkingOpen = false
-                            updateAssistant(key, assistantId) { it.copy(content = it.content + event.text) }
-                        }
-
-                        is StreamEvent.ThinkingDelta -> {
-                            if (!thinkingOpen) {
-                                thinkingOpen = true
-                                updateAssistant(key, assistantId) {
-                                    it.copy(thinkingCount = it.thinkingCount + 1)
-                                }
+            withTimeout(STREAM_TIMEOUT_MS) {
+                owner.authorized { token ->
+                    api.sendMessageStream(token, sessionId, text, model).collect { event ->
+                        when (event) {
+                            is StreamEvent.TextDelta -> {
+                                thinkingOpen = false
+                                updateAssistant(key, assistantId) { it.copy(content = it.content + event.text) }
                             }
-                        }
 
-                        is StreamEvent.ToolCallUpdate -> {
-                            thinkingOpen = false
-                            updateAssistant(key, assistantId) { message ->
-                                message.copy(toolCalls = upsertToolCall(message.toolCalls, event.call))
-                            }
-                        }
-
-                        is StreamEvent.CompleteMessage -> {
-                            thinkingOpen = false
-                            if (event.role == "assistant") {
-                                updateAssistant(key, assistantId) { message ->
-                                    val content = stripFinalTags(event.content)
-                                    val calls = if (event.toolCalls.isNotEmpty()) {
-                                        event.toolCalls.mapIndexed { index, call ->
-                                            toChatToolCall(call, "stream-$index")
-                                        }
-                                    } else {
-                                        message.toolCalls
+                            is StreamEvent.ThinkingDelta -> {
+                                if (!thinkingOpen) {
+                                    thinkingOpen = true
+                                    updateAssistant(key, assistantId) {
+                                        it.copy(thinkingCount = it.thinkingCount + 1)
                                     }
-                                    message.copy(
-                                        content = content.takeIf { it.isNotBlank() } ?: message.content,
-                                        thinkingCount = if (event.thinkingContent.isNotBlank() && message.thinkingCount == 0) {
-                                            1
-                                        } else {
-                                            message.thinkingCount
-                                        },
-                                        toolCalls = calls,
-                                    )
                                 }
                             }
+
+                            is StreamEvent.ToolCallUpdate -> {
+                                thinkingOpen = false
+                                updateAssistant(key, assistantId) { message ->
+                                    message.copy(toolCalls = upsertToolCall(message.toolCalls, event.call))
+                                }
+                            }
+
+                            is StreamEvent.CompleteMessage -> {
+                                thinkingOpen = false
+                                if (event.role == "assistant") {
+                                    updateAssistant(key, assistantId) { message ->
+                                        val content = stripFinalTags(event.content)
+                                        val calls = if (event.toolCalls.isNotEmpty()) {
+                                            event.toolCalls.mapIndexed { index, call ->
+                                                toChatToolCall(call, "stream-$index")
+                                            }
+                                        } else {
+                                            message.toolCalls
+                                        }
+                                        message.copy(
+                                            content = content.takeIf { it.isNotBlank() } ?: message.content,
+                                            thinkingCount = if (event.thinkingContent.isNotBlank() && message.thinkingCount == 0) {
+                                                1
+                                            } else {
+                                                message.thinkingCount
+                                            },
+                                            toolCalls = calls,
+                                        )
+                                    }
+                                }
+                            }
+
+                            is StreamEvent.SessionStatus -> {
+                                if (event.type == "error") throw StreamFailure(event.message, event.errorCode)
+                            }
+
+                            is StreamEvent.Failure -> throw StreamFailure(event.message, event.errorCode)
+
+                            StreamEvent.Done, StreamEvent.Heartbeat, is StreamEvent.MessageFinished,
+                            is StreamEvent.UserMessage -> Unit
                         }
-
-                        is StreamEvent.SessionStatus -> {
-                            if (event.type == "error") throw StreamFailure(event.message, event.errorCode)
-                        }
-
-                        is StreamEvent.Failure -> throw StreamFailure(event.message, event.errorCode)
-
-                        StreamEvent.Done, StreamEvent.Heartbeat, is StreamEvent.MessageFinished,
-                        is StreamEvent.UserMessage -> Unit
                     }
                 }
             }
             finishSend(key, assistantId, text, null)
+        } catch (e: TimeoutCancellationException) {
+            finishSend(key, assistantId, text, UiError.Timeout)
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamFailure) {
@@ -327,34 +351,43 @@ class ChatController internal constructor(
         val state = conversations[key] ?: return
         val assistantIndex = state.messages.indexOfLast { it.id == assistantId }
         val assistant = if (assistantIndex >= 0) state.messages[assistantIndex] else null
+        val pairedUser = if (assistantIndex > 0) {
+            state.messages.getOrNull(assistantIndex - 1)?.takeIf { it.role == "user" }
+        } else {
+            null
+        }
         val hasPartial = assistant != null && (
             assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0
         )
-        if (hasPartial) {
+        if (error == null && hasPartial) {
             val messages = state.messages.map {
                 if (it.id == assistantId) it.copy(streaming = false) else it
             }
             conversations[key] = state.copy(
                 messages = messages,
                 sending = false,
-                sendError = error,
+                sendError = null,
                 failedUserText = null,
                 failedUserMessageId = null,
+                failedAssistantMessageId = null,
             )
             return
         }
-        val messages = state.messages.filterNot { it.id == assistantId }
-        val pairedUser = if (assistantIndex > 0) {
-            state.messages.getOrNull(assistantIndex - 1)?.takeIf { it.role == "user" }
+        val effectiveError = error ?: UiError.InvalidResponse
+        val messages = if (hasPartial) {
+            state.messages.map {
+                if (it.id == assistantId) it.copy(streaming = false) else it
+            }
         } else {
-            null
+            state.messages.filterNot { it.id == assistantId }
         }
         conversations[key] = state.copy(
             messages = messages,
             sending = false,
-            sendError = error ?: UiError.InvalidResponse,
+            sendError = effectiveError,
             failedUserText = text,
             failedUserMessageId = pairedUser?.id,
+            failedAssistantMessageId = if (hasPartial) assistantId else null,
         )
     }
 
@@ -452,5 +485,6 @@ class ChatController internal constructor(
     companion object {
         const val NEW_CHAT_KEY = "new"
         private const val HISTORY_PAGE_SIZE = 50
+        private const val STREAM_TIMEOUT_MS = 300_000L
     }
 }

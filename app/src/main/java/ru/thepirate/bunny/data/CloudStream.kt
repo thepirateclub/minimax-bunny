@@ -2,7 +2,6 @@ package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.takeWhile
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,7 +12,7 @@ sealed interface StreamEvent {
     data class TextDelta(val text: String, val msgId: String?) : StreamEvent
     data class ThinkingDelta(val text: String) : StreamEvent
     data class ToolCallUpdate(val call: StreamToolCall) : StreamEvent
-    data class MessageFinished(val msgId: String?) : StreamEvent
+    data class MessageFinished(val msgId: String?, val finishReason: String? = null) : StreamEvent
     data class CompleteMessage(
         val role: String,
         val msgId: String?,
@@ -80,9 +79,9 @@ internal fun stripFinalTags(content: String): String {
 private const val EVENT_AGENT_MESSAGE = 2
 private const val EVENT_AGENT_MESSAGE_CHUNK = 6
 private const val EVENT_HEARTBEAT = 10
-private const val MSG_TYPE_USER = 1
 private const val MSG_TYPE_SYSTEM_EVENT = 3
 private val SESSION_STATUS_TYPES = setOf("idle", "started", "finished", "error", "aborted", "interrupted")
+private val TERMINAL_STATUS_TYPES = setOf("finished", "aborted", "interrupted", "error")
 
 /** Разбирает один JSON-пейлоад события SSE. */
 internal fun parseStreamData(raw: String): List<StreamEvent> {
@@ -153,19 +152,32 @@ private fun parseNumericEvent(json: JSONObject, type: Int): List<StreamEvent> {
 private fun parseChunk(json: JSONObject): List<StreamEvent> {
     val chunk = json.obj("agent_message_chunk") ?: return emptyList()
     val msgId = readText(chunk, "msg_id", "msgId") ?: readText(json, "msg_id", "msgId")
-    val finish = chunk.opt("finish") == true
-    if (finish) return listOf(StreamEvent.MessageFinished(msgId))
     val content = readText(chunk, "msg_content", "msgContent")
-    if (!content.isNullOrEmpty()) return listOf(StreamEvent.TextDelta(content, msgId))
-    val thinking = readText(chunk, "thinking_content", "thinkingContent")
-    if (!thinking.isNullOrEmpty()) return listOf(StreamEvent.ThinkingDelta(thinking))
-    val calls = chunk.opt("tool_calls") ?: chunk.opt("toolCalls")
-    if (calls is JSONArray && calls.length() > 0) {
-        // Как и ПК-версия, берём первый tool_call из чанка.
-        val call = calls.optJSONObject(0)?.let { parseStreamToolCall(it) } ?: return emptyList()
-        return listOf(StreamEvent.ToolCallUpdate(call))
+    val finishRaw = chunk.opt("finish")
+    val finish = finishRaw == true || (finishRaw is String && finishRaw.trim().equals("true", ignoreCase = true))
+    val finishReason = readText(chunk, "finish_reason", "finishReason")?.trim()?.takeIf { it.isNotEmpty() }
+    if (finishReason?.lowercase() == "error") {
+        val errorText = content?.trim()?.takeIf { it.isNotEmpty() }
+            ?: readText(chunk, "message", "error_detail", "errorDetail")?.trim()?.takeIf { it.isNotEmpty() }
+        return listOf(StreamEvent.Failure(errorText, null))
     }
-    return emptyList()
+    val events = ArrayList<StreamEvent>()
+    if (!content.isNullOrEmpty()) events.add(StreamEvent.TextDelta(content, msgId))
+    val thinking = readText(chunk, "thinking_content", "thinkingContent")
+    if (!thinking.isNullOrEmpty()) events.add(StreamEvent.ThinkingDelta(thinking))
+    val calls = chunk.opt("tool_calls") ?: chunk.opt("toolCalls")
+    if (calls is JSONArray) {
+        for (index in 0 until calls.length()) {
+            val item = calls.optJSONObject(index) ?: continue
+            events.add(StreamEvent.ToolCallUpdate(parseStreamToolCall(item)))
+        }
+    }
+    val single = chunk.opt("tool_call") ?: chunk.opt("toolCall")
+    if (single is JSONObject) events.add(StreamEvent.ToolCallUpdate(parseStreamToolCall(single)))
+    if (finish || finishReason != null) {
+        events.add(StreamEvent.MessageFinished(msgId, finishReason))
+    }
+    return events
 }
 
 private fun parseCompleteMessage(json: JSONObject): List<StreamEvent> {
@@ -177,7 +189,7 @@ private fun parseCompleteMessage(json: JSONObject): List<StreamEvent> {
     val content = readText(message, "msg_content", "msgContent").orEmpty()
     val thinking = readText(message, "thinking_content", "thinkingContent").orEmpty()
     val finishReason = readText(message, "finish_reason", "finishReason")
-    if (role == "user" || msgType == MSG_TYPE_USER) {
+    if (role == "user") {
         return listOf(StreamEvent.UserMessage(content))
     }
     if (role == "assistant" || role.isEmpty()) {
@@ -271,23 +283,36 @@ private class SseAccumulator {
     }
 }
 
+/** Сигнал раннего завершения потока: чтение отменяется, событие уже отдано потребителю. */
+private class StreamEndSignal : Exception()
+
+private fun isTerminal(event: StreamEvent): Boolean = when (event) {
+    is StreamEvent.Done, is StreamEvent.Failure -> true
+    is StreamEvent.SessionStatus -> event.type in TERMINAL_STATUS_TYPES
+    else -> false
+}
+
 /** Превращает строки SSE в события потока; комментарии и пустые строки отбрасываются. */
 internal fun sseEvents(lines: Flow<String>): Flow<StreamEvent> = flow {
     val accumulator = SseAccumulator()
     var finished = false
-    lines.takeWhile { !finished }.collect { line ->
-        for (event in accumulator.accept(line)) {
-            emit(event)
-            if (event is StreamEvent.Done) {
-                finished = true
-                return@collect
+    try {
+        lines.collect { line ->
+            for (event in accumulator.accept(line)) {
+                emit(event)
+                if (isTerminal(event)) {
+                    finished = true
+                    throw StreamEndSignal()
+                }
             }
         }
+    } catch (e: StreamEndSignal) {
+        // Терминальное событие получено: прекращаем чтение, не дожидаясь закрытия потока.
     }
     if (!finished) {
         for (event in accumulator.dispatch()) {
             emit(event)
-            if (event is StreamEvent.Done) break
+            if (isTerminal(event)) break
         }
     }
 }
