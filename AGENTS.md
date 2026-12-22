@@ -42,7 +42,7 @@
 - `app/src/main/java/ru/thepirate/bunny/ui/BunnyApp.kt` - маршруты, `NavHost`, верхняя и нижняя панели.
 - `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - пустые экраны-заглушки и список настроек.
 - `app/src/main/java/ru/thepirate/bunny/ui/theme/Theme.kt` - тема Material 3.
-- `app/src/main/res/mipmap-*` - иконка приложения, взята из ПК-версии MiniMax Code (`icon.icns`, ic10 1024x1024).
+- `app/src/main/res/mipmap-*` - иконка приложения: персонаж Bunny из ПК-версии MiniMax Code (`app.asar`, `out/_next/static/media/bunny-avatar.7c122f54.png`, 498x498; анимация - `bunny-rig.dbbff885.json` + `bunny-art.f3b4710b.webp`), нейтральный фон `#F1F3F6`.
 
 ## Экраны
 
