@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-class OAuthFailure(message: String) : Exception(message)
+class OAuthFailure(message: String, val httpStatus: Int? = null) : Exception(message)
 
 /** OAuth 2.0 Device Authorization Flow с PKCE S256, как во входе ПК-версии. */
 class OAuthClient {
@@ -24,7 +24,7 @@ class OAuthClient {
     sealed interface RefreshResult {
         data class Success(val tokens: TokenSet) : RefreshResult
         data object Rejected : RefreshResult
-        data object Failed : RefreshResult
+        data class Failed(val httpStatus: Int? = null) : RefreshResult
     }
 
     fun createPkce(): Pkce {
@@ -95,10 +95,13 @@ class OAuthClient {
         val response = Http.request("POST", "$TOKEN_URL", FORM_HEADERS, form)
         if (response.status == 200) {
             val tokens = parseToken(response.body, previousRefresh = refreshToken)
-                ?: return RefreshResult.Failed
+                ?: return RefreshResult.Failed(response.status)
             return RefreshResult.Success(tokens)
         }
-        return if (response.status in 400..499) RefreshResult.Rejected else RefreshResult.Failed
+        // Отказом считаем только явный invalid_grant; 429, 5xx и прочие ответы временные и сессию не сбрасывают.
+        val error = parseObjectOrNull(response.body)?.str("error")
+        val rejected = response.status in setOf(400, 401, 403) && error == "invalid_grant"
+        return if (rejected) RefreshResult.Rejected else RefreshResult.Failed(response.status)
     }
 
     suspend fun revoke(refreshToken: String) {
@@ -113,12 +116,13 @@ class OAuthClient {
     private fun parseToken(raw: String, previousRefresh: String?): TokenSet? {
         val body = parseObjectOrNull(raw) ?: return null
         val access = body.str("access_token")?.takeIf { it.isNotBlank() } ?: return null
-        val refresh = body.str("refresh_token")?.takeIf { it.isNotBlank() } ?: previousRefresh ?: return null
-        val type = body.str("token_type") ?: return null
+        // Сервер может не присылать refresh_token при обмене device_code: сессия живёт до истечения access-токена.
+        val refresh = body.str("refresh_token")?.takeIf { it.isNotBlank() } ?: previousRefresh.orEmpty()
+        val type = body.str("token_type") ?: "Bearer"
         if (!type.equals("Bearer", ignoreCase = true)) return null
-        val expiresIn = body.long("expires_in") ?: return null
-        if (expiresIn <= 0L) return null
-        val scope = scopeString(body.opt("scope")) ?: jwtScope(access) ?: return null
+        val expiresIn = body.long("expires_in")?.takeIf { it > 0L } ?: DEFAULT_EXPIRES_IN_SEC
+        // Если scope не пришёл ни в ответе, ни в JWT, считаем, что запрошенный scope выдан.
+        val scope = scopeString(body.opt("scope")) ?: jwtScope(access) ?: SCOPE
         val hasScope = scope.split(Regex("\\s+")).any { it == SCOPE }
         if (!hasScope) return null
         return TokenSet(
@@ -177,6 +181,7 @@ class OAuthClient {
         const val SCOPE = "agent.default"
         const val AUDIENCE = "agent-backend"
         const val DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
+        const val DEFAULT_EXPIRES_IN_SEC = 3600L
         val FORM_HEADERS = mapOf(
             "Accept" to "application/json",
             "Content-Type" to "application/x-www-form-urlencoded",

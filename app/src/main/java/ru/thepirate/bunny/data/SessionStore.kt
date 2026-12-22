@@ -8,8 +8,9 @@ class SessionStore(context: Context) {
 
     fun load(): TokenSet? {
         val access = prefs.getString(KEY_ACCESS, null) ?: return null
-        val refresh = prefs.getString(KEY_REFRESH, null) ?: return null
-        if (access.isEmpty() || refresh.isEmpty()) return null
+        if (access.isEmpty()) return null
+        // refresh_token может отсутствовать, если сервер его не выдал: access-токен всё равно рабочий.
+        val refresh = prefs.getString(KEY_REFRESH, "").orEmpty()
         val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
         val scope = prefs.getString(KEY_SCOPE, "").orEmpty()
         return TokenSet(access, refresh, expiresAt, scope)

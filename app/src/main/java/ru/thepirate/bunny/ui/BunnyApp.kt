@@ -153,7 +153,16 @@ fun BunnyApp() {
                 arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
             ) { entry ->
                 val sessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
-                MessagesScreen(controller = controller, sessionId = sessionId)
+                MessagesScreen(
+                    controller = controller,
+                    sessionId = sessionId,
+                    onSessionExpired = {
+                        val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
+                        if (!popped) {
+                            navController.navigate(Routes.CHAT) { launchSingleTop = true }
+                        }
+                    },
+                )
             }
         }
     }

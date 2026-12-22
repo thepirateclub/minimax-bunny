@@ -29,12 +29,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.CloudMessage
 import ru.thepirate.bunny.data.MessagesUiState
 
 @Composable
-fun MessagesScreen(controller: BunnyController, sessionId: String) {
+fun MessagesScreen(controller: BunnyController, sessionId: String, onSessionExpired: () -> Unit) {
+    val loggedIn = controller.authState is AuthUiState.LoggedIn
+    LaunchedEffect(loggedIn) {
+        if (!loggedIn) onSessionExpired()
+    }
+    if (!loggedIn) {
+        // Сессия сброшена: уходим на Chat, где показывается экран входа.
+        Box(Modifier.fillMaxSize())
+        return
+    }
     LaunchedEffect(sessionId) { controller.ensureMessages(sessionId) }
     val state = controller.messagesState[sessionId]
     when (state) {
@@ -73,7 +83,7 @@ fun MessagesScreen(controller: BunnyController, sessionId: String) {
 
 @Composable
 private fun MessageList(controller: BunnyController, sessionId: String, state: MessagesUiState.Ready) {
-    val reversed = state.messages.asReversed()
+    val reversed = state.messages.asReversed().distinctBy { it.msgId }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         reverseLayout = true,

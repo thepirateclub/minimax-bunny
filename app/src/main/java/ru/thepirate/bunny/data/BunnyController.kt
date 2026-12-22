@@ -104,7 +104,8 @@ class BunnyController private constructor(context: Context) {
                 val result = try {
                     oauth.pollToken(device.deviceCode, pkce.verifier)
                 } catch (e: NetworkFailure) {
-                    continue
+                    authState = AuthUiState.Failed(UiError.Network)
+                    return@launch
                 }
                 when (result) {
                     is OAuthClient.PollResult.Success -> {
@@ -197,7 +198,7 @@ class BunnyController private constructor(context: Context) {
             try {
                 val page = fetchSessions(current.nextCursor)
                 sessionsState = current.copy(
-                    sessions = current.sessions + page.items,
+                    sessions = (current.sessions + page.items).distinctBy { it.sessionId },
                     nextCursor = page.nextCursor,
                     hasMore = page.hasMore,
                     loadingMore = false,
@@ -251,7 +252,7 @@ class BunnyController private constructor(context: Context) {
                 val page = fetchMessages(sessionId, current.nextCursor)
                 val base = messagesState[sessionId] as? MessagesUiState.Ready ?: current
                 messagesState[sessionId] = base.copy(
-                    messages = page.items + base.messages,
+                    messages = (page.items + base.messages).distinctBy { it.msgId },
                     nextCursor = page.nextCursor,
                     hasMore = page.hasMore,
                     loadingOlder = false,
@@ -286,8 +287,8 @@ class BunnyController private constructor(context: Context) {
         return agentMutex.withLock {
             agentName?.let { return@withLock it }
             val agents = api.listAgents(token)
-            val chosen = agents.firstOrNull { it.role == "mavis" } ?: agents.firstOrNull()
-                ?: throw NoAgentException()
+            // Только агент Bunny (роль mavis) на облаке; чаты чужого агента не подставляем.
+            val chosen = agents.firstOrNull { it.role == "mavis" } ?: throw NoAgentException()
             agentName = chosen.name
             chosen.name
         }
@@ -324,6 +325,10 @@ class BunnyController private constructor(context: Context) {
             if (current.accessToken.isNotBlank() && current.accessToken != failedAccessToken) {
                 return@withLock current
             }
+            if (current.refreshToken.isBlank()) {
+                markLoggedOut()
+                return@withLock null
+            }
             when (val result = oauth.refresh(current.refreshToken)) {
                 is OAuthClient.RefreshResult.Success -> {
                     store.save(result.tokens)
@@ -333,7 +338,7 @@ class BunnyController private constructor(context: Context) {
                     markLoggedOut()
                     null
                 }
-                OAuthClient.RefreshResult.Failed -> throw OAuthFailure("refresh_failed")
+                is OAuthClient.RefreshResult.Failed -> throw OAuthFailure("refresh_failed", result.httpStatus)
             }
         }
     }
@@ -355,6 +360,7 @@ class BunnyController private constructor(context: Context) {
             e.baseCode != null -> UiError.Server(e.baseCode)
             else -> UiError.Http(e.status)
         }
+        is OAuthFailure -> e.httpStatus?.let { UiError.Http(it) } ?: UiError.Unknown
         else -> UiError.Unknown
     }
 

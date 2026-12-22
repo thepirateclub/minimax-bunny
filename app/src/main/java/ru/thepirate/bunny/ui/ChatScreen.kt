@@ -204,7 +204,8 @@ private fun SessionsPane(controller: BunnyController, onOpenSession: (CloudSessi
             }
 
             is SessionsUiState.Ready -> {
-                if (state.sessions.isEmpty()) {
+                val sessions = state.sessions.distinctBy { it.sessionId }
+                if (sessions.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.chat_empty))
@@ -216,9 +217,9 @@ private fun SessionsPane(controller: BunnyController, onOpenSession: (CloudSessi
                     }
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        itemsIndexed(state.sessions, key = { _, item -> item.sessionId }) { index, session ->
+                        itemsIndexed(sessions, key = { _, item -> item.sessionId }) { index, session ->
                             SessionRow(session = session, onClick = { onOpenSession(session) })
-                            if (index < state.sessions.lastIndex) {
+                            if (index < sessions.lastIndex) {
                                 HorizontalDivider()
                             }
                         }
