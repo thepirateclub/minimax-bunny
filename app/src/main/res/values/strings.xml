@@ -31,6 +31,24 @@
     <string name="chat_load_more">Load more</string>
     <string name="chat_loading_more">Loading more…</string>
     <string name="chat_untitled">Untitled chat</string>
+    <string name="chats_title">Chats</string>
+    <string name="chat_chats_button">Chats</string>
+    <string name="chat_empty_title">Start a chat with Bunny</string>
+    <string name="chat_waiting">Waiting for Bunny…</string>
+    <string name="chat_input_placeholder">Message Bunny</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_model_default">Default model</string>
+    <string name="chat_model_loading">Loading models…</string>
+
+    <string name="chat_action_plugins">Used plugin tools %1$d times</string>
+    <string name="chat_action_edited">Edited %1$d file(s)</string>
+    <string name="chat_action_agent">Performed %1$d session actions</string>
+    <string name="chat_action_skill">Read %1$d skills</string>
+    <string name="chat_action_web">Fetched %1$d web(s)</string>
+    <string name="chat_action_thought">Thought %1$d time(s)</string>
+    <string name="chat_action_viewed">Viewed %1$d file(s)</string>
+    <string name="chat_action_commands">Ran %1$d command(s)</string>
+    <string name="chat_action_tools">Used %1$d tool(s)</string>
 
     <string name="error_network">No connection to the server.</string>
     <string name="error_auth">Sign-in expired. Sign in again.</string>
@@ -44,9 +62,4 @@
     <string name="messages_load_older">Load older messages</string>
     <string name="messages_loading_older">Loading older messages…</string>
     <string name="messages_empty">No messages in this chat yet</string>
-    <string name="messages_role_user">You</string>
-    <string name="messages_role_assistant">Bunny</string>
-    <string name="messages_role_system">System</string>
-    <string name="messages_role_unknown">Unknown</string>
-    <string name="messages_tool">Tool: %1$s</string>
 </resources>

@@ -232,7 +232,6 @@ class ChatController internal constructor(
             sendError = null,
             failedUserText = null,
             failedUserMessageId = null,
-            historyError = null,
         )
         sendJobs[key]?.cancel()
         sendJobs[key] = scope.launch { runSend(key, assistantId, text) }

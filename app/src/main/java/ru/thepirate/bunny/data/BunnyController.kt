@@ -2,7 +2,6 @@ package ru.thepirate.bunny.data
 
 import android.content.Context
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -37,18 +36,6 @@ sealed interface SessionsUiState {
     data class Failed(val error: UiError) : SessionsUiState
 }
 
-sealed interface MessagesUiState {
-    data object Loading : MessagesUiState
-    data class Ready(
-        val messages: List<CloudMessage>,
-        val nextCursor: String?,
-        val hasMore: Boolean,
-        val loadingOlder: Boolean = false,
-        val olderError: UiError? = null,
-    ) : MessagesUiState
-    data class Failed(val error: UiError) : MessagesUiState
-}
-
 private class AuthRequiredException : Exception()
 private class NoAgentException : Exception()
 
@@ -60,7 +47,6 @@ class BunnyController private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refreshMutex = Mutex()
     private val agentMutex = Mutex()
-    private val messageJobs = mutableMapOf<String, Job>()
     private var loginJob: Job? = null
     private var sessionsJob: Job? = null
     private var agentName: String? = null
@@ -69,7 +55,6 @@ class BunnyController private constructor(context: Context) {
         private set
     var sessionsState by mutableStateOf<SessionsUiState>(SessionsUiState.Idle)
         private set
-    val messagesState = mutableStateMapOf<String, MessagesUiState>()
 
     /** Общий чат с Bunny и переписка в старых облачных чатах. */
     val chat = ChatController(this, api)
@@ -145,7 +130,6 @@ class BunnyController private constructor(context: Context) {
     private fun onLoggedIn(tokens: TokenSet) {
         store.save(tokens)
         agentName = null
-        messagesState.clear()
         chat.reset()
         sessionsState = SessionsUiState.Idle
         authState = AuthUiState.LoggedIn
@@ -156,14 +140,11 @@ class BunnyController private constructor(context: Context) {
         loginJob?.cancel()
         loginJob = null
         sessionsJob?.cancel()
-        messageJobs.values.forEach { it.cancel() }
-        messageJobs.clear()
         val tokens = store.load()
         store.clear()
         agentName = null
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
-        messagesState.clear()
         chat.reset()
         if (tokens != null) {
             scope.launch {
@@ -222,56 +203,6 @@ class BunnyController private constructor(context: Context) {
         }
     }
 
-    fun ensureMessages(sessionId: String) {
-        val existing = messagesState[sessionId]
-        if (existing is MessagesUiState.Ready || existing === MessagesUiState.Loading) return
-        reloadMessages(sessionId)
-    }
-
-    fun reloadMessages(sessionId: String) {
-        if (sessionId.isBlank()) {
-            messagesState[sessionId] = MessagesUiState.Failed(UiError.InvalidResponse)
-            return
-        }
-        messageJobs[sessionId]?.cancel()
-        messagesState[sessionId] = MessagesUiState.Loading
-        messageJobs[sessionId] = scope.launch {
-            try {
-                val page = fetchMessages(sessionId, null)
-                messagesState[sessionId] = MessagesUiState.Ready(page.items, page.nextCursor, page.hasMore)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                messagesState[sessionId] = MessagesUiState.Failed(mapError(e))
-            }
-        }
-    }
-
-    fun loadOlderMessages(sessionId: String) {
-        val current = messagesState[sessionId] as? MessagesUiState.Ready ?: return
-        if (current.loadingOlder || !current.hasMore || current.nextCursor == null) return
-        messagesState[sessionId] = current.copy(loadingOlder = true, olderError = null)
-        messageJobs[sessionId]?.cancel()
-        messageJobs[sessionId] = scope.launch {
-            try {
-                val page = fetchMessages(sessionId, current.nextCursor)
-                val base = messagesState[sessionId] as? MessagesUiState.Ready ?: current
-                messagesState[sessionId] = base.copy(
-                    messages = (page.items + base.messages).distinctBy { it.msgId },
-                    nextCursor = page.nextCursor,
-                    hasMore = page.hasMore,
-                    loadingOlder = false,
-                    olderError = null,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val base = messagesState[sessionId] as? MessagesUiState.Ready ?: current
-                messagesState[sessionId] = base.copy(loadingOlder = false, olderError = mapError(e))
-            }
-        }
-    }
-
     fun sessionTitle(sessionId: String?): String? {
         if (sessionId == null) return null
         val state = sessionsState as? SessionsUiState.Ready ?: return null
@@ -281,10 +212,6 @@ class BunnyController private constructor(context: Context) {
     private suspend fun fetchSessions(cursor: String?): CloudPage<CloudSession> = withAuth { token ->
         val agent = ensureAgent(token)
         api.listSessions(token, agent, cursor, SESSION_PAGE_SIZE)
-    }
-
-    private suspend fun fetchMessages(sessionId: String, before: String?): CloudPage<CloudMessage> = withAuth { token ->
-        api.listMessages(token, sessionId, before, MESSAGE_PAGE_SIZE)
     }
 
     internal suspend fun resolveAgent(token: String): String = ensureAgent(token)
@@ -377,7 +304,6 @@ class BunnyController private constructor(context: Context) {
 
     companion object {
         private const val SESSION_PAGE_SIZE = 30
-        private const val MESSAGE_PAGE_SIZE = 50
         private const val EXPIRY_MARGIN_MS = 60_000L
 
         @Volatile

@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,15 +43,40 @@ import androidx.compose.ui.unit.sp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.CloudSession
 import ru.thepirate.bunny.data.SessionsUiState
 
 @Composable
-fun ChatScreen(controller: BunnyController, onOpenSession: (CloudSession) -> Unit) {
+fun ChatScreen(controller: BunnyController, onOpenChats: () -> Unit) {
     when (controller.authState) {
-        AuthUiState.LoggedIn -> SessionsPane(controller, onOpenSession)
+        AuthUiState.LoggedIn -> ConversationScreen(
+            controller = controller,
+            chatKey = ChatController.NEW_CHAT_KEY,
+            sessionId = null,
+            onOpenChats = onOpenChats,
+            onSessionExpired = {},
+        )
         else -> LoginPane(controller)
     }
+}
+
+@Composable
+fun ChatsListScreen(
+    controller: BunnyController,
+    onOpenSession: (CloudSession) -> Unit,
+    onSessionExpired: () -> Unit,
+) {
+    val loggedIn = controller.authState is AuthUiState.LoggedIn
+    LaunchedEffect(loggedIn) {
+        if (!loggedIn) onSessionExpired()
+    }
+    if (!loggedIn) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+    LaunchedEffect(Unit) { controller.loadSessions() }
+    SessionsPane(controller, onOpenSession)
 }
 
 @Composable

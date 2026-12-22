@@ -132,7 +132,7 @@ private fun parseStringEvent(json: JSONObject, type: String): List<StreamEvent> 
 }
 
 private fun parseSessionStatus(json: JSONObject): List<StreamEvent> {
-    val status = json.obj("session_status") ?: json.obj("sessionStatus") ?: json
+    val status = json.obj("session_status") ?: json.obj("sessionStatus") ?: json.obj("status") ?: json
     val type = readText(status, "type")?.trim()?.lowercase() ?: return emptyList()
     if (type !in SESSION_STATUS_TYPES) return emptyList()
     val message = readText(status, "message")?.trim()?.takeIf { it.isNotEmpty() }

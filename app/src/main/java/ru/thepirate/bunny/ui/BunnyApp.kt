@@ -42,6 +42,7 @@ object Routes {
     const val BUNNY_ASSISTANT_MODEL = "settings/bunny_assistant_model"
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
+    const val CHATS = "chat/list"
     const val CHAT_SESSION = "chat/session/{sessionId}"
     const val ARG_SESSION_ID = "sessionId"
 
@@ -60,6 +61,7 @@ private val topLevelItems = listOf(
 @StringRes
 private fun titleFor(route: String): Int = when (route) {
     Routes.CHAT -> R.string.nav_chat
+    Routes.CHATS -> R.string.chats_title
     Routes.WORKBENCH -> R.string.nav_workbench
     Routes.TASKS -> R.string.nav_tasks
     Routes.SETTINGS -> R.string.nav_settings
@@ -84,6 +86,12 @@ fun BunnyApp() {
         controller.sessionTitle(sessionId) ?: stringResource(R.string.nav_chat)
     } else {
         stringResource(titleFor(currentRoute))
+    }
+    val backToLogin: () -> Unit = {
+        val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
+        if (!popped) {
+            navController.navigate(Routes.CHAT) { launchSingleTop = true }
+        }
     }
 
     Scaffold(
@@ -136,7 +144,14 @@ fun BunnyApp() {
             composable(Routes.CHAT) {
                 ChatScreen(
                     controller = controller,
+                    onOpenChats = { navController.navigate(Routes.CHATS) },
+                )
+            }
+            composable(Routes.CHATS) {
+                ChatsListScreen(
+                    controller = controller,
                     onOpenSession = { session -> navController.navigate(Routes.chatSession(session.sessionId)) },
+                    onSessionExpired = backToLogin,
                 )
             }
             composable(Routes.WORKBENCH) { EmptyScreen() }
@@ -153,15 +168,12 @@ fun BunnyApp() {
                 arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
             ) { entry ->
                 val sessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
-                MessagesScreen(
+                ConversationScreen(
                     controller = controller,
+                    chatKey = sessionId,
                     sessionId = sessionId,
-                    onSessionExpired = {
-                        val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
-                        if (!popped) {
-                            navController.navigate(Routes.CHAT) { launchSingleTop = true }
-                        }
-                    },
+                    onOpenChats = null,
+                    onSessionExpired = backToLogin,
                 )
             }
         }
