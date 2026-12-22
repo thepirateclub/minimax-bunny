@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MiniMax Bunny</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_workbench">Workbench</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_settings">Settings</string>
+    <string name="settings_model_mode">Model mode</string>
+    <string name="settings_bunny_assistant_model">Bunny assistant model</string>
+    <string name="settings_task_model">Task model</string>
+    <string name="settings_schedule_task">Schedule task</string>
+</resources>
