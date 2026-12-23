@@ -167,8 +167,7 @@ class WaitExperienceTest {
         assertFalse("no second game closer in assistant message", conversation.contains("finishWaitingGame(gameOpen)"))
         assertTrue("pure new-finish rule is delegated inside TurnOwner", File(uiDir, "WaitLogic.kt").readText().contains("isNewFinish(tracking, input.snapshots, input.sending)"))
         assertTrue("owner suppresses offers through the timestamp instead of a stale flag", conversation.contains("turnUi = turnUi"))
-        assertTrue("turn state resets per chat without saveable holder", conversation.contains("remember(chatKey) { mutableStateOf(TurnState()) }"))
-        assertFalse("turn state is not saveable without saver", conversation.contains("rememberSaveable(chatKey) { mutableStateOf(TurnState()) }"))
+        // TurnState reset wiring is guarded structurally in BytecodeGuardTest.
         val waitCard = File(uiDir, "WaitCard.kt").readText()
         assertTrue("wait card panel comes from the pure presentation model", waitCard.contains("visible = cardUi.gamePanelVisible"))
         assertEquals("one wait card panel visibility site", 1, countOccurrences(waitCard, "cardUi.gamePanelVisible"))

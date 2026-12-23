@@ -164,10 +164,8 @@ class ActivityDetailTest {
         assertTrue("внутри блока те же строки ActivityLine с ручным раскрытием", block.contains("ActivityLine(step = step, key = key, modifier = Modifier)"))
         assertFalse("строка внутри блока не раскрыта принудительно", block.contains("expanded = true"))
         assertFalse("строка внутри блока не сворачивает весь блок", block.contains("onExpandedChange"))
-        assertTrue("ключ rememberSaveable блока основан на чистой сигнатуре шагов", block.contains("rememberSaveable(stepsSyncKey(steps.map { it.status }))"))
-        assertFalse("блок не сбрасывает раскрытие по первому шагу и размеру", block.contains("rememberSaveable(steps.firstOrNull()"))
-        assertFalse("блок не сбрасывает раскрытие по размеру списка", block.contains("steps.size) {"))
-        assertTrue("live синхронизирует видимое состояние блока", block.contains("LaunchedEffect(live, stepsSyncKey(steps.map { it.status }))"))
+        // Key wiring is guarded structurally in BytecodeGuardTest (bytecode chains),
+        // not by source substrings here: comments and line splits must not matter.
         assertTrue("блок синхронизируется по чистой сигнатуре шагов", block.contains("stepsVisibleOnStepsSync(live, collapsedByDefault)"))
         assertTrue("показанное состояние одно на заголовок и тело", block.contains("val shownExpanded = expanded"))
         assertFalse("нет принудительного внешнего expanded Boolean", block.contains("expanded: Boolean? = null"))
