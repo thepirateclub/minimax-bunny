@@ -134,13 +134,6 @@ fun suppressGameAfterFinishUntil(nowMs: Long): Long = nowMs + GAME_SUPPRESS_AFTE
 /** Активна ли пауза после завершённого ответа. */
 fun finishedSuppressionActive(nowMs: Long, untilMs: Long): Boolean = nowMs < untilMs
 
-/** Видима ли панель игры в карточке ожидания: только когда внешняя панель хоста её не дублирует. */
-fun gamePanelVisible(gameOpen: Boolean, suppressGamePanel: Boolean): Boolean =
-    gameOpen && !suppressGamePanel
-
-/** Карточка ожидания подавляет предложение, пока живёт пауза после завершения по тикающему времени. */
-fun waitOfferSuppressedAt(nowMs: Long, pauseUntilMs: Long, externalSuppressed: Boolean): Boolean =
-    externalSuppressed || finishedSuppressionActive(nowMs, pauseUntilMs)
 
 /** Шаг продолжает работу: он не завершён либо ещё в пути. */
 fun stepIsLive(status: ActivityStatus): Boolean =
@@ -221,6 +214,9 @@ fun handledAfterFinish(
     return tracking.copy(handledKey = key, seeded = true)
 }
 
+/** Начальное состояние блока шагов: завершённые шаги свёрнуты, живые развёрнуты. */
+fun stepsBlockInitialExpanded(collapsedByDefault: Boolean): Boolean = !collapsedByDefault
+
 /** Видимое состояние блока шагов после смены live или завершённости: во время работы развёрнут, после завершения свёрнут по умолчанию. */
 fun stepsVisibleOnSync(
     live: Boolean,
@@ -240,16 +236,76 @@ data class TurnInput(
     val nowMs: Long,
 )
 
-/** Результат одного хода владельца: что показать и что не показывать одновременно. */
+/**
+ * Презентация хода для интерфейса: только дедлайны и флаги владельца.
+ * Видимость уведомления, паузы и панелей вычисляют сами компоненты по своему
+ * тикающему времени через чистые правила ниже; замороженный Boolean сюда не ходит.
+ */
 data class TurnUi(
-    val closedGame: Boolean,
+    val gameOpen: Boolean = false,
+    val gameInWait: Boolean = false,
+    val noticeUntilMs: Long = 0L,
+    val pauseUntilMs: Long = 0L,
+    val finishedKey: String = "",
+)
+
+/** Уведомление о приходе ответа видно на тикающем времени, пока не наступил дедлайн. */
+fun noticeVisibleAt(nowMs: Long, noticeUntilMs: Long): Boolean = nowMs < noticeUntilMs
+
+/** Пауза после завершения ответа активна на тикающем времени, пока не наступил дедлайн. */
+fun finishPauseActiveAt(nowMs: Long, pauseUntilMs: Long): Boolean =
+    finishedSuppressionActive(nowMs, pauseUntilMs)
+
+/** Панель игры в хосте: владелец открыл игру, завершение её закрыло. */
+fun hostGamePanelVisible(gameOpen: Boolean): Boolean = gameOpen
+
+/** Панель игры в карточке ожидания видна только когда хост её не дублирует. */
+fun waitCardGamePanelVisible(gameOpen: Boolean, hostShowsGame: Boolean): Boolean =
+    gameOpen && !hostShowsGame
+
+/** Предложение игры подавлено уведомлением или паузой по тикающему времени. */
+fun offerSuppressedAt(nowMs: Long, noticeUntilMs: Long, pauseUntilMs: Long): Boolean =
+    noticeVisibleAt(nowMs, noticeUntilMs) || finishPauseActiveAt(nowMs, pauseUntilMs)
+
+/** Презентация карточки ожидания: решения по собственному тикающему времени. */
+data class WaitCardUi(
+    val offerSuppressed: Boolean,
+    val gamePanelVisible: Boolean,
+    val gameOpen: Boolean,
+    val gameInWait: Boolean,
+)
+
+/**
+ * Презентация карточки ожидания из единого TurnUi и тикающего времени.
+ * В живом чате панель показывает только хост; standalone-режим нужен превью иконок,
+ * где хоста нет.
+ */
+fun waitCardUi(turn: TurnUi, nowMs: Long, standaloneGamePanel: Boolean = false): WaitCardUi {
+    val hostShowsGame = !standaloneGamePanel && hostGamePanelVisible(turn.gameOpen)
+    return WaitCardUi(
+        offerSuppressed = offerSuppressedAt(nowMs, turn.noticeUntilMs, turn.pauseUntilMs),
+        gamePanelVisible = waitCardGamePanelVisible(turn.gameOpen, hostShowsGame),
+        gameOpen = turn.gameOpen,
+        gameInWait = turn.gameInWait,
+    )
+}
+
+/** Презентация хоста над полем ввода: решения по его собственному тикающему времени. */
+data class HostUi(
     val noticeVisible: Boolean,
-    val noticeUntilMs: Long,
-    val pauseUntilMs: Long,
-    val finishedKey: String,
-    val gamePanelInHost: Boolean,
-    val gamePanelInWaitCard: Boolean,
-    val permanentNoticeUnderAnswer: Boolean,
+    val offerSuppressed: Boolean,
+    val gamePanelVisible: Boolean,
+    val gameOpen: Boolean,
+    val gameInWait: Boolean,
+)
+
+/** Презентация хоста из единого TurnUi и тикающего времени. */
+fun hostUi(turn: TurnUi, nowMs: Long): HostUi = HostUi(
+    noticeVisible = noticeVisibleAt(nowMs, turn.noticeUntilMs),
+    offerSuppressed = offerSuppressedAt(nowMs, turn.noticeUntilMs, turn.pauseUntilMs),
+    gamePanelVisible = hostGamePanelVisible(turn.gameOpen),
+    gameOpen = turn.gameOpen,
+    gameInWait = turn.gameInWait,
 )
 
 /** Состояние владельца хода между эффектами одного экрана. */
@@ -313,17 +369,11 @@ object TurnOwner {
     fun closeGame(state: TurnState): TurnState =
         state.copy(gameOpen = false, gameInWait = false)
 
-    fun ui(state: TurnState, input: TurnInput): TurnUi {
-        val noticeVisible = input.nowMs < state.noticeUntilMs
-        return TurnUi(
-            closedGame = !state.gameOpen,
-            noticeVisible = noticeVisible,
-            noticeUntilMs = state.noticeUntilMs,
-            pauseUntilMs = state.pauseUntilMs,
-            finishedKey = state.finishedKey,
-            gamePanelInHost = state.gameOpen,
-            gamePanelInWaitCard = false,
-            permanentNoticeUnderAnswer = false,
-        )
-    }
+    fun ui(state: TurnState, input: TurnInput): TurnUi = TurnUi(
+        gameOpen = state.gameOpen,
+        gameInWait = state.gameInWait,
+        noticeUntilMs = state.noticeUntilMs,
+        pauseUntilMs = state.pauseUntilMs,
+        finishedKey = state.finishedKey,
+    )
 }

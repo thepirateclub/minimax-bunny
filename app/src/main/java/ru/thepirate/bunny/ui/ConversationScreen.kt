@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +79,7 @@ fun ConversationScreen(
     val state = chat.conversations[chatKey] ?: ConversationState()
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
-    var turnState by rememberSaveable(chatKey) { mutableStateOf(TurnState()) }
+    var turnState by remember(chatKey) { mutableStateOf(TurnState()) }
     val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank()) }
     val historySeedReady = sessionId == null || state.historyLoaded
     val turnInput = TurnInput(
@@ -160,12 +159,10 @@ fun ConversationScreen(
 
                 else -> MessageList(
                     chat, chatKey, sessionId, state, preparing,
-                    gameOpen = turnState.gameOpen,
+                    turnUi = turnUi,
                     onGameOpenChange = { open ->
                         turnState = if (open) TurnOwner.openGame(turnState, inWait = true) else TurnOwner.closeGame(turnState)
                     },
-                    pauseUntilMs = turnUi.pauseUntilMs,
-                    noticeVisible = turnUi.noticeVisible,
                 )
             }
         }
@@ -179,10 +176,7 @@ fun ConversationScreen(
             state = state,
             enabled = historyReady,
             onNewChat = onNewChat,
-            gameOpen = turnState.gameOpen,
-            gameInWait = turnState.gameInWait,
-            noticeVisible = turnUi.noticeVisible,
-            finishedSuppressUntil = turnUi.pauseUntilMs,
+            turnUi = turnUi,
             onGameOpenChange = { open, inWait ->
                 turnState = if (open) TurnOwner.openGame(turnState, inWait) else TurnOwner.closeGame(turnState)
             },
@@ -197,10 +191,8 @@ private fun MessageList(
     sessionId: String?,
     state: ConversationState,
     preparing: Boolean,
-    gameOpen: Boolean = false,
+    turnUi: TurnUi = TurnUi(),
     onGameOpenChange: (Boolean) -> Unit = {},
-    pauseUntilMs: Long = 0L,
-    noticeVisible: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages.distinctBy { it.id }
@@ -268,10 +260,8 @@ private fun MessageList(
                 displayOutcome = displayOutcome,
                 failureText = failureText,
                 actions = actions,
-                gameOpen = gameOpen,
+                turnUi = turnUi,
                 onGameOpenChange = onGameOpenChange,
-                pauseUntilMs = pauseUntilMs,
-                noticeVisible = noticeVisible,
                 isLatest = isLatest,
                 preparing = preparingLatest,
                 presentation = presentation,
@@ -295,10 +285,8 @@ private fun MessageItem(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
-    gameOpen: Boolean,
+    turnUi: TurnUi,
     onGameOpenChange: (Boolean) -> Unit,
-    pauseUntilMs: Long,
-    noticeVisible: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -314,10 +302,8 @@ private fun MessageItem(
             failureText = failureText,
             actions = actions,
             presentation = presentation,
-            gameOpen = gameOpen,
+            turnUi = turnUi,
             onGameOpenChange = onGameOpenChange,
-            pauseUntilMs = pauseUntilMs,
-            noticeVisible = noticeVisible,
             isLatest = isLatest,
             preparing = preparing,
             onRepeat = onRepeat,
@@ -359,10 +345,8 @@ private fun AssistantMessage(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
-    gameOpen: Boolean,
+    turnUi: TurnUi,
     onGameOpenChange: (Boolean) -> Unit,
-    pauseUntilMs: Long,
-    noticeVisible: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -390,15 +374,12 @@ private fun AssistantMessage(
             }
         }
         if (message.streaming) {
-            if (message.content.isBlank() || gameVisibleWhileWaiting(message.streaming, gameOpen)) {
+            if (message.content.isBlank() || gameVisibleWhileWaiting(message.streaming, turnUi.gameOpen)) {
                 BunnyWaitCard(
                     message = message,
                     modifier = Modifier.padding(top = 4.dp),
-                    gameOpen = gameVisibleWhileWaiting(message.streaming, gameOpen),
+                    turnUi = turnUi,
                     onGameOpenChange = onGameOpenChange,
-                    offerSuppressed = noticeVisible,
-                    suppressGamePanel = gameOpen,
-                    pauseUntilOverrideMs = pauseUntilMs,
                 )
             } else {
                 BunnyTypingRow(message = message)

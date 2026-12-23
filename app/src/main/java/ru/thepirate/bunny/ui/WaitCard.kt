@@ -58,12 +58,10 @@ fun BunnyWaitCard(
     modifier: Modifier = Modifier,
     elapsedOverride: Int? = null,
     averageOverride: Long? = null,
-    gameOpen: Boolean = false,
-    onGameOpenChange: (Boolean) -> Unit = {},
-    offerSuppressed: Boolean = false,
-    suppressGamePanel: Boolean = true,
-    pauseUntilOverrideMs: Long? = null,
     nowOverrideMs: Long? = null,
+    turnUi: TurnUi = TurnUi(),
+    standaloneGamePanel: Boolean = false,
+    onGameOpenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val elapsedSec = elapsedOverride ?: rememberElapsedSeconds(message.timestampMs)
@@ -83,9 +81,8 @@ fun BunnyWaitCard(
     }
     val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
     val liveNowMs = nowOverrideMs ?: rememberTickingNowMs()
-    val livePauseUntil = pauseUntilOverrideMs ?: 0L
-    val liveOfferSuppressed = waitOfferSuppressedAt(liveNowMs, livePauseUntil, offerSuppressed)
-    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen) && !liveOfferSuppressed
+    val cardUi = waitCardUi(turnUi, liveNowMs, standaloneGamePanel)
+    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, cardUi.gameOpen) && !cardUi.offerSuppressed
 
     BunnyCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +158,7 @@ fun BunnyWaitCard(
             }
         }
         AnimatedVisibility(
-            visible = gamePanelVisible(gameOpen, suppressGamePanel),
+            visible = cardUi.gamePanelVisible,
             enter = fadeIn(tween(220)) + expandVertically(tween(280)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
         ) {
@@ -271,9 +268,9 @@ fun BunnyTypingRow(message: ChatMessage, modifier: Modifier = Modifier) {
     }
 }
 
-/** Тикающее текущее время карточки ожидания: пауза пересчитывается без обновления родителя. */
+/** Единый тикер времени карточки ожидания и хоста игры: дедлайны пересчитываются сами, без родителя. */
 @Composable
-private fun rememberTickingNowMs(): Long {
+fun rememberTickingNowMs(): Long {
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {

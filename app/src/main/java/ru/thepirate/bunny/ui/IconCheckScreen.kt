@@ -353,14 +353,16 @@ private fun StateShowcase() {
             message = demoWait,
             elapsedOverride = 24,
             averageOverride = 38_000L,
-            gameOpen = demoGameOpen,
+            nowOverrideMs = 0L,
+            turnUi = TurnUi(gameOpen = demoGameOpen, gameInWait = true),
+            standaloneGamePanel = true,
             onGameOpenChange = { demoGameOpen = it },
         )
         BunnyWaitCard(
             message = demoWait,
             elapsedOverride = 12,
             averageOverride = 0L,
-            gameOpen = false,
+            nowOverrideMs = 0L,
         )
         Text(
             text = stringResource(R.string.icon_check_demo_results),

@@ -33,11 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ConversationState
-
-private const val CLOCK_TICK_MS = 500L
 
 /**
  * Пасхалка над полем ввода. Предлагает мини-игру в двух случаях:
@@ -50,20 +47,15 @@ fun ChatGameEasterEgg(
     chatKey: String,
     state: ConversationState,
     enabled: Boolean,
-    gameOpen: Boolean = false,
-    gameInWait: Boolean = false,
-    noticeVisible: Boolean = false,
-    finishedSuppressUntil: Long = 0L,
+    turnUi: TurnUi = TurnUi(),
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(chatKey) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(CLOCK_TICK_MS)
-        }
-    }
+    val nowMs = rememberTickingNowMs()
+    val host = hostUi(turnUi, nowMs)
+    val gameOpen = host.gameOpen
+    val gameInWait = host.gameInWait
+    val noticeVisible = host.noticeVisible
     val streamingAssistant = state.messages.lastOrNull { it.role == "assistant" && it.streaming }
     val waiting = chatIsWaiting(state.sending, streamingAssistant != null)
     val lastMessage = state.messages.lastOrNull()
@@ -103,7 +95,7 @@ fun ChatGameEasterEgg(
     LaunchedEffect(chatKey, waiting) {
         if (!waiting) waitDismissed = false
     }
-    val liveRecentlyFinished = finishedSuppressionActive(nowMs, finishedSuppressUntil)
+    val liveRecentlyFinished = finishPauseActiveAt(nowMs, turnUi.pauseUntilMs)
     val suppressed = cooldownActive(nowMs, idleSuppressedUntil)
     val waitOffer = hostWaitGameOfferVisible(
         enabled = enabled,
@@ -135,7 +127,7 @@ fun ChatGameEasterEgg(
     ) {
         Column {
             when {
-                gameOpen -> {
+                host.gamePanelVisible -> {
                     BunnyCard(
                         modifier = Modifier
                             .fillMaxWidth()

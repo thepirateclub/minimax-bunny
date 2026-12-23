@@ -225,7 +225,7 @@ fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: B
     if (!stepsBlockVisible(steps.size)) return
     val collapsedByDefault = stepsCollapsedByDefault(steps.map { it.status })
     var expanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
-        mutableStateOf(!collapsedByDefault)
+        mutableStateOf(stepsBlockInitialExpanded(collapsedByDefault))
     }
     LaunchedEffect(live, collapsedByDefault) {
         expanded = stepsVisibleOnSync(live, collapsedByDefault)
