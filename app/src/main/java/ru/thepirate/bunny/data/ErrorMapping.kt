@@ -21,10 +21,10 @@ internal fun toUiError(e: Exception): UiError = when (e) {
     else -> UiError.Unknown
 }
 
-/** Итог отправки: успех только когда ответ пришёл и что-то содержит; обрыв без ответа - отдельный случай. */
+/** Итог отправки: успех только когда ответ пришёл и что-то содержит; пустое завершение - непонятный ответ, обрыв сети после части ответа - прерванный ответ. */
 internal fun finalSendError(error: UiError?, hasPartial: Boolean): UiError? = when {
     error == null && hasPartial -> null
-    error == null -> UiError.Interrupted
+    error == null -> UiError.InvalidResponse
     error == UiError.Network && hasPartial -> UiError.Interrupted
     else -> error
 }

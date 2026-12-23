@@ -1,6 +1,7 @@
 package ru.thepirate.bunny.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.IOException
@@ -38,12 +39,23 @@ class ErrorMappingTest {
     }
 
     @Test
-    fun finalSendErrorSeparatesSuccessAndInterruption() {
-        assertNull(finalSendError(null, hasPartial = true))
-        assertEquals(UiError.Interrupted, finalSendError(null, hasPartial = false))
+    fun emptyCompletionWithoutErrorIsInvalidResponseNotInterrupted() {
+        val result = finalSendError(null, hasPartial = false)
+        assertEquals(UiError.InvalidResponse, result)
+        assertNotEquals(UiError.Interrupted, result)
+    }
+
+    @Test
+    fun networkFailureWithPartialAnswerIsInterrupted() {
         assertEquals(UiError.Interrupted, finalSendError(UiError.Network, hasPartial = true))
         assertEquals(UiError.Network, finalSendError(UiError.Network, hasPartial = false))
+    }
+
+    @Test
+    fun finalSendErrorSeparatesSuccessAndOtherFailures() {
+        assertNull(finalSendError(null, hasPartial = true))
         assertEquals(UiError.Timeout, finalSendError(UiError.Timeout, hasPartial = true))
         assertEquals(UiError.Upstream("x"), finalSendError(UiError.Upstream("x"), hasPartial = true))
+        assertEquals(UiError.Unknown, finalSendError(UiError.Unknown, hasPartial = true))
     }
 }
