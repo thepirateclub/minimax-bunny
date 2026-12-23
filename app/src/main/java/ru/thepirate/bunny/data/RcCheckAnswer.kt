@@ -6,12 +6,12 @@ internal data class RcCheckAnswer(
     val candidateIds: List<String>,
 )
 
-private val SESSION_ID_REGEX = Regex("(?<![0-9a-fA-F])mvs_[0-9a-fA-F]{32}(?![0-9a-fA-F])")
+private val SESSION_ID_REGEX = Regex("(?<![0-9A-Za-z])(?:mvs[\\s_-]*)?([0-9a-fA-F]{32})(?![0-9A-Za-z])")
 
 internal fun parseCheckAnswer(answer: String, code: String): RcCheckAnswer {
     val codePattern = Regex("(?<!\\d)" + Regex.escape(code) + "(?!\\d)")
     val ids = SESSION_ID_REGEX.findAll(answer)
-        .map { it.value.lowercase() }
+        .map { "mvs_" + it.groupValues[1].lowercase() }
         .distinct()
         .toList()
     return RcCheckAnswer(

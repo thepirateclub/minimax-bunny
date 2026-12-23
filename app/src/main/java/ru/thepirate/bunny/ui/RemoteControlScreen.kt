@@ -186,7 +186,7 @@ private fun MainChatWizard(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
+                    text = stringResource(R.string.rc_pc_name),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -270,7 +270,7 @@ private fun ConnectedPcScreen(pc: RcDeviceBinding) {
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
+                        text = stringResource(R.string.rc_pc_name),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Spacer(Modifier.height(4.dp))

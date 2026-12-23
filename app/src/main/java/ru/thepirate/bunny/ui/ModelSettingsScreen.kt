@@ -59,7 +59,8 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                         Text(
                             text = stringResource(
                                 R.string.models_current,
-                                selected?.displayName ?: stringResource(R.string.chat_model_default),
+                                selected?.let { humanModelName(it) }
+                                    ?: stringResource(R.string.chat_model_default),
                             ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -143,22 +144,12 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = model.displayName,
+                                        text = humanModelName(model),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (model.modelId != model.displayName) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = model.providerId + "/" + model.modelId,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
                                 }
                                 if (isSelected) {
                                     Spacer(Modifier.width(8.dp))

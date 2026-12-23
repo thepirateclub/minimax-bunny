@@ -257,6 +257,8 @@ private fun MessageItem(
 
 @Composable
 private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
+    val text = remember(message.content) { displayMessageText(message.content) }
+    if (text.isBlank()) return
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -271,7 +273,7 @@ private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 SelectionContainer {
-                    Text(text = message.content, style = MaterialTheme.typography.bodyLarge)
+                    Text(text = text, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -291,6 +293,7 @@ private fun AssistantMessage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val text = remember(message.content) { displayMessageText(message.content) }
     val steps = if (message.streaming && message.content.isBlank()) {
         emptyList()
     } else {
@@ -301,10 +304,10 @@ private fun AssistantMessage(
         if (steps.isNotEmpty()) {
             ActivityLines(steps = steps, modifier = Modifier.padding(bottom = 4.dp))
         }
-        if (message.content.isNotBlank()) {
+        if (text.isNotBlank()) {
             SelectionContainer {
                 Text(
-                    text = message.content,
+                    text = text,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -323,8 +326,8 @@ private fun AssistantMessage(
                 modifier = Modifier.padding(top = 8.dp),
                 timeText = message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) },
                 detail = failureText,
-                onCopy = if (message.content.isNotBlank()) {
-                    { copyAnswer(context, message.content) }
+                onCopy = if (text.isNotBlank()) {
+                    { copyAnswer(context, text) }
                 } else {
                     null
                 },
@@ -337,8 +340,8 @@ private fun AssistantMessage(
                     null
                 },
             )
-        } else if (message.content.isNotBlank() || steps.isNotEmpty()) {
-            AssistantActions(message, canRegenerate, onRegenerate)
+        } else if (text.isNotBlank() || steps.isNotEmpty()) {
+            AssistantActions(message, text, canRegenerate, onRegenerate)
         }
     }
 }
@@ -346,6 +349,7 @@ private fun AssistantMessage(
 @Composable
 private fun AssistantActions(
     message: ChatMessage,
+    content: String,
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
 ) {
@@ -360,7 +364,7 @@ private fun AssistantActions(
             icon = ChatIcons.Copy,
             description = stringResource(R.string.chat_action_copy),
         ) {
-            copyAnswer(context, message.content)
+            copyAnswer(context, content)
         }
         if (canRegenerate) {
             ActionIconButton(
