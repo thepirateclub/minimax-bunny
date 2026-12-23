@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
@@ -288,7 +287,13 @@ class RcChatController internal constructor(
             streaming = true,
         )
         val messages = if (newUser != null) base + newUser + assistant else base + assistant
-        val baseline = sendBaseline(base, text, existingUser?.id)
+        val baseline = sendBaseline(
+            messages = base,
+            sentText = text,
+            anchorId = existingUser?.id,
+            startedAtMs = now,
+            extraIds = setOfNotNull(dropAssistantId),
+        )
         conversations[key] = state.copy(
             sessionId = state.sessionId?.takeIf { it.isNotBlank() } ?: key,
             messages = messages,
@@ -302,7 +307,8 @@ class RcChatController internal constructor(
         )
         refreshJobs.remove(key)?.cancel()
         sendJobs[key]?.cancel()
-        val baseMessages = base
+        // В занятом диалоге наш вопрос остаётся в переписке, даже если resume не пришлёт эхо.
+        val baseMessages = if (newUser != null) base + newUser else base
         val job = scope.launch {
             try {
                 runSend(key, assistantId, text, baseMessages, baseline)
@@ -361,7 +367,7 @@ class RcChatController internal constructor(
     }
 
     private suspend fun runBusySend(key: String, text: String, question: SendBaseline) {
-        val applier = RcStreamApplier(text)
+        val applier = RcStreamApplier(text, question.ids)
         var delivered = false
         try {
             withTimeout(STREAM_TIMEOUT_MS) {
@@ -377,17 +383,25 @@ class RcChatController internal constructor(
                     )
                 }
                 delivered = true
-                var attempt = 0
-                while (attempt < RESUME_ATTEMPTS && !applier.answered) {
-                    attempt++
-                    owner.authorized { token ->
-                        val binding = sessions.resolveBinding(token)
-                        api.resumeSessionStream(token, sessions.deviceId(), binding, key).collect { event ->
-                            update(key) { state -> applier.applyResume(state, event) }
+                applier.markSent()
+                resumeBusyDialog(
+                    attempts = RESUME_ATTEMPTS,
+                    delayMs = RESUME_RETRY_DELAY_MS,
+                    isVisible = { isVisible(key) },
+                    isAnswered = { applier.answered },
+                    fetch = {
+                        owner.authorized { token ->
+                            val binding = sessions.resolveBinding(token)
+                            api.resumeSessionStream(token, sessions.deviceId(), binding, key).collect { event ->
+                                update(key) { state -> applier.applyResume(state, event) }
+                            }
                         }
-                    }
-                    if (!applier.answered && attempt < RESUME_ATTEMPTS) delay(RESUME_RETRY_DELAY_MS)
-                }
+                    },
+                )
+            }
+            if (!applier.answered && !isVisible(key)) {
+                pauseBusySend(key)
+                return
             }
             val error = busySendError(
                 messages = conversations[key]?.messages.orEmpty(),
@@ -434,6 +448,11 @@ class RcChatController internal constructor(
     private fun pauseSend(key: String, assistantId: String) {
         val state = conversations[key] ?: return
         conversations[key] = pauseSendState(state, assistantId)
+    }
+
+    private fun pauseBusySend(key: String) {
+        val state = conversations[key] ?: return
+        conversations[key] = pauseBusySendState(state)
     }
 
     private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {

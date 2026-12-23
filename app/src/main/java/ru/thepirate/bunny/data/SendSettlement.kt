@@ -116,6 +116,29 @@ internal fun pauseSendState(
     )
 }
 
+/** Ожидание resume в занятом диалоге ПК остановлено уходом с экрана: поток не держим. */
+internal fun pauseBusySendState(
+    state: ConversationState,
+    nowMs: Long = System.currentTimeMillis(),
+): ConversationState {
+    val messages = state.messages.map {
+        if (it.streaming) {
+            it.copy(streaming = false, durationMs = elapsedSince(it, nowMs), outcome = null)
+        } else {
+            it
+        }
+    }
+    return state.copy(
+        messages = messages,
+        sending = false,
+        sendError = null,
+        failedUserText = null,
+        failedUserMessageId = null,
+        failedAssistantMessageId = null,
+        refreshingAnswer = false,
+    )
+}
+
 /** Итог ожидания в занятом диалоге ПК: успех только при настоящем новом ответе, иначе таймаут. */
 internal fun busySendError(
     messages: List<ChatMessage>,
@@ -125,7 +148,10 @@ internal fun busySendError(
 ): UiError? =
     if (applierAnswered || latestSentAnswer(messages, sentText, baseline) != null) null else UiError.Timeout
 
-/** Итог отправки в занятый диалог ПК: успех только при новом ответе, ошибка сохраняет «Повторить». */
+/**
+ * Итог отправки в занятый диалог ПК: успех только при новом ответе, ошибка сохраняет текст
+ * вопроса и «Повторить». Наш вопрос остаётся видимым в переписке даже без шага ассистента.
+ */
 internal fun finishBusySendState(
     state: ConversationState,
     text: String,
@@ -136,16 +162,26 @@ internal fun finishBusySendState(
     nowMs: Long = System.currentTimeMillis(),
 ): ConversationState {
     val normalized = text.trim()
-    val matchingUsers = state.messages.indices.filter {
-        val message = state.messages[it]
-        message.role == "user" && message.content.trim() == normalized
+    val existingQuestion = state.messages.indexOfLast {
+        it.role == "user" && it.content.trim() == normalized &&
+            (it.id !in baseline.ids || it.id == baseline.anchorId)
     }
-    val newOurUser = matchingUsers.lastOrNull { state.messages[it].id !in baseline.ids }
-    val ourUserIndex = newOurUser ?: if (sawOurUser) matchingUsers.lastOrNull() else null
-    val lastAssistantIndex = state.messages.indexOfLast { it.role == "assistant" }
-    val currentTurnHasAssistant = ourUserIndex != null && lastAssistantIndex > ourUserIndex
-    val streamingIndex = state.messages.indexOfLast { it.streaming }
-    val messages = state.messages.mapIndexed { index, message ->
+    val withQuestion = if (existingQuestion >= 0) {
+        state.messages
+    } else {
+        state.messages + ChatMessage(
+            id = freshBusyUserId(state.messages),
+            role = "user",
+            content = text,
+            timestampMs = nowMs,
+        )
+    }
+    val ourUserIndex = if (existingQuestion >= 0) existingQuestion else withQuestion.lastIndex
+    val lastAssistantIndex = withQuestion.indexOfLast { it.role == "assistant" }
+    val currentTurnHasAssistant = lastAssistantIndex > ourUserIndex
+    val streamingIndex = withQuestion.indexOfLast { it.streaming }
+    val sentSignal = delivered || sawOurUser
+    val messages = withQuestion.mapIndexed { index, message ->
         when {
             message.streaming -> message.copy(
                 streaming = false,
@@ -169,14 +205,14 @@ internal fun finishBusySendState(
     }
     val targetIndex = when {
         error == null -> null
-        (delivered || sawOurUser) && streamingIndex >= 0 &&
-            ourUserIndex != null && streamingIndex > ourUserIndex &&
+        sentSignal && streamingIndex >= 0 && streamingIndex > ourUserIndex &&
             messages[streamingIndex].outcome == MessageOutcome.FAILED -> streamingIndex
-        (delivered || sawOurUser) && currentTurnHasAssistant &&
+        sentSignal && currentTurnHasAssistant &&
             messages[lastAssistantIndex].outcome == MessageOutcome.FAILED -> lastAssistantIndex
         else -> null
     }
     val failureTarget = targetIndex?.let { messages[it].id }
+    val questionId = messages.getOrNull(ourUserIndex)?.id
     return if (error == null) {
         state.copy(
             messages = messages,
@@ -192,10 +228,18 @@ internal fun finishBusySendState(
             messages = messages,
             sending = false,
             sendError = error,
-            failedUserText = if (delivered || sawOurUser) null else text,
-            failedUserMessageId = null,
+            failedUserText = text,
+            failedUserMessageId = questionId,
             failedAssistantMessageId = failureTarget,
             refreshingAnswer = false,
         )
     }
+}
+
+private fun freshBusyUserId(messages: List<ChatMessage>): String {
+    val ids = messages.map { it.id }.toSet()
+    if ("local-u-busy" !in ids) return "local-u-busy"
+    var suffix = 1
+    while ("local-u-busy-$suffix" in ids) suffix++
+    return "local-u-busy-$suffix"
 }

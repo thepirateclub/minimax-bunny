@@ -168,7 +168,8 @@ class SendSettlementTest {
         assertEquals(MessageOutcome.FAILED, newStep.outcome)
         assertEquals(UiError.Timeout, failed.sendError)
         assertEquals("new-step", failed.failedAssistantMessageId)
-        assertNull(failed.failedUserText)
+        assertEquals("Новый вопрос", failed.failedUserText)
+        assertEquals("new-u", failed.failedUserMessageId)
         assertFalse(failed.sending)
         assertFalse(failed.refreshingAnswer)
         val shown = shownOutcome("assistant", false, newStep.outcome, hasText = false, isLatest = true)
@@ -199,7 +200,128 @@ class SendSettlementTest {
         assertEquals(UiError.Timeout, failed.sendError)
         assertEquals("Новый вопрос", failed.failedUserText)
         assertNull(failed.failedAssistantMessageId)
+        val question = failed.messages.last()
+        assertEquals("user", question.role)
+        assertEquals("Новый вопрос", question.content)
+        assertEquals(question.id, failed.failedUserMessageId)
         assertEquals(MessageOutcome.DONE, failed.messages.first { it.id == "old-a" }.outcome)
+    }
+
+    @Test
+    fun busyTimeoutWithoutAssistantStepKeepsQuestionAndRetry() {
+        val past = listOf(
+            ChatMessage("old-u", "user", "Старый вопрос"),
+            ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+        )
+        val baseline = sendBaseline(past, "Новый вопрос")
+        val state = ConversationState(
+            historyLoaded = true,
+            sending = true,
+            messages = past + ChatMessage("new-u", "user", "Новый вопрос", timestampMs = 1000L),
+        )
+        val error = busySendError(state.messages, "Новый вопрос", baseline, applierAnswered = false)
+        assertEquals(UiError.Timeout, error)
+        val failed = finishBusySendState(
+            state = state,
+            text = "Новый вопрос",
+            error = error,
+            delivered = true,
+            sawOurUser = true,
+            baseline = baseline,
+            nowMs = 3000L,
+        )
+        assertEquals(UiError.Timeout, failed.sendError)
+        assertEquals("Новый вопрос", failed.failedUserText)
+        assertEquals("new-u", failed.failedUserMessageId)
+        assertNull(failed.failedAssistantMessageId)
+        assertEquals(3, failed.messages.size)
+        assertEquals("new-u", failed.messages.last().id)
+        assertEquals("Новый вопрос", failed.messages.last().content)
+        assertEquals(MessageOutcome.DONE, failed.messages.first { it.id == "old-a" }.outcome)
+        assertTrue("sent error bar offers repeat", failed.failedUserText != null && !failed.sending)
+        assertFalse(failed.sending)
+        assertFalse(failed.refreshingAnswer)
+    }
+
+    @Test
+    fun busyTimeoutWithoutUserEchoAddsVisibleQuestionAndRetry() {
+        val past = listOf(
+            ChatMessage("old-u", "user", "Старый вопрос"),
+            ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+        )
+        val baseline = sendBaseline(past, "Новый вопрос")
+        val state = ConversationState(historyLoaded = true, sending = true, messages = past)
+        val error = busySendError(state.messages, "Новый вопрос", baseline, applierAnswered = false)
+        assertEquals(UiError.Timeout, error)
+        val failed = finishBusySendState(
+            state = state,
+            text = "Новый вопрос",
+            error = error,
+            delivered = true,
+            sawOurUser = false,
+            baseline = baseline,
+            nowMs = 3000L,
+        )
+        assertEquals(UiError.Timeout, failed.sendError)
+        assertEquals("Новый вопрос", failed.failedUserText)
+        assertNull(failed.failedAssistantMessageId)
+        assertEquals(3, failed.messages.size)
+        val question = failed.messages.last()
+        assertEquals("user", question.role)
+        assertEquals("Новый вопрос", question.content)
+        assertEquals(question.id, failed.failedUserMessageId)
+        assertEquals("old-a", failed.messages[1].id)
+        assertEquals(MessageOutcome.DONE, failed.messages[1].outcome)
+        assertTrue("repeat is available without assistant step", failed.failedUserText != null && !failed.sending)
+        assertFalse(failed.sending)
+    }
+
+    @Test
+    fun busyRetryWithAnchorKeepsSingleQuestion() {
+        val anchor = ChatMessage("u-anchor", "user", "Новый вопрос", timestampMs = 1000L)
+        val past = listOf(ChatMessage("old-u", "user", "Старый вопрос"), anchor)
+        val baseline = sendBaseline(past, "Новый вопрос", anchorId = "u-anchor", startedAtMs = 5000L)
+        val state = ConversationState(historyLoaded = true, sending = true, messages = past)
+        val failed = finishBusySendState(
+            state = state,
+            text = "Новый вопрос",
+            error = UiError.Timeout,
+            delivered = true,
+            sawOurUser = true,
+            baseline = baseline,
+            nowMs = 9000L,
+        )
+        assertEquals(
+            "retry of the anchored question must not add a duplicate",
+            2,
+            failed.messages.size,
+        )
+        assertEquals(listOf("old-u", "u-anchor"), failed.messages.map { it.id })
+        assertEquals("u-anchor", failed.failedUserMessageId)
+        assertEquals("Новый вопрос", failed.failedUserText)
+        assertEquals(UiError.Timeout, failed.sendError)
+        assertNull(failed.failedAssistantMessageId)
+    }
+
+    @Test
+    fun pauseBusySendStateStopsWaitingWithoutError() {
+        val state = ConversationState(
+            historyLoaded = true,
+            sending = true,
+            messages = listOf(
+                ChatMessage("u", "user", "Вопрос", timestampMs = 1000L),
+                ChatMessage("a", "assistant", "", timestampMs = 2000L, streaming = true),
+            ),
+        )
+        val paused = pauseBusySendState(state, nowMs = 3500L)
+        val answer = paused.messages.last()
+        assertFalse(answer.streaming)
+        assertNull(answer.outcome)
+        assertEquals(1500L, answer.durationMs)
+        assertFalse(paused.sending)
+        assertNull(paused.sendError)
+        assertNull(paused.failedUserText)
+        assertTrue(paused.needsAnswerRefresh())
     }
 
     @Test
@@ -275,14 +397,22 @@ class SendSettlementTest {
         assertTrue(rc.contains("busySendError("))
         assertFalse(rc.contains("it.role == \"assistant\" && hasAnswerText(it.content)"))
         assertTrue(rc.contains("finishBusySendState(state, text, error, delivered, sawOurUser, baseline)"))
+        assertTrue(rc.contains("resumeBusyDialog("))
+        assertTrue(rc.contains("pauseBusySendState(state)"))
+        assertTrue(rc.contains("if (!applier.answered && !isVisible(key))"))
+        assertTrue(rc.contains("RcStreamApplier(text, question.ids)"))
+        assertTrue(rc.contains("applier.markSent()"))
+        assertFalse(rc.contains("while (attempt < RESUME_ATTEMPTS"))
         val cloud = File(root, "src/main/java/ru/thepirate/bunny/data/ChatController.kt").readText()
         assertTrue(cloud.contains("finishSendState(state, assistantId, text, error)"))
-        assertTrue(cloud.contains("sendBaseline(base, text, existingUser?.id)"))
+        assertTrue(cloud.contains("startedAtMs = now"))
         val screen = File(root, "src/main/java/ru/thepirate/bunny/ui/ConversationScreen.kt").readText()
         assertTrue(screen.contains("chat.setConversationVisible(chatKey)"))
         assertTrue(screen.contains("chat.clearConversationVisible(chatKey)"))
         assertTrue(screen.contains("chat.refreshMissingAnswer("))
         val applier = File(root, "src/main/java/ru/thepirate/bunny/data/RcStreamApplier.kt").readText()
         assertTrue(applier.contains("outcome = if (hasAnswerText(content)) MessageOutcome.DONE else current.outcome"))
+        assertTrue(applier.contains("fun markSent()"))
+        assertTrue(applier.contains("private fun countsAsAnswer"))
     }
 }

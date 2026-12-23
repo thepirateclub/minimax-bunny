@@ -286,7 +286,13 @@ class ChatController internal constructor(
             streaming = true,
         )
         val messages = if (newUser != null) base + newUser + assistant else base + assistant
-        val baseline = sendBaseline(base, text, existingUser?.id)
+        val baseline = sendBaseline(
+            messages = base,
+            sentText = text,
+            anchorId = existingUser?.id,
+            startedAtMs = now,
+            extraIds = setOfNotNull(dropAssistantId),
+        )
         conversations[key] = state.copy(
             sessionId = state.sessionId?.takeIf { it.isNotBlank() } ?: knownSessionId,
             messages = messages,

@@ -35,9 +35,37 @@ internal suspend fun followAnswerInHistory(
     return null
 }
 
-/** Последнее сообщение истории - шаг ассистента без текста: ответ мог ещё не сохраниться. */
+/**
+ * Повторяет запрос resume в занятом диалоге ПК, пока не появится ответ.
+ * При уходе с экрана запросы прекращаются: функция возвращает false без лишних обращений.
+ */
+internal suspend fun resumeBusyDialog(
+    attempts: Int,
+    delayMs: Long,
+    isVisible: () -> Boolean,
+    isAnswered: () -> Boolean,
+    fetch: suspend () -> Unit,
+): Boolean {
+    var attempt = 0
+    while (attempt < attempts && !isAnswered()) {
+        if (!isVisible()) return false
+        attempt++
+        fetch()
+        if (!isAnswered() && attempt < attempts) {
+            if (!isVisible()) return false
+            delay(delayMs)
+        }
+    }
+    return isAnswered()
+}
+
+/**
+ * Последнее сообщение - шаг ассистента без текста: ответ мог ещё не сохраниться.
+ * Проверка не зависит от historyLoaded: у нового облачного чата история не загружена,
+ * но после паузы ожидание и обновление истории должны продолжиться.
+ */
 internal fun ConversationState.needsAnswerRefresh(): Boolean {
-    if (sending || loadingHistory || !historyLoaded) return false
+    if (sending || loadingHistory) return false
     val last = messages.lastOrNull() ?: return false
     return last.role == "assistant" && !last.streaming &&
         !hasAnswerText(last.content) && last.outcome == null

@@ -1,15 +1,24 @@
 package ru.thepirate.bunny.data
 
 /** Применение событий SSE к переписке диалога ПК: прямой поток и поток resume. */
-internal class RcStreamApplier(private val sentText: String) {
+internal class RcStreamApplier(
+    private val sentText: String,
+    private val knownIds: Set<String> = emptySet(),
+) {
     private var thinkingOpen = false
     private var awaitingAnswer = false
+    private var sent = false
     private var localCounter = 0L
 
     var sawOurUser = false
         private set
     var answered = false
         private set
+
+    /** Наше сообщение доставлено в диалог ПК: живой текст ответа засчитывается и без эха UserMessage. */
+    fun markSent() {
+        sent = true
+    }
 
     /** Поток POST /session/{id}/message: ответ пишется в локальный placeholder. */
     fun applyDirect(state: ConversationState, assistantId: String, event: StreamEvent): ConversationState {
@@ -79,7 +88,7 @@ internal class RcStreamApplier(private val sentText: String) {
 
             is StreamEvent.TextDelta -> {
                 thinkingOpen = false
-                if (awaitingAnswer && hasAnswerText(event.text)) answered = true
+                if (countsAsAnswer(event.msgId, event.text)) answered = true
                 onTextDelta(state, event)
             }
 
@@ -289,8 +298,20 @@ internal class RcStreamApplier(private val sentText: String) {
             )
         }
         val finalContent = if (index >= 0) messages[index].content else content
-        if (awaitingAnswer && (fresh || changedText) && hasAnswerText(finalContent)) answered = true
+        val finalId = if (index >= 0) messages[index].id else msgId
+        if ((fresh || changedText) && hasAnswerText(finalContent)) {
+            val newMessage = finalId !in knownIds
+            if (awaitingAnswer || (sent && newMessage)) answered = true
+        }
         return state.copy(messages = messages)
+    }
+
+    private fun countsAsAnswer(msgId: String?, text: String): Boolean {
+        if (!hasAnswerText(text)) return false
+        if (awaitingAnswer) return true
+        if (!sent) return false
+        val id = msgId?.trim()?.takeIf { it.isNotEmpty() }
+        return id == null || id !in knownIds
     }
 
     private fun nextLocalAssistantId(): String = "local-a-${++localCounter}"

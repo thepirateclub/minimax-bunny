@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.thepirate.bunny.ui.shownOutcome
 
 class AnswerFollowTest {
     private fun fetched(withAnswer: Boolean): List<CloudMessage> = buildList {
@@ -214,7 +215,10 @@ class AnswerFollowTest {
         assertTrue(unanswered.needsAnswerRefresh())
         assertFalse(unanswered.copy(sending = true).needsAnswerRefresh())
         assertFalse(unanswered.copy(loadingHistory = true).needsAnswerRefresh())
-        assertFalse(unanswered.copy(historyLoaded = false).needsAnswerRefresh())
+        assertTrue(
+            "new cloud chat without loaded history still waits for the answer",
+            unanswered.copy(historyLoaded = false).needsAnswerRefresh(),
+        )
         assertFalse(
             unanswered.copy(messages = listOf(ChatMessage("a", "assistant", "Ответ", outcome = MessageOutcome.DONE)))
                 .needsAnswerRefresh()
@@ -228,6 +232,81 @@ class AnswerFollowTest {
                 .needsAnswerRefresh()
         )
         assertFalse(unanswered.copy(messages = listOf(ChatMessage("u", "user", "Вопрос"))).needsAnswerRefresh())
+    }
+
+    @Test
+    fun newCloudChatAfterPauseStillWaitsAndRefreshes() {
+        val state = ConversationState(
+            sessionId = "cloud-session",
+            historyLoaded = false,
+            sending = true,
+            messages = listOf(
+                ChatMessage("local-u-1", "user", "Вопрос"),
+                ChatMessage("local-a-2", "assistant", "", timestampMs = 1000L, streaming = true),
+            ),
+        )
+        val paused = pauseSendState(state, "local-a-2", nowMs = 2000L)
+        assertEquals("cloud-session", paused.sessionId)
+        assertFalse(paused.historyLoaded)
+        assertFalse(paused.sending)
+        assertNull(paused.messages.last().outcome)
+        assertTrue("new chat waits for the answer after leaving", paused.needsAnswerRefresh())
+        val preparing = paused.refreshingAnswer || paused.needsAnswerRefresh()
+        assertTrue(preparing)
+        assertNull(
+            "no false no-answer card on return",
+            shownOutcome("assistant", false, paused.messages.last().outcome, hasText = false, isLatest = true, preparing = preparing),
+        )
+    }
+
+    @Test
+    fun busyResumeStopsWhenScreenHidden() = runBlocking {
+        var calls = 0
+        var visible = true
+        val result = resumeBusyDialog(
+            attempts = 5,
+            delayMs = 0L,
+            isVisible = { visible },
+            isAnswered = { false },
+            fetch = {
+                calls++
+                visible = false
+            },
+        )
+        assertFalse(result)
+        assertEquals("no requests after leaving the screen", 1, calls)
+    }
+
+    @Test
+    fun busyResumeDoesNotFetchHiddenDialog() = runBlocking {
+        var calls = 0
+        val result = resumeBusyDialog(
+            attempts = 5,
+            delayMs = 0L,
+            isVisible = { false },
+            isAnswered = { false },
+            fetch = { calls++ },
+        )
+        assertFalse(result)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun busyResumeStopsOnAnswer() = runBlocking {
+        var calls = 0
+        var answered = false
+        val result = resumeBusyDialog(
+            attempts = 5,
+            delayMs = 0L,
+            isVisible = { true },
+            isAnswered = { answered },
+            fetch = {
+                calls++
+                answered = true
+            },
+        )
+        assertTrue(result)
+        assertEquals(1, calls)
     }
 
     @Test
