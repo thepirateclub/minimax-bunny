@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -55,6 +57,8 @@ import kotlinx.coroutines.launch
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.ChatController
+import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ModelTarget
 
 object Routes {
@@ -116,6 +120,17 @@ fun BunnyApp() {
     val context = LocalContext.current
     val controller = remember { BunnyController.get(context) }
     val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
+    val activeChat: ChatUiController? = when (currentRoute) {
+        Routes.CHAT -> if (controller.pairedPcMainDialogId != null) controller.rcChat else controller.chat
+        Routes.RC_SESSION -> controller.rcChat
+        else -> null
+    }
+    val activeKey: String? = when (currentRoute) {
+        Routes.CHAT -> controller.pairedPcMainDialogId ?: ChatController.NEW_CHAT_KEY
+        Routes.RC_SESSION -> sessionId
+        else -> null
+    }
+    val sendingActive = activeKey != null && activeChat?.conversations?.get(activeKey)?.sending == true
     val screenTitle = when (currentRoute) {
         Routes.CHAT -> stringResource(
             if (controller.pairedPcMainDialogId != null) R.string.chat_main_title else R.string.title_bunny,
@@ -215,44 +230,55 @@ fun BunnyApp() {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    ),
-                    title = {
-                        AnimatedContent(
-                            targetState = screenTitle,
-                            transitionSpec = {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                            },
-                            label = "screenTitle",
-                        ) { title ->
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        if (isTopLevel) {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(
-                                    imageVector = ChatIcons.Menu,
-                                    contentDescription = stringResource(R.string.nav_menu_open),
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        title = {
+                            AnimatedContent(
+                                targetState = screenTitle,
+                                transitionSpec = {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                },
+                                label = "screenTitle",
+                            ) { title ->
+                                Text(
+                                    text = title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        } else {
-                            IconButton(onClick = { navController.navigateUp() }) {
-                                Icon(
-                                    imageVector = ChatIcons.Back,
-                                    contentDescription = stringResource(R.string.nav_back),
-                                )
+                        },
+                        navigationIcon = {
+                            if (isTopLevel) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Menu,
+                                        contentDescription = stringResource(R.string.nav_menu_open),
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { navController.navigateUp() }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Back,
+                                        contentDescription = stringResource(R.string.nav_back),
+                                    )
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                    if (sendingActive) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
+                }
             },
         ) { innerPadding ->
             NavHost(

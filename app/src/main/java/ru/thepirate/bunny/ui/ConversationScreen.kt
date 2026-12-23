@@ -163,6 +163,7 @@ private fun MessageList(
         lastMessage?.content?.length,
         lastMessage?.streaming,
         lastMessage?.toolCalls?.size,
+        lastMessage?.toolCalls?.joinToString { it.status.orEmpty() },
         lastMessage?.thinkingCount,
     ) {
         val atBottom = listState.firstVisibleItemIndex == 0 &&
@@ -244,30 +245,14 @@ private fun AssistantMessage(
     onRegenerate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val summaries = actionSummaries(message)
+    val steps = if (message.streaming && message.content.isBlank()) {
+        emptyList()
+    } else {
+        activitySteps(message)
+    }
     Column(modifier = modifier.fillMaxWidth()) {
-        summaries.forEach { summary ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = summary.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(summary.labelRes, summary.count),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
+        if (steps.isNotEmpty()) {
+            ActivityLines(steps = steps, modifier = Modifier.padding(bottom = 4.dp))
         }
         if (message.content.isNotBlank()) {
             SelectionContainer {
@@ -279,12 +264,12 @@ private fun AssistantMessage(
             }
         }
         if (message.streaming) {
-            if (message.content.isBlank() && summaries.isEmpty()) {
+            if (message.content.isBlank()) {
                 BunnyWaitCard(message = message, modifier = Modifier.padding(top = 4.dp))
             } else {
                 BunnyTypingRow(message = message)
             }
-        } else if (message.content.isNotBlank() || summaries.isNotEmpty()) {
+        } else if (message.content.isNotBlank() || steps.isNotEmpty()) {
             AssistantActions(message, canRegenerate, onRegenerate)
         }
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
+import ru.thepirate.bunny.data.ChatToolCall
 
 private data class IconEntry(
     val name: String,
@@ -292,7 +293,18 @@ private fun RowScope.BackgroundSample(label: String, background: Color, contentC
 @Composable
 private fun StateShowcase() {
     val demoWait = remember {
-        ChatMessage(id = "wait-demo", role = "assistant", content = "", streaming = true)
+        ChatMessage(
+            id = "wait-demo",
+            role = "assistant",
+            content = "",
+            thinkingCount = 1,
+            toolCalls = listOf(
+                ChatToolCall("demo-1", "read_file", "done", "{\"file_path\":\"AGENTS.md\"}"),
+                ChatToolCall("demo-2", "edit_file", "done", "{\"file_path\":\"WaitCard.kt\"}"),
+                ChatToolCall("demo-3", "bash", "running", "{}"),
+            ),
+            streaming = true,
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BunnyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {

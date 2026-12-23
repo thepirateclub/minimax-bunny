@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
@@ -56,6 +59,7 @@ fun BunnyWaitCard(
     } else {
         remember { ReplyStats.get(context).averageMs() }
     }
+    val progress = liveProgress(message, elapsedSec)
     var gameOpen by rememberSaveable { mutableStateOf(false) }
     var dismissed by rememberSaveable { mutableStateOf(false) }
 
@@ -65,9 +69,11 @@ fun BunnyWaitCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = waitStatus(message, elapsedSec),
+                    text = waitStageTitle(progress),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -77,6 +83,42 @@ fun BunnyWaitCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        if (progress.recent.isNotEmpty()) {
+            Column(modifier = Modifier.padding(top = 10.dp)) {
+                progress.recent.forEach { step ->
+                    val failed = step.status == ActivityStatus.FAILED
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (failed) ChatIcons.Alert else step.kind.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = if (failed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stepLabel(step),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (failed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         AnimatedVisibility(
@@ -165,21 +207,6 @@ private fun averageText(averageMs: Long?): String =
     } else {
         stringResource(R.string.chat_wait_average_unknown)
     }
-
-@Composable
-private fun waitStatus(message: ChatMessage, elapsedSec: Int): String {
-    val busyWithTools = message.toolCalls.isNotEmpty() || message.thinkingCount > 0
-    val res = when {
-        busyWithTools && elapsedSec < 2 -> R.string.chat_wait_thinking
-        busyWithTools && elapsedSec < 10 -> R.string.chat_wait_working
-        busyWithTools -> R.string.chat_wait_composing
-        elapsedSec < 3 -> R.string.chat_wait_reading
-        elapsedSec < 10 -> R.string.chat_wait_thinking
-        elapsedSec < 24 -> R.string.chat_wait_composing
-        else -> R.string.chat_wait_still_working
-    }
-    return stringResource(res)
-}
 
 @Composable
 private fun rememberElapsedSeconds(startMs: Long?): Int {

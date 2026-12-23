@@ -20,12 +20,12 @@ fun formatElapsed(seconds: Long): String {
     }
 }
 
-/** Короткая запись средней длительности: 38 s, 1 m 5 s. */
+/** Короткая запись средней длительности: 38 с, 1 мин 5 с. */
 fun formatDurationShort(durationMs: Long): String {
     val seconds = (durationMs / 1000L).coerceAtLeast(1L)
     return if (seconds < 60) {
-        seconds.toString() + " s"
+        seconds.toString() + " с"
     } else {
-        (seconds / 60).toString() + " m " + (seconds % 60) + " s"
+        (seconds / 60).toString() + " мин " + (seconds % 60) + " с"
     }
 }
