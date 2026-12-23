@@ -150,7 +150,7 @@
     <string name="rc_main_error_notmain">The reply points to a chat that is not the main chat. Try again.</string>
     <string name="rc_main_error_failed">%1$s Check the PC connection and try again.</string>
     <string name="rc_main_error_verify">%1$s Check the PC connection and try again.</string>
-    <string name="rc_check_message">Это проверка связи из приложения MiniMax Bunny. Код проверки: %1$s. Ответь одним сообщением и не задавай встречных вопросов. Напиши в ответе этот код и служебный номер этого диалога (он начинается с mvs).</string>
+    <string name="rc_check_message">Это проверка связи из приложения MiniMax Bunny. Код проверки: %1$s. Ответь одним сообщением и не задавай встречных вопросов. Напиши в ответе этот код и служебный номер этого диалога.</string>
     <string name="nav_menu_open">Open menu</string>
     <string name="rc_pc_name">Компьютер</string>
     <string name="rc_device_online">На связи</string>
