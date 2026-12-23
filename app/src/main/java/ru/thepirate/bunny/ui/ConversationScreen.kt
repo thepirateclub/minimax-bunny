@@ -138,7 +138,7 @@ fun ConversationScreen(
         }
         val failureShown = state.failedAssistantMessageId != null &&
             state.messages.any { it.id == state.failedAssistantMessageId && !it.streaming }
-        SendErrorBar(chat, chatKey, state, askWriteMore, hidden = failureShown)
+        SendErrorBar(chat, chatKey, state, hidden = failureShown)
         ChatInputBar(
             chat = chat,
             key = chatKey,
@@ -194,9 +194,14 @@ private fun MessageList(
             val originalIndex = messages.lastIndex - revIndex
             val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
             val isLatest = message.id == latestId
-            val outcome = message.outcome
-            val showOutcome = message.role == "assistant" && !message.streaming && outcome != null &&
-                (isLatest || outcome != MessageOutcome.DONE)
+            val hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank()
+            val displayOutcome = shownOutcome(
+                role = message.role,
+                streaming = message.streaming,
+                outcome = message.outcome,
+                hasText = hasText,
+                isLatest = isLatest,
+            )
             val failureText = if (message.id == state.failedAssistantMessageId) {
                 state.sendError?.let { errorText(it) }
             } else {
@@ -204,9 +209,9 @@ private fun MessageList(
             }
             val actions = answerActions(
                 role = message.role,
-                hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank(),
+                hasText = hasText,
                 streaming = message.streaming,
-                outcome = outcome,
+                outcome = displayOutcome,
                 isLatest = isLatest,
                 sending = state.sending,
                 hasPrecedingUser = precedingUser != null,
@@ -215,7 +220,8 @@ private fun MessageList(
             )
             MessageItem(
                 message = message,
-                showOutcome = showOutcome,
+                showOutcome = displayOutcome != null,
+                displayOutcome = displayOutcome,
                 failureText = failureText,
                 actions = actions,
                 onRegenerate = { chat.regenerate(key, message.id) },
@@ -236,6 +242,7 @@ private fun MessageList(
 private fun MessageItem(
     message: ChatMessage,
     showOutcome: Boolean,
+    displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
     onRegenerate: () -> Unit,
@@ -249,6 +256,7 @@ private fun MessageItem(
         AssistantMessage(
             message = message,
             showOutcome = showOutcome,
+            displayOutcome = displayOutcome,
             failureText = failureText,
             actions = actions,
             onRegenerate = onRegenerate,
@@ -288,6 +296,7 @@ private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
 private fun AssistantMessage(
     message: ChatMessage,
     showOutcome: Boolean,
+    displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
     onRegenerate: () -> Unit,
@@ -302,12 +311,11 @@ private fun AssistantMessage(
     } else {
         activitySteps(message)
     }
-    val outcome = message.outcome
     var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
     var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
-    LaunchedEffect(message.streaming, outcome) {
+    LaunchedEffect(message.streaming, displayOutcome) {
         if (!message.streaming) {
-            val next = finishWaitingGame(gameOpen, outcome)
+            val next = finishWaitingGame(gameOpen, displayOutcome)
             gameOpen = next.gameOpen
             if (next.answerArrived) answerArrived = true
         }
@@ -336,16 +344,25 @@ private fun AssistantMessage(
             } else {
                 BunnyTypingRow(message = message)
             }
-        } else if (showOutcome && outcome != null) {
+        } else if (showOutcome && displayOutcome != null) {
             if (answerArrived) {
                 AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))
             }
             val link = firstResultLink(message.content)
+            val detail = failureText ?: if (displayOutcome == MessageOutcome.NO_ANSWER) {
+                stringResource(R.string.result_no_answer_detail)
+            } else {
+                null
+            }
             OutcomeCard(
-                outcome = outcome,
+                outcome = displayOutcome,
                 modifier = Modifier.padding(top = 8.dp),
-                timeText = message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) },
-                detail = failureText,
+                timeText = if (displayOutcome == MessageOutcome.NO_ANSWER) {
+                    null
+                } else {
+                    message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) }
+                },
+                detail = detail,
                 onCopy = if (actions.canCopy) {
                     { copyAnswer(context, text) }
                 } else {
@@ -393,7 +410,6 @@ private fun SendErrorBar(
     chat: ChatUiController,
     key: String,
     state: ConversationState,
-    onWriteMore: () -> Unit,
     hidden: Boolean,
 ) {
     val error = state.sendError ?: return
@@ -408,7 +424,6 @@ private fun SendErrorBar(
         } else {
             null
         },
-        onWriteMore = if (!state.sending) onWriteMore else null,
     )
 }
 

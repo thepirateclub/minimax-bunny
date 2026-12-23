@@ -79,6 +79,7 @@ internal class RcStreamApplier(private val sentText: String) {
 
             is StreamEvent.TextDelta -> {
                 thinkingOpen = false
+                if (awaitingAnswer && hasAnswerText(event.text)) answered = true
                 onTextDelta(state, event)
             }
 
@@ -246,8 +247,9 @@ internal class RcStreamApplier(private val sentText: String) {
             val current = messages[index]
             if (current.streaming) {
                 fresh = true
+                val mergedContent = content.takeIf { it.isNotBlank() } ?: current.content
                 messages[index] = current.copy(
-                    content = content.takeIf { it.isNotBlank() } ?: current.content,
+                    content = mergedContent,
                     thinkingCount = if (event.thinkingContent.isNotBlank()) {
                         maxOf(current.thinkingCount, 1)
                     } else {
@@ -256,7 +258,7 @@ internal class RcStreamApplier(private val sentText: String) {
                     toolCalls = calls ?: current.toolCalls,
                     streaming = false,
                     durationMs = elapsedSince(current),
-                    outcome = MessageOutcome.DONE,
+                    outcome = answerOutcome(mergedContent),
                 )
             } else if (content.isNotBlank() && content != current.content && content.length >= current.content.length) {
                 messages[index] = current.copy(
@@ -267,6 +269,7 @@ internal class RcStreamApplier(private val sentText: String) {
                         current.thinkingCount
                     },
                     toolCalls = calls ?: current.toolCalls,
+                    outcome = if (current.outcome == null) MessageOutcome.DONE else current.outcome,
                 )
             }
         } else {
@@ -279,11 +282,12 @@ internal class RcStreamApplier(private val sentText: String) {
                     thinkingCount = if (event.thinkingContent.isNotBlank()) 1 else 0,
                     toolCalls = calls.orEmpty(),
                     timestampMs = System.currentTimeMillis(),
-                    outcome = MessageOutcome.DONE,
+                    outcome = answerOutcome(content),
                 )
             )
         }
-        if (fresh && awaitingAnswer) answered = true
+        val finalContent = if (index >= 0) messages[index].content else content
+        if (fresh && awaitingAnswer && hasAnswerText(finalContent)) answered = true
         return state.copy(messages = messages)
     }
 

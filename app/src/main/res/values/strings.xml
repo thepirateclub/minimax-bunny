@@ -52,6 +52,8 @@
     <string name="result_done">Готово</string>
     <string name="result_failed">Не получилось</string>
     <string name="result_stopped">Остановлено</string>
+    <string name="result_no_answer">Ответа нет</string>
+    <string name="result_no_answer_detail">Bunny не прислал текст ответа. Можно повторить вопрос в поле ввода.</string>
     <string name="result_write_more">Написать ещё</string>
     <string name="result_repeat">Повторить</string>
     <string name="result_open">Открыть результат</string>

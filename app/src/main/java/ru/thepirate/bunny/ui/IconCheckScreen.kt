@@ -379,5 +379,9 @@ private fun StateShowcase() {
             onRepeat = {},
             onWriteMore = {},
         )
+        OutcomeCard(
+            outcome = MessageOutcome.NO_ANSWER,
+            detail = stringResource(R.string.result_no_answer_detail),
+        )
     }
 }

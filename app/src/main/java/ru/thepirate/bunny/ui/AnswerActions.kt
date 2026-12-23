@@ -48,14 +48,41 @@ fun answerActions(
     val settled = role == "assistant" && !streaming
     val canAct = isLatest && !sending
     val outcomeFailed = outcome == MessageOutcome.FAILED || outcome == MessageOutcome.STOPPED
+    val outcomeEmpty = outcome == MessageOutcome.NO_ANSWER
+    val blocksActions = outcomeFailed || outcomeEmpty
     return AnswerActions(
         canCopy = settled && hasText,
-        canAgain = settled && !outcomeFailed && supportsRegenerate &&
+        canAgain = settled && !blocksActions && supportsRegenerate &&
             canAct && hasPrecedingUser,
         canRetry = settled && outcomeFailed && canAct,
-        canWriteMore = settled && outcome != null && canAct,
-        canOpenResult = settled && outcome != null && canAct && hasLink,
+        canWriteMore = settled && outcome != null && !outcomeEmpty && hasText && canAct,
+        canOpenResult = settled && outcome != null && !outcomeEmpty && canAct && hasLink,
     )
+}
+
+/**
+ * Итог, который реально показывается под сообщением: «Готово» невозможно без видимого текста,
+ * а пустой последний ответ честно показывается как «Ответа нет».
+ */
+fun shownOutcome(
+    role: String,
+    streaming: Boolean,
+    outcome: MessageOutcome?,
+    hasText: Boolean,
+    isLatest: Boolean,
+): MessageOutcome? {
+    if (role != "assistant" || streaming) return null
+    val normalized = when {
+        outcome == MessageOutcome.DONE && !hasText -> if (isLatest) MessageOutcome.NO_ANSWER else null
+        outcome == null && isLatest && !hasText -> MessageOutcome.NO_ANSWER
+        else -> outcome
+    }
+    return when {
+        normalized == null -> null
+        isLatest -> normalized
+        normalized == MessageOutcome.DONE || normalized == MessageOutcome.NO_ANSWER -> null
+        else -> normalized
+    }
 }
 
 /** Состояние поля ввода: что можно нажать прямо сейчас. */

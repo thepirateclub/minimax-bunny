@@ -252,7 +252,12 @@ class RcChatController internal constructor(
                     }
                 }
             }
-            finishSend(key, assistantId, text, null)
+            val answer = conversations[key]?.messages?.lastOrNull { it.id == assistantId }
+            if (answer != null && hasAnswerText(answer.content)) {
+                finishSend(key, assistantId, text, null)
+            } else if (!followAnswer(key, text, baseline.map { it.id }.toSet())) {
+                finishSend(key, assistantId, text, null)
+            }
         } catch (e: TimeoutCancellationException) {
             finishSend(key, assistantId, text, UiError.Timeout)
         } catch (e: CancellationException) {
@@ -302,7 +307,10 @@ class RcChatController internal constructor(
                     if (!applier.answered && attempt < RESUME_ATTEMPTS) delay(RESUME_RETRY_DELAY_MS)
                 }
             }
-            if (applier.answered) {
+            val hasAnswer = conversations[key]?.messages?.any {
+                it.role == "assistant" && hasAnswerText(it.content)
+            } == true
+            if (applier.answered || hasAnswer) {
                 finishBusySend(key, text, null, delivered, applier.sawOurUser)
             } else {
                 finishBusySend(key, text, UiError.Timeout, delivered, applier.sawOurUser)
@@ -323,6 +331,21 @@ class RcChatController internal constructor(
         }
     }
 
+    private suspend fun followAnswer(key: String, text: String, baselineIds: Set<String>): Boolean {
+        val mapped = followAnswerInHistory(
+            fetch = {
+                owner.authorized { token ->
+                    val binding = sessions.resolveBinding(token)
+                    api.listMessages(token, sessions.deviceId(), binding, key, null, HISTORY_PAGE_SIZE).items
+                }
+            },
+            sentText = text,
+            baselineIds = baselineIds,
+        ) ?: return false
+        update(key) { state -> state.withFetchedHistory(key, mapped) }
+        return true
+    }
+
     private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {
         val state = conversations[key] ?: return
         val assistantIndex = state.messages.indexOfLast { it.id == assistantId }
@@ -331,6 +354,28 @@ class RcChatController internal constructor(
             state.messages.getOrNull(assistantIndex - 1)?.takeIf { it.role == "user" }
         } else {
             null
+        }
+        if (error == null && assistant != null && !hasAnswerText(assistant.content)) {
+            val messages = state.messages.map {
+                if (it.id == assistantId) {
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.NO_ANSWER,
+                    )
+                } else {
+                    it
+                }
+            }
+            conversations[key] = state.copy(
+                messages = messages,
+                sending = false,
+                sendError = null,
+                failedUserText = null,
+                failedUserMessageId = null,
+                failedAssistantMessageId = null,
+            )
+            return
         }
         val hasPartial = assistant != null && (
             assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0
@@ -392,16 +437,24 @@ class RcChatController internal constructor(
         } else {
             null
         }
-        val outcome = if (error == null) MessageOutcome.DONE else MessageOutcome.FAILED
         val messages = state.messages.map { message ->
             when {
                 message.streaming -> message.copy(
                     streaming = false,
                     durationMs = elapsedSince(message),
-                    outcome = outcome,
+                    outcome = when {
+                        error != null -> MessageOutcome.FAILED
+                        hasAnswerText(message.content) -> MessageOutcome.DONE
+                        else -> null
+                    },
                 )
-
-                message.role == "assistant" && message.outcome == null -> message.copy(outcome = outcome)
+                message.role == "assistant" && message.outcome == MessageOutcome.DONE &&
+                    !hasAnswerText(message.content) -> message.copy(outcome = null)
+                message.role == "assistant" && error != null &&
+                    (message.outcome == null || message.outcome == MessageOutcome.NO_ANSWER) ->
+                    message.copy(outcome = MessageOutcome.FAILED)
+                message.role == "assistant" && message.outcome == null && hasAnswerText(message.content) ->
+                    message.copy(outcome = MessageOutcome.DONE)
                 else -> message
             }
         }

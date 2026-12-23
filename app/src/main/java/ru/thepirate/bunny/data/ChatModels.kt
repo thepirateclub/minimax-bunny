@@ -8,7 +8,7 @@ data class ChatToolCall(
 )
 
 /** Чем закончился ответ Bunny: итог, понятный человеку. */
-enum class MessageOutcome { DONE, FAILED, STOPPED }
+enum class MessageOutcome { DONE, FAILED, STOPPED, NO_ANSWER }
 
 data class ChatMessage(
     val id: String,

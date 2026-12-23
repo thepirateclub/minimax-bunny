@@ -237,9 +237,10 @@ class ChatController internal constructor(
             failedAssistantMessageId = null,
         )
         sendJobs[key]?.cancel()
+        val baselineIds = base.map { it.id }.toSet()
         val job = scope.launch {
             try {
-                runSend(key, assistantId, text, model)
+                runSend(key, assistantId, text, model, baselineIds)
             } finally {
                 if (sendJobs[key] === coroutineContext[Job]) sendJobs.remove(key)
             }
@@ -263,6 +264,7 @@ class ChatController internal constructor(
         assistantId: String,
         text: String,
         model: CloudModel?,
+        baselineIds: Set<String>,
     ) {
         try {
             val sessionId = ensureSession(key, model)
@@ -329,7 +331,12 @@ class ChatController internal constructor(
                     }
                 }
             }
-            finishSend(key, assistantId, text, null)
+            val answer = conversations[key]?.messages?.lastOrNull { it.id == assistantId }
+            if (answer != null && hasAnswerText(answer.content)) {
+                finishSend(key, assistantId, text, null)
+            } else if (!followAnswer(key, text, baselineIds)) {
+                finishSend(key, assistantId, text, null)
+            }
         } catch (e: TimeoutCancellationException) {
             finishSend(key, assistantId, text, UiError.Timeout)
         } catch (e: CancellationException) {
@@ -341,6 +348,21 @@ class ChatController internal constructor(
         }
     }
 
+    private suspend fun followAnswer(key: String, text: String, baselineIds: Set<String>): Boolean {
+        val sessionId = conversations[key]?.sessionId?.takeIf { it.isNotBlank() } ?: return false
+        val mapped = followAnswerInHistory(
+            fetch = {
+                owner.authorized { token ->
+                    api.listMessages(token, sessionId, null, HISTORY_PAGE_SIZE).items
+                }
+            },
+            sentText = text,
+            baselineIds = baselineIds,
+        ) ?: return false
+        update(key) { state -> state.withFetchedHistory(sessionId, mapped) }
+        return true
+    }
+
     private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {
         val state = conversations[key] ?: return
         val assistantIndex = state.messages.indexOfLast { it.id == assistantId }
@@ -349,6 +371,28 @@ class ChatController internal constructor(
             state.messages.getOrNull(assistantIndex - 1)?.takeIf { it.role == "user" }
         } else {
             null
+        }
+        if (error == null && assistant != null && !hasAnswerText(assistant.content)) {
+            val messages = state.messages.map {
+                if (it.id == assistantId) {
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.NO_ANSWER,
+                    )
+                } else {
+                    it
+                }
+            }
+            conversations[key] = state.copy(
+                messages = messages,
+                sending = false,
+                sendError = null,
+                failedUserText = null,
+                failedUserMessageId = null,
+                failedAssistantMessageId = null,
+            )
+            return
         }
         val hasPartial = assistant != null && (
             assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0

@@ -66,7 +66,7 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
         thinkingCount = if (message.thinkingContent.isNotBlank()) 1 else 0,
         toolCalls = calls,
         timestampMs = message.timestampMs,
-        outcome = MessageOutcome.DONE,
+        outcome = if (hasAnswerText(content)) MessageOutcome.DONE else null,
     )
 }
 

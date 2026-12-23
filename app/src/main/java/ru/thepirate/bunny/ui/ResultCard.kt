@@ -202,18 +202,25 @@ private fun outcomePalette(outcome: MessageOutcome): OutcomePalette = when (outc
         MaterialTheme.colorScheme.tertiaryContainer,
         MaterialTheme.colorScheme.onTertiaryContainer,
     )
+
+    MessageOutcome.NO_ANSWER -> OutcomePalette(
+        MaterialTheme.colorScheme.surfaceVariant,
+        MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun outcomeTitleRes(outcome: MessageOutcome): Int = when (outcome) {
     MessageOutcome.DONE -> R.string.result_done
     MessageOutcome.FAILED -> R.string.result_failed
     MessageOutcome.STOPPED -> R.string.result_stopped
+    MessageOutcome.NO_ANSWER -> R.string.result_no_answer
 }
 
 private fun outcomeIcon(outcome: MessageOutcome): ImageVector = when (outcome) {
     MessageOutcome.DONE -> ChatIcons.Check
     MessageOutcome.FAILED -> ChatIcons.Alert
     MessageOutcome.STOPPED -> ChatIcons.Stop
+    MessageOutcome.NO_ANSWER -> ChatIcons.Alert
 }
 
 private val URL_REGEX = Regex("https?://[^\\s<>\"')\\]]+")
