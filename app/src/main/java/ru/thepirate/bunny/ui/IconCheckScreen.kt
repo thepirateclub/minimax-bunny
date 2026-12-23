@@ -63,6 +63,7 @@ private val actionIcons = listOf(
     IconEntry(R.string.icon_name_send, ChatIcons.ArrowUp),
     IconEntry(R.string.icon_name_stop, ChatIcons.Stop),
     IconEntry(R.string.icon_name_close, ChatIcons.Close),
+    IconEntry(R.string.icon_name_search, ChatIcons.Search),
     IconEntry(R.string.icon_name_copy, ChatIcons.Copy),
     IconEntry(R.string.icon_name_refresh, ChatIcons.Refresh),
     IconEntry(R.string.icon_name_check, ChatIcons.Check),

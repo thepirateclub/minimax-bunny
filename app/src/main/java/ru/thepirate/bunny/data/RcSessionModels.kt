@@ -10,6 +10,8 @@ data class RcPcSession(
     val agentName: String? = null,
     val sessionType: Int? = null,
     val visibility: String? = null,
+    /** Назначение сессии с ПК: bunny-assignment для диалогов задач, созданных Bunny. */
+    val purpose: String? = null,
 )
 
 /** Проект ПК с признаком недогруженных сессий. */

@@ -82,10 +82,10 @@ internal class RcSessionsManager(
         sessionsJob = scope.launch {
             try {
                 val page = owner.authorized { token -> loadSessionsPage(token, current.nextCursor) }
-                val merged = (current.sessions + page.items).distinctBy { it.sessionId }
-                val advanced = merged.size > current.sessions.size
+                val merged = mergeSessionPage(current.sessions, page.items)
+                val advanced = merged.advanced
                 state = current.copy(
-                    sessions = merged,
+                    sessions = merged.sessions,
                     nextCursor = if (advanced) page.nextCursor else null,
                     hasMore = page.hasMore && advanced,
                     loadingMore = false,

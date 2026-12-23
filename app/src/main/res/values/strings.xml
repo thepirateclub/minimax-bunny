@@ -260,6 +260,7 @@
     <string name="icon_name_send">Отправить</string>
     <string name="icon_name_stop">Остановить</string>
     <string name="icon_name_close">Закрыть</string>
+    <string name="icon_name_search">Поиск</string>
     <string name="icon_name_copy">Копировать</string>
     <string name="icon_name_refresh">Обновить</string>
     <string name="icon_name_check">Галочка</string>
@@ -280,6 +281,19 @@
     <string name="chats_loading">Загружаю чаты с компьютера…</string>
     <string name="chats_empty_title">На компьютере пока нет чатов</string>
     <string name="chats_empty_message">Подключите компьютер в настройках, и здесь появятся его чаты.</string>
+    <string name="chats_search_placeholder">Поиск по названию</string>
+    <string name="chats_search_clear">Очистить поиск</string>
+    <string name="chats_filter_main">Главный чат</string>
+    <string name="chats_filter_running">Выполняются сейчас</string>
+    <string name="chats_filter_hide_service">Скрыть служебные</string>
+    <string name="chats_filter_show_service">Показать служебные</string>
+    <string name="chats_service_hidden_note">Служебные диалоги скрыты: %1$d. Это диалоги задач, которые Bunny создаёт сам.</string>
+    <string name="chats_filtered_count">Найдено: %1$d из %2$d</string>
+    <string name="chats_search_empty_title">Ничего не нашлось</string>
+    <string name="chats_search_empty_message">Проверьте название или измените запрос.</string>
+    <string name="chats_filter_empty_message">Сбросьте фильтры, чтобы увидеть все чаты.</string>
+    <string name="chats_reset_search_and_filters">Сбросить поиск и фильтры</string>
+    <string name="chats_reset_filters">Сбросить фильтры</string>
     <string name="onboarding_step_counter">Шаг %1$d из %2$d</string>
     <string name="onboarding_skip">Пропустить</string>
     <string name="onboarding_next">Далее</string>

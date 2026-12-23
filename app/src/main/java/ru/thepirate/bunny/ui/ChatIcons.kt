@@ -23,6 +23,12 @@ object ChatIcons {
 
     val Close: ImageVector = stroke("Close", "M6 6l12 12 M18 6L6 18")
 
+    val Search: ImageVector = stroke(
+        "Search",
+        "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z",
+        "M16.5 16.5L21 21",
+    )
+
     val ArrowUp: ImageVector = stroke("ArrowUp", "M12 19V5 M5 12l7-7 7 7")
 
     val Stop: ImageVector = filled(

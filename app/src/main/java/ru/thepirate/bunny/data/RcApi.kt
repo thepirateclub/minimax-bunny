@@ -97,6 +97,7 @@ class RcApi {
                     title = (item.str("title") ?: "").trim(),
                     updatedAtMs = toEpochMs(item.long("updated_at") ?: item.long("updatedAt")),
                     running = (status?.int("type") ?: item.int("status_type")) == 1,
+                    purpose = item.str("purpose"),
                 )
             )
         }
@@ -158,6 +159,7 @@ class RcApi {
                         agentName = agentName,
                         sessionType = sessionType,
                         visibility = visibility,
+                        purpose = item.str("purpose"),
                     )
                 )
                 collectAssigner(item, assigners)
@@ -209,6 +211,7 @@ class RcApi {
                     agentName = agentName,
                     sessionType = sessionType,
                     visibility = visibility,
+                    purpose = item.str("purpose"),
                 )
             )
             collectAssigner(item, assigners)
@@ -262,6 +265,7 @@ class RcApi {
             agentName = agentName,
             sessionType = sessionType,
             visibility = visibility,
+            purpose = item.str("purpose"),
         )
     }
 
