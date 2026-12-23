@@ -347,7 +347,15 @@ class ChatController internal constructor(
                             }
 
                             is StreamEvent.ThinkingDelta -> {
-                                if (!thinkingOpen) {
+                                if (event.text.isNotBlank()) {
+                                    updateAssistant(key, assistantId) {
+                                        it.copy(
+                                            thinkingCount = if (thinkingOpen) it.thinkingCount else it.thinkingCount + 1,
+                                            thinkingContent = it.thinkingContent + event.text,
+                                        )
+                                    }
+                                    thinkingOpen = true
+                                } else if (!thinkingOpen) {
                                     thinkingOpen = true
                                     updateAssistant(key, assistantId) {
                                         it.copy(thinkingCount = it.thinkingCount + 1)
@@ -380,6 +388,11 @@ class ChatController internal constructor(
                                                 1
                                             } else {
                                                 message.thinkingCount
+                                            },
+                                            thinkingContent = if (event.thinkingContent.isNotBlank() && message.thinkingContent.isBlank()) {
+                                                event.thinkingContent
+                                            } else {
+                                                message.thinkingContent
                                             },
                                             toolCalls = calls,
                                         )

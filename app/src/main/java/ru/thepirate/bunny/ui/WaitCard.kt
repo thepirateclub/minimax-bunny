@@ -111,37 +111,9 @@ fun BunnyWaitCard(
         }
         if (progress.recent.isNotEmpty()) {
             Column(modifier = Modifier.padding(top = 10.dp)) {
-                progress.recent.forEach { step ->
-                    val failed = step.status == ActivityStatus.FAILED
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = if (failed) ChatIcons.Alert else step.kind.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (failed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stepLabel(step),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (failed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                progress.recent.forEachIndexed { index, step ->
+                    val key = step.id.ifBlank { step.kind.name + "-" + index }
+                    ActivityLine(step = step, key = "wait-" + key, modifier = Modifier)
                 }
             }
         }

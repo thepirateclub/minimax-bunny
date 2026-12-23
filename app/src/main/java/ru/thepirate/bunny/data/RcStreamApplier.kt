@@ -39,11 +39,22 @@ internal class RcStreamApplier(
             }
 
             is StreamEvent.ThinkingDelta -> {
-                if (thinkingOpen) {
-                    state
+                if (event.text.isBlank()) {
+                    if (thinkingOpen) {
+                        state
+                    } else {
+                        thinkingOpen = true
+                        updateAssistant(state, assistantId) { it.copy(thinkingCount = it.thinkingCount + 1) }
+                    }
                 } else {
+                    val first = !thinkingOpen
                     thinkingOpen = true
-                    updateAssistant(state, assistantId) { it.copy(thinkingCount = it.thinkingCount + 1) }
+                    updateAssistant(state, assistantId) {
+                        it.copy(
+                            thinkingCount = if (first) it.thinkingCount + 1 else it.thinkingCount,
+                            thinkingContent = it.thinkingContent + event.text,
+                        )
+                    }
                 }
             }
 
@@ -72,6 +83,11 @@ internal class RcStreamApplier(
                                 1
                             } else {
                                 message.thinkingCount
+                            },
+                            thinkingContent = if (event.thinkingContent.isNotBlank() && message.thinkingContent.isBlank()) {
+                                event.thinkingContent
+                            } else {
+                                message.thinkingContent
                             },
                             toolCalls = calls,
                         )
@@ -103,11 +119,17 @@ internal class RcStreamApplier(
             }
 
             is StreamEvent.ThinkingDelta -> {
-                if (thinkingOpen) {
-                    state
+                if (event.text.isBlank()) {
+                    if (thinkingOpen) {
+                        state
+                    } else {
+                        thinkingOpen = true
+                        onThinkingStart(state, "")
+                    }
                 } else {
+                    val first = !thinkingOpen
                     thinkingOpen = true
-                    onThinkingStart(state)
+                    onThinkingStart(state, event.text, first)
                 }
             }
 
@@ -204,13 +226,15 @@ internal class RcStreamApplier(
         return state.copy(messages = messages)
     }
 
-    private fun onThinkingStart(state: ConversationState): ConversationState {
+    private fun onThinkingStart(state: ConversationState, text: String, first: Boolean = true): ConversationState {
         val messages = state.messages.toMutableList()
         val lastIndex = messages.indexOfLast { it.role == "assistant" && it.streaming }
         if (lastIndex >= 0) {
             val current = messages[lastIndex]
-            if (current.thinkingCount > 0) return state
-            messages[lastIndex] = current.copy(thinkingCount = 1)
+            messages[lastIndex] = current.copy(
+                thinkingCount = if (first) current.thinkingCount + 1 else current.thinkingCount,
+                thinkingContent = current.thinkingContent + text,
+            )
             return state.copy(messages = messages)
         }
         messages.add(
@@ -219,6 +243,7 @@ internal class RcStreamApplier(
                 role = "assistant",
                 content = "",
                 thinkingCount = 1,
+                thinkingContent = text,
                 timestampMs = System.currentTimeMillis(),
                 streaming = true,
             )
@@ -281,6 +306,11 @@ internal class RcStreamApplier(
                     } else {
                         current.thinkingCount
                     },
+                    thinkingContent = if (event.thinkingContent.isNotBlank() && current.thinkingContent.isBlank()) {
+                        event.thinkingContent
+                    } else {
+                        current.thinkingContent
+                    },
                     toolCalls = calls ?: current.toolCalls,
                     streaming = false,
                     durationMs = elapsedSince(current),
@@ -295,6 +325,11 @@ internal class RcStreamApplier(
                     } else {
                         current.thinkingCount
                     },
+                    thinkingContent = if (event.thinkingContent.isNotBlank() && current.thinkingContent.isBlank()) {
+                        event.thinkingContent
+                    } else {
+                        current.thinkingContent
+                    },
                     toolCalls = calls ?: current.toolCalls,
                     outcome = if (hasAnswerText(content)) MessageOutcome.DONE else current.outcome,
                 )
@@ -307,6 +342,7 @@ internal class RcStreamApplier(
                     role = "assistant",
                     content = content,
                     thinkingCount = if (event.thinkingContent.isNotBlank()) 1 else 0,
+                    thinkingContent = event.thinkingContent,
                     toolCalls = calls.orEmpty(),
                     timestampMs = System.currentTimeMillis(),
                     outcome = answerOutcome(content),

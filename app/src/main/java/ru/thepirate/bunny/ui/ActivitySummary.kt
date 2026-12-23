@@ -1,6 +1,8 @@
 package ru.thepirate.bunny.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +13,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +73,8 @@ data class ActivityStep(
     val detail: String? = null,
     val status: ActivityStatus = ActivityStatus.DONE,
     val descriptionBased: Boolean = false,
+    val id: String = "",
+    val detailText: String? = null,
 )
 
 enum class WaitStage { STARTING, WAITING, THINKING, STEP_RUNNING, AFTER_STEP, STEP_FAILED, ANSWERING }
@@ -108,7 +120,14 @@ fun activitySteps(message: ChatMessage): List<ActivityStep> {
         .filterNot { it.kind == StepKind.ANSWER }
     if (steps.isNotEmpty()) return steps.takeLast(MAX_RECENT_STEPS)
     if (message.thinkingCount > 0) {
-        return listOf(ActivityStep(StepKind.THOUGHT, status = ActivityStatus.DONE))
+        return listOf(
+            ActivityStep(
+                kind = StepKind.THOUGHT,
+                status = ActivityStatus.DONE,
+                id = "thought-" + message.id,
+                detailText = cleanStepDetail(message.thinkingContent),
+            ),
+        )
     }
     return emptyList()
 }
@@ -186,35 +205,75 @@ fun stepLabel(step: ActivityStep, present: Boolean = false): String {
     }
 }
 
-/** Строки действий под ответом или сообщением: иконка, понятный текст, цвет ошибки. */
+/** Строки действий под ответом или сообщением: иконка, понятный текст, цвет ошибки. Каждая строка раскрывается нажатием независимо от других. */
 @Composable
 fun ActivityLines(steps: List<ActivityStep>, modifier: Modifier = Modifier) {
-    steps.forEach { step ->
-        val failed = step.status == ActivityStatus.FAILED
+    steps.forEachIndexed { index, step ->
+        val key = step.id.ifBlank { step.kind.name + "-" + index }
+        ActivityLine(step = step, key = key, modifier = modifier)
+    }
+}
+
+/** Одна раскрывающаяся строка действия: повторное нажатие сворачивает, подробности только реальные. */
+@Composable
+fun ActivityLine(step: ActivityStep, key: String, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    val failed = step.status == ActivityStatus.FAILED
+    val tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    val chevron = stringResource(if (expanded) R.string.step_detail_collapse else R.string.step_detail_expand)
+    Column(modifier = modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Row(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 4.dp),
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { contentDescription = chevron }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = if (failed) ChatIcons.Alert else step.kind.icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = tint,
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stepLabel(step),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            Icon(
+                imageVector = if (expanded) ChatIcons.ChevronDown else ChatIcons.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = tint,
+            )
+        }
+        if (expanded) {
+            val lines = stepDetailLines(step)
+            if (lines.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.step_detail_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 22.dp, top = 2.dp, bottom = 4.dp),
+                )
+            } else {
+                lines.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 22.dp, top = 2.dp),
+                    )
+                }
+            }
         }
     }
 }
-
 private fun stepFor(call: ChatToolCall, defaultStatus: ActivityStatus): ActivityStep? {
     val name = call.name.trim()
     if (name.isEmpty()) return null
@@ -227,11 +286,12 @@ private fun stepFor(call: ChatToolCall, defaultStatus: ActivityStatus): Activity
     } else {
         null
     }
-    if (file != null) return ActivityStep(kind, file, status)
+    val detailText = cleanStepDetail(call.result)
+    if (file != null) return ActivityStep(kind, file, status, id = call.id, detailText = detailText)
     if (kind != StepKind.ANSWER && description != null) {
-        return ActivityStep(kind, description, status, descriptionBased = true)
+        return ActivityStep(kind, description, status, descriptionBased = true, id = call.id, detailText = detailText)
     }
-    return ActivityStep(kind, null, status)
+    return ActivityStep(kind, null, status, id = call.id, detailText = detailText)
 }
 
 private fun statusOf(raw: String?, default: ActivityStatus): ActivityStatus {
@@ -305,6 +365,27 @@ private fun cleanDescription(raw: String?): String? {
     if (CODE_LIKE.containsMatchIn(text) || LONG_ID.containsMatchIn(text)) return null
     if (text.length > 72) text = text.take(70).trimEnd() + "…"
     return text
+}
+
+/** Реально доступная подробность шага для раскрытия: результат инструмента или текст размышлений без служебных ID и разметки. */
+fun cleanStepDetail(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val rawLower = raw.lowercase()
+    if (rawLower.contains("mvs_") || LONG_ID.containsMatchIn(raw)) return null
+    var text = displayMessageText(raw).trim()
+    if (text.length < 3) return null
+    if (LONG_ID.containsMatchIn(text)) return null
+    val lower = text.lowercase()
+    if (lower.contains("bunny_") || lower.contains("assignment_") || lower.contains("space_") || lower.contains("tools.") || lower.contains("mvs_")) return null
+    if (text.length > 2000) text = text.take(2000).trimEnd() + "…"
+    return text.takeIf { it.isNotBlank() }
+}
+
+/** Отдельные строки подробностей: результат или размышления; пустой список значит честное отсутствие. */
+fun stepDetailLines(step: ActivityStep): List<String> {
+    val text = step.detailText?.trim().orEmpty()
+    if (text.isEmpty()) return emptyList()
+    return text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 private fun fileDetail(json: JSONObject?): String? {
