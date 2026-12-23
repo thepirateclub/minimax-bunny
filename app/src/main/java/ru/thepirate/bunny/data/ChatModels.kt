@@ -22,6 +22,14 @@ data class ChatMessage(
     val outcome: MessageOutcome? = null,
 )
 
+/** Ожидание ответа в занятом диалоге ПК, приостановленное уходом с экрана. */
+data class PendingBusyWait(
+    val text: String,
+    val baseline: SendBaseline,
+    val delivered: Boolean = false,
+    val sawOurUser: Boolean = false,
+)
+
 data class ConversationState(
     val sessionId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
@@ -38,5 +46,6 @@ data class ConversationState(
     val failedUserMessageId: String? = null,
     val failedAssistantMessageId: String? = null,
     val refreshingAnswer: Boolean = false,
+    val pendingBusy: PendingBusyWait? = null,
     val draft: String = "",
 )

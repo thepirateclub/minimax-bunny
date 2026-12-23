@@ -319,6 +319,7 @@ class AnswerFollowTest {
             failedUserMessageId = "u",
             failedAssistantMessageId = "a",
             refreshingAnswer = true,
+            pendingBusy = PendingBusyWait("текст", SendBaseline(emptySet(), 0), delivered = true),
             loadingHistory = true,
             historyError = UiError.Network,
         )
@@ -335,6 +336,7 @@ class AnswerFollowTest {
         assertNull(done.failedUserMessageId)
         assertNull(done.failedAssistantMessageId)
         assertFalse(done.refreshingAnswer)
+        assertNull("history refresh clears paused busy wait", done.pendingBusy)
     }
 
     @Test

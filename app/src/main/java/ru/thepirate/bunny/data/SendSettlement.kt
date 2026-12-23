@@ -38,6 +38,7 @@ internal fun finishSendState(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             refreshingAnswer = false,
+            pendingBusy = null,
         )
     }
     val hasPartial = assistant != null && (
@@ -64,6 +65,7 @@ internal fun finishSendState(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             refreshingAnswer = false,
+            pendingBusy = null,
         )
     }
     val messages = if (hasPartial) {
@@ -89,6 +91,7 @@ internal fun finishSendState(
         failedUserMessageId = pairedUser?.id,
         failedAssistantMessageId = if (hasPartial) assistantId else null,
         refreshingAnswer = false,
+        pendingBusy = null,
     )
 }
 
@@ -113,12 +116,14 @@ internal fun pauseSendState(
         failedUserMessageId = null,
         failedAssistantMessageId = null,
         refreshingAnswer = false,
+        pendingBusy = null,
     )
 }
 
-/** Ожидание resume в занятом диалоге ПК остановлено уходом с экрана: поток не держим. */
+/** Ожидание resume в занятом диалоге ПК остановлено уходом с экрана: поток не держим, ждём возврата. */
 internal fun pauseBusySendState(
     state: ConversationState,
+    pending: PendingBusyWait? = state.pendingBusy,
     nowMs: Long = System.currentTimeMillis(),
 ): ConversationState {
     val messages = state.messages.map {
@@ -136,8 +141,22 @@ internal fun pauseBusySendState(
         failedUserMessageId = null,
         failedAssistantMessageId = null,
         refreshingAnswer = false,
+        pendingBusy = pending,
     )
 }
+
+/** Возврат на экран с приостановленным ожиданием занятого ПК: снова показываем ожидание. */
+internal fun ConversationState.beginBusyResume(): ConversationState = copy(
+    sending = true,
+    sendError = null,
+    failedUserText = null,
+    failedUserMessageId = null,
+    failedAssistantMessageId = null,
+)
+
+/** Приостановленное ожидание занятого ПК, которое нужно продолжить при возврате на экран. */
+internal fun ConversationState.hasPausedBusyWait(): Boolean =
+    pendingBusy != null && !sending && !loadingHistory
 
 /** Итог ожидания в занятом диалоге ПК: успех только при настоящем новом ответе, иначе таймаут. */
 internal fun busySendError(
@@ -222,6 +241,7 @@ internal fun finishBusySendState(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             refreshingAnswer = false,
+            pendingBusy = null,
         )
     } else {
         state.copy(
@@ -232,6 +252,7 @@ internal fun finishBusySendState(
             failedUserMessageId = questionId,
             failedAssistantMessageId = failureTarget,
             refreshingAnswer = false,
+            pendingBusy = null,
         )
     }
 }

@@ -400,4 +400,86 @@ class AnswerOutcomeTest {
         assertFalse("changed old message is not our new answer", applier.answered)
         assertEquals("Старый ответ длиннее", state.messages.first { it.id == "old-a" }.content)
     }
+
+    @Test
+    fun busyResumeTextDeltaOfKnownOldMessageDoesNotCount() {
+        val applier = RcStreamApplier("Вопрос", knownIds = setOf("old-u", "old-a"))
+        applier.markSent()
+        var state = ConversationState(
+            messages = listOf(
+                ChatMessage("old-u", "user", "Старый вопрос"),
+                ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+                ChatMessage("our-u", "user", "Вопрос"),
+            ),
+        )
+        state = applier.applyResume(state, StreamEvent.TextDelta(" дописанный старый текст", "old-a"))
+        assertFalse("delta of a known old message is not our answer", applier.answered)
+        assertEquals("Старый ответ", state.messages.first { it.id == "old-a" }.content)
+    }
+
+    @Test
+    fun busyResumeForeignTurnAnswerIsNotCountedAsOurs() {
+        val applier = RcStreamApplier("Вопрос", knownIds = setOf("old-u", "old-a"))
+        applier.markSent()
+        var state = ConversationState(
+            messages = listOf(
+                ChatMessage("old-u", "user", "Старый вопрос"),
+                ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+                ChatMessage("our-u", "user", "Вопрос"),
+            ),
+        )
+        state = applier.applyResume(state, StreamEvent.UserMessage("Старый вопрос"))
+        state = applier.applyResume(
+            state,
+            StreamEvent.CompleteMessage("assistant", "srv-old-new", "Дописанный старый ответ", "", emptyList(), "stop", 1),
+        )
+        assertFalse("answer to the current PC turn for another question is not ours", applier.answered)
+        assertEquals("foreign turn messages do not pollute our question", 3, state.messages.size)
+        assertEquals("our-u", state.messages.last().id)
+        state = applier.applyResume(state, StreamEvent.UserMessage("Вопрос"))
+        state = applier.applyResume(
+            state,
+            StreamEvent.CompleteMessage("assistant", "srv-new", "Наш ответ", "", emptyList(), "stop", 1),
+        )
+        assertTrue("answer after our question echo counts", applier.answered)
+        assertEquals("srv-new", state.messages.last().id)
+        assertEquals(MessageOutcome.DONE, state.messages.last().outcome)
+    }
+
+    @Test
+    fun busyResumeUserEchoAfterAssistantStepDoesNotDuplicateQuestion() {
+        val applier = RcStreamApplier("Вопрос")
+        var state = ConversationState(
+            messages = listOf(
+                ChatMessage("old-u", "user", "Старый вопрос"),
+                ChatMessage("u", "user", "Вопрос"),
+                ChatMessage("step", "assistant", "", thinkingCount = 1),
+            ),
+        )
+        state = applier.applyResume(state, StreamEvent.UserMessage("Вопрос"))
+        assertEquals(3, state.messages.size)
+        assertEquals(listOf("old-u", "u", "step"), state.messages.map { it.id })
+        assertTrue("our echo is still recognized", applier.sawOurUser)
+    }
+
+    @Test
+    fun resumedBusyForeignQuestionResetsWaitingForOurEcho() {
+        val applier = RcStreamApplier("Вопрос", knownIds = setOf("old-u", "old-a"))
+        applier.markSent()
+        applier.markOurQuestionSeen()
+        var state = ConversationState(
+            messages = listOf(
+                ChatMessage("old-u", "user", "Старый вопрос"),
+                ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+                ChatMessage("our-u", "user", "Вопрос"),
+            ),
+        )
+        state = applier.applyResume(state, StreamEvent.UserMessage("Старый вопрос"))
+        state = applier.applyResume(
+            state,
+            StreamEvent.CompleteMessage("assistant", "srv-old-new", "Старый ответ целиком", "", emptyList(), "stop", 1),
+        )
+        assertFalse("foreign turn after resume does not close our wait", applier.answered)
+        assertEquals(3, state.messages.size)
+    }
 }

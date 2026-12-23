@@ -15,9 +15,19 @@ internal class RcStreamApplier(
     var answered = false
         private set
 
+    /** В resume пришёл вопрос другого хода ПК: его ответ не наш, пока не прозвучит наш вопрос. */
+    private var foreignTurn = false
+
     /** Наше сообщение доставлено в диалог ПК: живой текст ответа засчитывается и без эха UserMessage. */
     fun markSent() {
         sent = true
+    }
+
+    /** Наш вопрос уже был подтверждён эхом до паузы: после возврата снова ждём ответ на него. */
+    fun markOurQuestionSeen() {
+        sawOurUser = true
+        awaitingAnswer = true
+        foreignTurn = false
     }
 
     /** Поток POST /session/{id}/message: ответ пишется в локальный placeholder. */
@@ -83,9 +93,9 @@ internal class RcStreamApplier(
 
     /** Поток POST /session/{id}/resume: сообщения добавляются по их серверным идентификаторам. */
     fun applyResume(state: ConversationState, event: StreamEvent): ConversationState {
+        if (event is StreamEvent.UserMessage) return onUserMessage(state, event.content)
+        if (foreignTurn && !awaitingAnswer) return state
         return when (event) {
-            is StreamEvent.UserMessage -> onUserMessage(state, event.content)
-
             is StreamEvent.TextDelta -> {
                 thinkingOpen = false
                 if (countsAsAnswer(event.msgId, event.text)) answered = true
@@ -118,7 +128,8 @@ internal class RcStreamApplier(
 
             is StreamEvent.Failure -> throw StreamFailure(event.message, event.errorCode)
 
-            StreamEvent.Done, StreamEvent.Heartbeat, is StreamEvent.MessageFinished -> state
+            StreamEvent.Done, StreamEvent.Heartbeat, is StreamEvent.MessageFinished,
+            is StreamEvent.UserMessage -> state
         }
     }
 
@@ -137,12 +148,17 @@ internal class RcStreamApplier(
     private fun onUserMessage(state: ConversationState, raw: String): ConversationState {
         val content = raw.trim()
         if (content.isEmpty()) return state
-        if (content == sentText.trim()) {
-            sawOurUser = true
-            awaitingAnswer = true
+        if (content != sentText.trim()) {
+            // Это вопрос другого хода ПК (например, предыдущего): его ответ нам не принадлежит.
+            foreignTurn = true
+            awaitingAnswer = false
+            return state
         }
-        val last = state.messages.lastOrNull()
-        if (last != null && last.role == "user" && last.content.trim() == content) return state
+        sawOurUser = true
+        awaitingAnswer = true
+        foreignTurn = false
+        val lastUser = state.messages.lastOrNull { it.role == "user" }
+        if (lastUser != null && lastUser.content.trim() == content) return state
         val message = ChatMessage(
             id = "local-u-${++localCounter}",
             role = "user",
@@ -301,7 +317,7 @@ internal class RcStreamApplier(
         val finalId = if (index >= 0) messages[index].id else msgId
         if ((fresh || changedText) && hasAnswerText(finalContent)) {
             val newMessage = finalId !in knownIds
-            if (awaitingAnswer || (sent && newMessage)) answered = true
+            if (awaitingAnswer || (sent && !foreignTurn && newMessage)) answered = true
         }
         return state.copy(messages = messages)
     }
@@ -309,7 +325,7 @@ internal class RcStreamApplier(
     private fun countsAsAnswer(msgId: String?, text: String): Boolean {
         if (!hasAnswerText(text)) return false
         if (awaitingAnswer) return true
-        if (!sent) return false
+        if (!sent || foreignTurn) return false
         val id = msgId?.trim()?.takeIf { it.isNotEmpty() }
         return id == null || id !in knownIds
     }

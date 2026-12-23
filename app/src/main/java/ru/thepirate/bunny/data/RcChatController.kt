@@ -10,9 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 /** Диалоги Bunny на привязанном ПК: история, отправка и потоковый ответ. */
 class RcChatController internal constructor(
@@ -24,10 +22,55 @@ class RcChatController internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
-    private val sendJobs = mutableMapOf<String, Job>()
     private val refreshJobs = mutableMapOf<String, Job>()
-    private var visibleKey: String? = null
+    private val visibility = VisibilityGate()
     private var localCounter = 0L
+
+    private val gateway = object : RcSendGateway {
+        override suspend fun sendStream(key: String, text: String, onEvent: (StreamEvent) -> Unit) {
+            owner.authorized { token ->
+                val binding = sessions.resolveBinding(token)
+                api.sendMessageStream(token, sessions.deviceId(), binding, key, text).collect { onEvent(it) }
+            }
+        }
+
+        override suspend fun deliverRemote(key: String, text: String) {
+            owner.authorized { token ->
+                api.sendRemoteMessage(
+                    accessToken = token,
+                    deviceId = sessions.deviceId(),
+                    bindingId = sessions.resolveBinding(token),
+                    sessionId = key,
+                    content = text,
+                    senderSessionId = "rc-phone:" + sessions.deviceId(),
+                    senderDeviceName = RcIdentity.deviceName(),
+                )
+            }
+        }
+
+        override suspend fun resumeStream(key: String, onEvent: (StreamEvent) -> Unit) {
+            owner.authorized { token ->
+                val binding = sessions.resolveBinding(token)
+                api.resumeSessionStream(token, sessions.deviceId(), binding, key).collect { onEvent(it) }
+            }
+        }
+
+        override suspend fun fetchHistory(key: String): List<CloudMessage> =
+            owner.authorized { token ->
+                val binding = sessions.resolveBinding(token)
+                api.listMessages(token, sessions.deviceId(), binding, key, null, HISTORY_PAGE_SIZE).items
+            }
+
+        override fun mapError(e: Exception): UiError = owner.mapError(e)
+    }
+
+    private val sendFlow = RcSendFlow(
+        scope = scope,
+        gateway = gateway,
+        stateOf = { key -> conversations[key] },
+        update = { key, transform -> update(key, transform) },
+        visibility = visibility,
+    )
 
     val sessionsState: RcSessionsUiState get() = sessions.state
     override val conversations = mutableStateMapOf<String, ConversationState>()
@@ -39,11 +82,10 @@ class RcChatController internal constructor(
         historyJobs.clear()
         olderJobs.values.forEach { it.cancel() }
         olderJobs.clear()
-        sendJobs.values.forEach { it.cancel() }
-        sendJobs.clear()
         refreshJobs.values.forEach { it.cancel() }
         refreshJobs.clear()
-        visibleKey = null
+        sendFlow.reset()
+        visibility.reset()
         conversations.clear()
         localCounter = 0L
     }
@@ -151,7 +193,7 @@ class RcChatController internal constructor(
     override fun stop(key: String) {
         val state = conversations[key] ?: return
         if (!state.sending) return
-        sendJobs.remove(key)?.cancel()
+        sendFlow.cancel(key)
         val fresh = conversations[key] ?: state
         val streaming = fresh.messages.lastOrNull { it.streaming }
         val messages = if (streaming == null) {
@@ -176,6 +218,7 @@ class RcChatController internal constructor(
             failedUserText = null,
             failedUserMessageId = null,
             failedAssistantMessageId = null,
+            pendingBusy = null,
         )
     }
 
@@ -198,13 +241,15 @@ class RcChatController internal constructor(
     override fun newChat(key: String) = Unit
 
     override fun setConversationVisible(key: String) {
-        visibleKey = key
+        visibility.enter(key)
+        sendFlow.resumeOnVisible(key)
         if (conversations[key]?.needsAnswerRefresh() == true) refreshMissingAnswer(key, "")
     }
 
     override fun clearConversationVisible(key: String) {
-        if (visibleKey == key) visibleKey = null
+        visibility.leave(key)
         refreshJobs.remove(key)?.cancel()
+        sendFlow.onHidden(key)
         val state = conversations[key] ?: return
         if (state.refreshingAnswer) conversations[key] = state.copy(refreshingAnswer = false)
     }
@@ -304,175 +349,15 @@ class RcChatController internal constructor(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             refreshingAnswer = false,
+            pendingBusy = null,
         )
         refreshJobs.remove(key)?.cancel()
-        sendJobs[key]?.cancel()
         // В занятом диалоге наш вопрос остаётся в переписке, даже если resume не пришлёт эхо.
         val baseMessages = if (newUser != null) base + newUser else base
-        val job = scope.launch {
-            try {
-                runSend(key, assistantId, text, baseMessages, baseline)
-            } finally {
-                if (sendJobs[key] === coroutineContext[Job]) sendJobs.remove(key)
-            }
-        }
-        sendJobs[key] = job
+        sendFlow.startSend(key, assistantId, text, baseMessages, baseline)
     }
 
-    private suspend fun runSend(
-        key: String,
-        assistantId: String,
-        text: String,
-        baseMessages: List<ChatMessage>,
-        question: SendBaseline,
-    ) {
-        val applier = RcStreamApplier(text)
-        try {
-            withTimeout(STREAM_TIMEOUT_MS) {
-                owner.authorized { token ->
-                    val binding = sessions.resolveBinding(token)
-                    api.sendMessageStream(token, sessions.deviceId(), binding, key, text).collect { event ->
-                        update(key) { state -> applier.applyDirect(state, assistantId, event) }
-                    }
-                }
-            }
-            val answer = conversations[key]?.messages?.lastOrNull { it.id == assistantId }
-            if (answer != null && hasAnswerText(answer.content)) {
-                finishSend(key, assistantId, text, null)
-            } else {
-                when (followAnswer(key, text, question)) {
-                    FollowAnswerResult.FOUND -> Unit
-                    FollowAnswerResult.TIMEOUT -> finishSend(key, assistantId, text, null)
-                    FollowAnswerResult.HIDDEN -> pauseSend(key, assistantId)
-                }
-            }
-        } catch (e: TimeoutCancellationException) {
-            finishSend(key, assistantId, text, UiError.Timeout)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: CloudApiException) {
-            if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
-                // Диалог занят на ПК: доставляем сообщение через remote-message и читаем ход потоком resume.
-                val state = conversations[key]
-                if (state != null) conversations[key] = state.copy(messages = baseMessages)
-                runBusySend(key, text, question)
-            } else {
-                finishSend(key, assistantId, text, owner.mapError(e))
-            }
-        } catch (e: StreamFailure) {
-            finishSend(key, assistantId, text, streamError(e.upstreamMessage, e.code))
-        } catch (e: Exception) {
-            finishSend(key, assistantId, text, owner.mapError(e))
-        }
-    }
-
-    private suspend fun runBusySend(key: String, text: String, question: SendBaseline) {
-        val applier = RcStreamApplier(text, question.ids)
-        var delivered = false
-        try {
-            withTimeout(STREAM_TIMEOUT_MS) {
-                owner.authorized { token ->
-                    api.sendRemoteMessage(
-                        accessToken = token,
-                        deviceId = sessions.deviceId(),
-                        bindingId = sessions.resolveBinding(token),
-                        sessionId = key,
-                        content = text,
-                        senderSessionId = "rc-phone:" + sessions.deviceId(),
-                        senderDeviceName = RcIdentity.deviceName(),
-                    )
-                }
-                delivered = true
-                applier.markSent()
-                resumeBusyDialog(
-                    attempts = RESUME_ATTEMPTS,
-                    delayMs = RESUME_RETRY_DELAY_MS,
-                    isVisible = { isVisible(key) },
-                    isAnswered = { applier.answered },
-                    fetch = {
-                        owner.authorized { token ->
-                            val binding = sessions.resolveBinding(token)
-                            api.resumeSessionStream(token, sessions.deviceId(), binding, key).collect { event ->
-                                update(key) { state -> applier.applyResume(state, event) }
-                            }
-                        }
-                    },
-                )
-            }
-            if (!applier.answered && !isVisible(key)) {
-                pauseBusySend(key)
-                return
-            }
-            val error = busySendError(
-                messages = conversations[key]?.messages.orEmpty(),
-                sentText = text,
-                baseline = question,
-                applierAnswered = applier.answered,
-            )
-            finishBusySend(key, text, error, delivered, applier.sawOurUser, question)
-        } catch (e: TimeoutCancellationException) {
-            finishBusySend(key, text, UiError.Timeout, delivered, applier.sawOurUser, question)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: StreamFailure) {
-            finishBusySend(key, text, streamError(e.upstreamMessage, e.code), delivered, applier.sawOurUser, question)
-        } catch (e: Exception) {
-            val error = owner.mapError(e)
-            val partial = conversations[key]?.messages?.any {
-                it.role == "assistant" && it.streaming && it.content.isNotBlank()
-            } == true
-            val effective = if (error == UiError.Network && partial) UiError.Interrupted else error
-            finishBusySend(key, text, effective, delivered, applier.sawOurUser, question)
-        }
-    }
-
-    private suspend fun followAnswer(key: String, text: String, baseline: SendBaseline): FollowAnswerResult {
-        val mapped = followAnswerInHistory(
-            fetch = {
-                owner.authorized { token ->
-                    val binding = sessions.resolveBinding(token)
-                    api.listMessages(token, sessions.deviceId(), binding, key, null, HISTORY_PAGE_SIZE).items
-                }
-            },
-            sentText = text,
-            baseline = baseline,
-            isVisible = { isVisible(key) },
-        )
-        if (mapped != null) {
-            update(key) { state -> state.withFetchedHistory(key, mapped) }
-            return FollowAnswerResult.FOUND
-        }
-        return if (isVisible(key)) FollowAnswerResult.TIMEOUT else FollowAnswerResult.HIDDEN
-    }
-
-    private fun pauseSend(key: String, assistantId: String) {
-        val state = conversations[key] ?: return
-        conversations[key] = pauseSendState(state, assistantId)
-    }
-
-    private fun pauseBusySend(key: String) {
-        val state = conversations[key] ?: return
-        conversations[key] = pauseBusySendState(state)
-    }
-
-    private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {
-        val state = conversations[key] ?: return
-        conversations[key] = finishSendState(state, assistantId, text, error)
-    }
-
-    private fun finishBusySend(
-        key: String,
-        text: String,
-        error: UiError?,
-        delivered: Boolean,
-        sawOurUser: Boolean,
-        baseline: SendBaseline,
-    ) {
-        val state = conversations[key] ?: return
-        conversations[key] = finishBusySendState(state, text, error, delivered, sawOurUser, baseline)
-    }
-
-    private fun isVisible(key: String): Boolean = visibleKey == key
+    private fun isVisible(key: String): Boolean = visibility.isVisible(key)
 
     private fun elapsedSince(message: ChatMessage): Long? =
         message.timestampMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
@@ -484,9 +369,5 @@ class RcChatController internal constructor(
 
     private companion object {
         const val HISTORY_PAGE_SIZE = 50
-        const val STREAM_TIMEOUT_MS = 300_000L
-        const val RESUME_ATTEMPTS = 60
-        const val RESUME_RETRY_DELAY_MS = 2_000L
-        const val BUSY_CODE = "local_session_busy"
     }
 }

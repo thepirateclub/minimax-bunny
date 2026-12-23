@@ -8,7 +8,7 @@ internal fun answerOutcome(content: String): MessageOutcome =
     if (hasAnswerText(content)) MessageOutcome.DONE else MessageOutcome.NO_ANSWER
 
 /** Что уже было в переписке до отправки: id сообщений, прошлые вхождения вопроса, якорь и время старта. */
-internal data class SendBaseline(
+data class SendBaseline(
     val ids: Set<String>,
     val userMatches: Int,
     val anchorId: String? = null,

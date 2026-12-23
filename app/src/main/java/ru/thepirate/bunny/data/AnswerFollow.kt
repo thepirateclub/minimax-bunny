@@ -116,6 +116,7 @@ internal fun ConversationState.withFetchedHistory(key: String, messages: List<Ch
         failedUserMessageId = null,
         failedAssistantMessageId = null,
         refreshingAnswer = false,
+        pendingBusy = null,
     )
 
 /** Опрос истории завершился без ответа: последний шаг честно получает итог «Ответа нет». */

@@ -304,24 +304,34 @@ class SendSettlementTest {
     }
 
     @Test
-    fun pauseBusySendStateStopsWaitingWithoutError() {
+    fun pauseBusySendStateKeepsVisibleQuestionAndPausedWait() {
+        val past = listOf(
+            ChatMessage("old-u", "user", "Старый вопрос"),
+            ChatMessage("old-a", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+        )
+        val baseline = sendBaseline(past, "Новый вопрос")
+        val question = ChatMessage("new-u", "user", "Новый вопрос", timestampMs = 1000L)
+        val pending = PendingBusyWait("Новый вопрос", baseline, delivered = true, sawOurUser = false)
         val state = ConversationState(
             historyLoaded = true,
             sending = true,
-            messages = listOf(
-                ChatMessage("u", "user", "Вопрос", timestampMs = 1000L),
-                ChatMessage("a", "assistant", "", timestampMs = 2000L, streaming = true),
-            ),
+            pendingBusy = pending,
+            messages = past + question,
         )
-        val paused = pauseBusySendState(state, nowMs = 3500L)
-        val answer = paused.messages.last()
-        assertFalse(answer.streaming)
-        assertNull(answer.outcome)
-        assertEquals(1500L, answer.durationMs)
+        val paused = pauseBusySendState(state, pending, nowMs = 3500L)
         assertFalse(paused.sending)
         assertNull(paused.sendError)
         assertNull(paused.failedUserText)
-        assertTrue(paused.needsAnswerRefresh())
+        assertEquals(pending, paused.pendingBusy)
+        assertTrue("paused busy wait is recognized on return", paused.hasPausedBusyWait())
+        assertFalse("generic refresh does not catch user tail", paused.needsAnswerRefresh())
+        assertEquals("new-u", paused.messages.last().id)
+        assertEquals("user", paused.messages.last().role)
+        assertEquals("Новый вопрос", paused.messages.last().content)
+        val resumed = paused.beginBusyResume()
+        assertTrue(resumed.sending)
+        assertFalse(resumed.hasPausedBusyWait())
+        assertEquals(pending, resumed.pendingBusy)
     }
 
     @Test
@@ -394,15 +404,15 @@ class SendSettlementTest {
             .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").isFile }
             ?: error("source root not found")
         val rc = File(root, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").readText()
-        assertTrue(rc.contains("busySendError("))
-        assertFalse(rc.contains("it.role == \"assistant\" && hasAnswerText(it.content)"))
-        assertTrue(rc.contains("finishBusySendState(state, text, error, delivered, sawOurUser, baseline)"))
-        assertTrue(rc.contains("resumeBusyDialog("))
-        assertTrue(rc.contains("pauseBusySendState(state)"))
-        assertTrue(rc.contains("if (!applier.answered && !isVisible(key))"))
-        assertTrue(rc.contains("RcStreamApplier(text, question.ids)"))
-        assertTrue(rc.contains("applier.markSent()"))
-        assertFalse(rc.contains("while (attempt < RESUME_ATTEMPTS"))
+        assertTrue(rc.contains("visibility.enter(key)"))
+        assertTrue(rc.contains("visibility.leave(key)"))
+        assertTrue(rc.contains("sendFlow.resumeOnVisible(key)"))
+        assertTrue(rc.contains("sendFlow.onHidden(key)"))
+        assertTrue(rc.contains("sendFlow.startSend(key, assistantId, text, baseMessages, baseline)"))
+        val flow = File(root, "src/main/java/ru/thepirate/bunny/data/RcSendFlow.kt").readText()
+        assertTrue(flow.contains("busySendError("))
+        assertTrue(flow.contains("resumeOnVisible("))
+        assertTrue(flow.contains("onHidden("))
         val cloud = File(root, "src/main/java/ru/thepirate/bunny/data/ChatController.kt").readText()
         assertTrue(cloud.contains("finishSendState(state, assistantId, text, error)"))
         assertTrue(cloud.contains("startedAtMs = now"))
@@ -410,9 +420,5 @@ class SendSettlementTest {
         assertTrue(screen.contains("chat.setConversationVisible(chatKey)"))
         assertTrue(screen.contains("chat.clearConversationVisible(chatKey)"))
         assertTrue(screen.contains("chat.refreshMissingAnswer("))
-        val applier = File(root, "src/main/java/ru/thepirate/bunny/data/RcStreamApplier.kt").readText()
-        assertTrue(applier.contains("outcome = if (hasAnswerText(content)) MessageOutcome.DONE else current.outcome"))
-        assertTrue(applier.contains("fun markSent()"))
-        assertTrue(applier.contains("private fun countsAsAnswer"))
     }
 }
