@@ -199,10 +199,11 @@
     <string name="chat_wait_step_failed">Шаг не получился. Пробую другой путь…</string>
     <string name="chat_wait_answering">Пишу ответ…</string>
     <string name="chat_wait_typing">Bunny пишет ответ…</string>
-    <string name="chat_wait_elapsed">Прошло %1$s</string>
-    <string name="chat_wait_average">Обычно ответ за %1$s</string>
-    <string name="chat_wait_average_unknown">Среднее время: после первого ответа</string>
+    <string name="chat_wait_elapsed">Идёт %1$s</string>
+    <string name="chat_wait_average">Обычно %1$s</string>
     <string name="chat_wait_separator">" · "</string>
+    <string name="chat_answer_arrived_title">Ответ пришёл</string>
+    <string name="chat_answer_arrived_text">Игра закрыта. Ответ уже готов.</string>
 
     <string name="chat_game_offer_title">Подождать ещё немного?</string>
     <string name="chat_game_offer_text">Сыграй с морковкой, пока Bunny заканчивает. Ответ появится сам.</string>

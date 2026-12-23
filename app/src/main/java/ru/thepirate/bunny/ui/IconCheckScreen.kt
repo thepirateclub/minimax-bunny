@@ -23,7 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -296,6 +300,7 @@ private fun RowScope.BackgroundSample(label: String, background: Color, contentC
 
 @Composable
 private fun StateShowcase() {
+    var demoGameOpen by rememberSaveable { mutableStateOf(false) }
     val demoWait = remember {
         ChatMessage(
             id = "wait-demo",
@@ -340,6 +345,14 @@ private fun StateShowcase() {
             message = demoWait,
             elapsedOverride = 24,
             averageOverride = 38_000L,
+            gameOpen = demoGameOpen,
+            onGameOpenChange = { demoGameOpen = it },
+        )
+        BunnyWaitCard(
+            message = demoWait,
+            elapsedOverride = 12,
+            averageOverride = 0L,
+            gameOpen = false,
         )
         Text(
             text = stringResource(R.string.icon_check_demo_results),

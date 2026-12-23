@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -300,6 +301,15 @@ private fun AssistantMessage(
         activitySteps(message)
     }
     val outcome = message.outcome
+    var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
+    var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
+    LaunchedEffect(message.streaming, outcome) {
+        if (!message.streaming) {
+            val next = finishWaitingGame(gameOpen, outcome)
+            gameOpen = next.gameOpen
+            if (next.answerArrived) answerArrived = true
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         if (steps.isNotEmpty()) {
             ActivityLines(steps = steps, modifier = Modifier.padding(bottom = 4.dp))
@@ -314,12 +324,20 @@ private fun AssistantMessage(
             }
         }
         if (message.streaming) {
-            if (message.content.isBlank()) {
-                BunnyWaitCard(message = message, modifier = Modifier.padding(top = 4.dp))
+            if (message.content.isBlank() || gameVisibleWhileWaiting(message.streaming, gameOpen)) {
+                BunnyWaitCard(
+                    message = message,
+                    modifier = Modifier.padding(top = 4.dp),
+                    gameOpen = gameOpen,
+                    onGameOpenChange = { gameOpen = it },
+                )
             } else {
                 BunnyTypingRow(message = message)
             }
         } else if (showOutcome && outcome != null) {
+            if (answerArrived) {
+                AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))
+            }
             val link = firstResultLink(message.content)
             OutcomeCard(
                 outcome = outcome,
@@ -382,35 +400,6 @@ private fun AssistantActions(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun formatAnswerTime(durationMs: Long): String {
-    val seconds = (durationMs / 1000L).coerceAtLeast(1L).toInt()
-    return if (seconds < 60) {
-        stringResource(R.string.chat_answer_time_seconds, seconds)
-    } else {
-        stringResource(R.string.chat_answer_time_minutes, seconds / 60, seconds % 60)
-    }
-}
-
-@Composable
-private fun ActionIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .bouncyClickable(scaleDown = 0.88f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

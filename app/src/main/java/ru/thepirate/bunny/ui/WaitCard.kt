@@ -1,6 +1,12 @@
 package ru.thepirate.bunny.ui
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,9 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,8 +52,8 @@ import ru.thepirate.bunny.data.ReplyStats
 private const val GAME_OFFER_SECONDS = 20
 
 /**
- * Карточка ожидания ответа Bunny: что происходит сейчас, таймер, среднее время ответа
- * и предложение сыграть в мини-игру, если ответ идёт долго.
+ * Карточка ожидания ответа Bunny: что происходит сейчас, одна короткая строка метрик,
+ * дышащая морковка и предложение сыграть в мини-игру, если ответ идёт долго.
  */
 @Composable
 fun BunnyWaitCard(
@@ -51,21 +61,34 @@ fun BunnyWaitCard(
     modifier: Modifier = Modifier,
     elapsedOverride: Int? = null,
     averageOverride: Long? = null,
+    gameOpen: Boolean = false,
+    onGameOpenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val elapsedSec = elapsedOverride ?: rememberElapsedSeconds(message.timestampMs)
-    val averageMs = if (averageOverride != null) {
-        averageOverride
-    } else {
-        remember { ReplyStats.get(context).averageMs() }
-    }
+    val storedAverage = remember { ReplyStats.get(context).averageMs() }
+    val averageMs = waitAverageMs(averageOverride ?: storedAverage)
+    val waiting = isWaitingAnswer(message.role, message.streaming)
     val progress = liveProgress(message, elapsedSec)
-    var gameOpen by rememberSaveable { mutableStateOf(false) }
     var dismissed by rememberSaveable { mutableStateOf(false) }
+    val elapsedText = stringResource(
+        R.string.chat_wait_elapsed,
+        formatElapsed(elapsedSec.toLong()),
+    )
+    val averageText = if (averageMs != null) {
+        stringResource(R.string.chat_wait_average, formatDurationShort(averageMs))
+    } else {
+        null
+    }
+    val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
+    val offerVisible = elapsedSec >= GAME_OFFER_SECONDS && !dismissed && !gameOpen
 
     BunnyCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TypingDots()
+            BreathingCarrot(
+                waiting = waiting,
+                modifier = Modifier.size(36.dp),
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -77,11 +100,12 @@ fun BunnyWaitCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.chat_wait_elapsed, formatElapsed(elapsedSec.toLong())) +
-                        stringResource(R.string.chat_wait_separator) +
-                        averageText(averageMs),
+                    text = metrics,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -122,7 +146,7 @@ fun BunnyWaitCard(
             }
         }
         AnimatedVisibility(
-            visible = elapsedSec >= GAME_OFFER_SECONDS && !dismissed && !gameOpen,
+            visible = offerVisible,
             enter = fadeIn(tween(220)) + expandVertically(tween(260)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
         ) {
@@ -145,7 +169,7 @@ fun BunnyWaitCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BunnyButton(
                         text = stringResource(R.string.chat_game_play),
-                        onClick = { gameOpen = true },
+                        onClick = { onGameOpenChange(true) },
                         icon = ChatIcons.Play,
                         compact = true,
                     )
@@ -167,7 +191,72 @@ fun BunnyWaitCard(
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(12.dp))
-                CarrotCatchGame(onClose = { gameOpen = false })
+                CarrotCatchGame(onClose = { onGameOpenChange(false) })
+            }
+        }
+    }
+}
+
+/** Векторная морковка проекта: тихо дышит только на реальном ожидании и при включённых анимациях. */
+@Composable
+fun BreathingCarrot(waiting: Boolean, modifier: Modifier = Modifier) {
+    val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
+    val active = CarrotBreath.isActive(waiting, animationsEnabled)
+    val scale = if (active) {
+        val transition = rememberInfiniteTransition(label = "carrotBreath")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "carrotBreathScale",
+        )
+        CarrotBreath.scale(phase, waiting, animationsEnabled)
+    } else {
+        1f
+    }
+    Icon(
+        imageVector = ChatIcons.Carrot,
+        contentDescription = stringResource(R.string.chat_game_carrot),
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        tint = Color.Unspecified,
+    )
+}
+
+/** Заметная плашка, когда ответ пришёл, пока была открыта мини-игра. */
+@Composable
+fun AnswerArrivedNotice(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ChatIcons.Check,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.chat_answer_arrived_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.chat_answer_arrived_text),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -178,35 +267,31 @@ fun BunnyWaitCard(
 fun BunnyTypingRow(message: ChatMessage, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val elapsedSec = rememberElapsedSeconds(message.timestampMs)
-    val averageMs = remember { ReplyStats.get(context).averageMs() }
+    val averageMs = waitAverageMs(remember { ReplyStats.get(context).averageMs() })
+    val elapsedText = stringResource(R.string.chat_wait_typing) + " " +
+        formatElapsed(elapsedSec.toLong())
+    val averageText = if (averageMs != null) {
+        stringResource(R.string.chat_wait_average, formatDurationShort(averageMs))
+    } else {
+        null
+    }
+    val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
     Row(
         modifier = modifier.padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TypingDots(dotSize = 5.dp)
         Spacer(Modifier.width(8.dp))
-        Column {
-            Text(
-                text = stringResource(R.string.chat_wait_typing) + " " + formatElapsed(elapsedSec.toLong()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = averageText(averageMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = metrics,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
-
-@Composable
-private fun averageText(averageMs: Long?): String =
-    if (averageMs != null) {
-        stringResource(R.string.chat_wait_average, formatDurationShort(averageMs))
-    } else {
-        stringResource(R.string.chat_wait_average_unknown)
-    }
 
 @Composable
 private fun rememberElapsedSeconds(startMs: Long?): Int {

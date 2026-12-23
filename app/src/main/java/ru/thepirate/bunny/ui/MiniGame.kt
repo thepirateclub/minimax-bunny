@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,10 +23,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,48 +47,73 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ReplyStats
 import kotlin.random.Random
 
-private const val ROUND_SECONDS = 15
-private const val MOVE_INTERVAL_MS = 850L
+private val CarrotRoundSaver = listSaver<CarrotRound, Int>(
+    save = { listOf(it.score, it.timeLeft, it.target, if (it.playing) 1 else 0, it.best) },
+    restore = { values ->
+        CarrotRound(
+            score = values[0],
+            timeLeft = values[1],
+            target = values[2],
+            playing = values[3] == 1,
+            best = values[4],
+        )
+    },
+)
 
 /** Простая мини-игра на время ожидания: поймать морковку в сетке 3x3. */
 @Composable
 fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val stats = remember { ReplyStats.get(context) }
-    var score by rememberSaveable { mutableStateOf(0) }
-    var timeLeft by rememberSaveable { mutableStateOf(ROUND_SECONDS) }
-    var target by rememberSaveable { mutableStateOf(4) }
-    var playing by rememberSaveable { mutableStateOf(true) }
-    var best by rememberSaveable { mutableStateOf(stats.bestScore()) }
+    var round by rememberSaveable(stateSaver = CarrotRoundSaver) {
+        mutableStateOf(CarrotRules.start(stats.bestScore()))
+    }
+    val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
 
-    LaunchedEffect(playing) {
-        if (!playing) return@LaunchedEffect
-        while (timeLeft > 0) {
-            delay(1000)
-            timeLeft -= 1
+    LaunchedEffect(round.playing) {
+        if (!round.playing) {
+            stats.recordBest(round.best)
+            return@LaunchedEffect
         }
-        if (playing) {
-            playing = false
-            if (score > best) {
-                best = score
-                stats.recordBest(score)
+        while (round.playing) {
+            delay(1000)
+            round = CarrotRules.tick(round)
+        }
+    }
+    LaunchedEffect(round.playing) {
+        if (!round.playing) return@LaunchedEffect
+        while (round.playing) {
+            delay(CarrotRules.MOVE_INTERVAL_MS)
+            if (round.playing) {
+                round = round.copy(target = CarrotRules.nextTarget(round.target, Random.nextInt(8)))
             }
         }
     }
-    LaunchedEffect(playing) {
-        if (!playing) return@LaunchedEffect
-        while (playing) {
-            delay(MOVE_INTERVAL_MS)
-            target = nextTarget(target)
+    val latestRound by rememberUpdatedState(round)
+    DisposableEffect(Unit) {
+        onDispose {
+            val finished = CarrotRules.finish(latestRound)
+            stats.recordBest(finished.best)
         }
     }
-    val transition = rememberInfiniteTransition(label = "carrotPulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(tween(480), RepeatMode.Reverse),
-        label = "carrotScale",
-    )
+    val pulse = if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "carrotPulse")
+        val value by transition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(tween(480), RepeatMode.Reverse),
+            label = "carrotScale",
+        )
+        value
+    } else {
+        1f
+    }
+    val closeAndSave: () -> Unit = {
+        val finished = CarrotRules.finish(round)
+        round = finished
+        stats.recordBest(finished.best)
+        onClose()
+    }
 
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -93,15 +123,15 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            if (playing) {
+            if (round.playing) {
                 Text(
-                    text = stringResource(R.string.chat_game_score, score),
+                    text = stringResource(R.string.chat_game_score, round.score),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.chat_game_time, timeLeft),
+                    text = stringResource(R.string.chat_game_time, round.timeLeft),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -111,7 +141,7 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .bouncyClickable(onClick = onClose),
+                        .bouncyClickable(onClick = closeAndSave),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -123,7 +153,7 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (playing) {
+        if (round.playing) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.chat_game_hint),
@@ -139,7 +169,7 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     ) {
                         for (col in 0 until 3) {
                             val index = row * 3 + col
-                            val isTarget = index == target
+                            val isTarget = index == round.target
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -154,8 +184,11 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                                     )
                                     .bouncyClickable(scaleDown = 0.9f) {
                                         if (isTarget) {
-                                            score += 1
-                                            target = nextTarget(index)
+                                            round = CarrotRules.catch(
+                                                round,
+                                                index,
+                                                CarrotRules.nextTarget(index, Random.nextInt(8)),
+                                            )
                                         }
                                     },
                                 contentAlignment = Alignment.Center,
@@ -187,14 +220,14 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(R.string.chat_game_finished, score),
+                    text = stringResource(R.string.chat_game_finished, round.score),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.chat_game_best, best),
+                    text = stringResource(R.string.chat_game_best, round.best),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -202,18 +235,13 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BunnyButton(
                         text = stringResource(R.string.chat_game_again),
-                        onClick = {
-                            score = 0
-                            timeLeft = ROUND_SECONDS
-                            target = 4
-                            playing = true
-                        },
+                        onClick = { round = CarrotRules.restart(round) },
                         icon = ChatIcons.Play,
                         compact = true,
                     )
                     BunnyButton(
                         text = stringResource(R.string.chat_game_close),
-                        onClick = onClose,
+                        onClick = closeAndSave,
                         primary = false,
                         compact = true,
                     )
@@ -222,5 +250,3 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 }
-
-private fun nextTarget(current: Int): Int = (current + 1 + Random.nextInt(8)) % 9
