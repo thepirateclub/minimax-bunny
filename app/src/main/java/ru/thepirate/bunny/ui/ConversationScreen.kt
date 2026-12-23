@@ -85,14 +85,14 @@ fun ConversationScreen(
     var arrivedNotice by rememberSaveable(chatKey) { mutableStateOf(false) }
     var finishedSuppressUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
     val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank()) }
-    var finishedKey by remember(chatKey) { mutableStateOf("") }
-    LaunchedEffect(chatKey, snapshots) {
+    val historySeedReady = sessionId == null || state.historyLoaded
+    var finishTracking by remember(chatKey) { mutableStateOf(FinishTracking()) }
+    LaunchedEffect(chatKey, snapshots, state.sending, historySeedReady) {
         val candidate = snapshots.lastOrNull { it.role == "assistant" }
-        val finishedNow = answerFinished(snapshots, state.sending)
-        val key = candidate?.id.orEmpty()
-        val justFinished = finishedNow && key.isNotEmpty() && key != finishedKey
-        if (justFinished) {
-            finishedKey = key
+        if (!finishTracking.seeded) {
+            if (historySeedReady) finishTracking = seedFinishTracking(snapshots, state.sending)
+        } else if (isNewFinish(finishTracking, snapshots, state.sending)) {
+            finishTracking = handledAfterFinish(finishTracking, snapshots, state.sending)
             val wasGameOpen = gameOpen
             val wasGameInWait = gameInWait
             gameOpen = false
@@ -389,7 +389,7 @@ private fun AssistantMessage(
     // Игру закрывает только владелец экрана; дочерний эффект игру не трогает.
     Column(modifier = modifier.fillMaxWidth()) {
         if (steps.isNotEmpty()) {
-            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp), expanded = message.streaming)
+            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp))
         }
         if (text.isNotBlank()) {
             SelectionContainer {

@@ -221,18 +221,17 @@ fun ActivityLines(steps: List<ActivityStep>, modifier: Modifier = Modifier) {
  * что уже есть в [ActivityStep].
  */
 @Composable
-fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false, expanded: Boolean? = null) {
+fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false) {
     if (!stepsBlockVisible(steps.size)) return
     val collapsedByDefault = stepsCollapsedByDefault(steps.map { it.status })
-    var localExpanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
+    var expanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
         mutableStateOf(!collapsedByDefault)
     }
     LaunchedEffect(live, collapsedByDefault) {
-        if (live) localExpanded = true
-        else if (expanded == null) localExpanded = !collapsedByDefault
+        expanded = stepsVisibleOnSync(live, collapsedByDefault)
     }
-    val shownExpanded = expanded ?: localExpanded
-    val toggle: () -> Unit = { localExpanded = nextStepsExpanded(shownExpanded) }
+    val shownExpanded = expanded
+    val toggle: () -> Unit = { expanded = nextStepsExpanded(expanded) }
     val titleText = stringResource(if (shownExpanded) R.string.steps_block_collapse else R.string.steps_block_expand)
     val stateText = stringResource(if (shownExpanded) R.string.step_detail_expanded else R.string.step_detail_collapsed)
     Column(modifier = modifier.fillMaxWidth()) {

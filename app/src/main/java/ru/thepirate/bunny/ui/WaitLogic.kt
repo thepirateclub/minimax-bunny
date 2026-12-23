@@ -171,3 +171,50 @@ data class AnswerSnapshot(
     val outcome: MessageOutcome?,
     val hasText: Boolean,
 )
+
+/** Состояние отслеживания завершённых ответов владельцем экрана: какой ответ уже обработан и взят ли начальный снимок истории. */
+data class FinishTracking(
+    val handledKey: String = "",
+    val seeded: Boolean = false,
+)
+
+/** Начальное состояние при открытии переписки: уже завершённый ответ из истории помечается обработанным и паузу не взводит. */
+fun seedFinishTracking(
+    messages: List<AnswerSnapshot>,
+    sending: Boolean,
+): FinishTracking {
+    val key = if (answerFinished(messages, sending)) {
+        messages.lastOrNull { it.role == "assistant" }?.id.orEmpty()
+    } else {
+        ""
+    }
+    return FinishTracking(handledKey = key, seeded = true)
+}
+
+/** Новый завершённый ответ ещё не обработан: история уже взята за основу, ответ завершён и его id раньше не обрабатывался. */
+fun isNewFinish(
+    tracking: FinishTracking,
+    messages: List<AnswerSnapshot>,
+    sending: Boolean,
+): Boolean {
+    if (!tracking.seeded) return false
+    if (!answerFinished(messages, sending)) return false
+    val key = messages.lastOrNull { it.role == "assistant" }?.id.orEmpty()
+    return key.isNotEmpty() && key != tracking.handledKey
+}
+
+/** Отметить текущий завершённый ответ обработанным, чтобы пауза и уведомление поднялись ровно один раз. */
+fun handledAfterFinish(
+    tracking: FinishTracking,
+    messages: List<AnswerSnapshot>,
+    sending: Boolean,
+): FinishTracking {
+    val key = messages.lastOrNull { it.role == "assistant" }?.id.orEmpty()
+    return tracking.copy(handledKey = key, seeded = true)
+}
+
+/** Видимое состояние блока шагов после смены live или завершённости: во время работы развёрнут, после завершения свёрнут по умолчанию. */
+fun stepsVisibleOnSync(
+    live: Boolean,
+    collapsedByDefault: Boolean,
+): Boolean = if (live) true else !collapsedByDefault

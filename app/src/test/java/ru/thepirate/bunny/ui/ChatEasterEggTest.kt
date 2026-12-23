@@ -211,7 +211,8 @@ class ChatEasterEggTest {
         val host = File(uiDir, "GameOffer.kt").readText()
         assertFalse("хост не закрывает игру ожидания вторым эффектом", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
         val owner = File(uiDir, "ConversationScreen.kt").readText()
-        assertTrue("владелец экрана решает завершение ответа", owner.contains("answerFinished(snapshots, state.sending)"))
+        assertTrue("владелец экрана решает завершение ответа через чистую функцию состояния", owner.contains("isNewFinish(finishTracking, snapshots, state.sending)"))
+        assertTrue("ключ эффекта включает sending", owner.contains("LaunchedEffect(chatKey, snapshots, state.sending, historySeedReady)"))
         assertTrue("владелец экрана взводит паузу после завершения", owner.contains("finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())"))
     }
 
