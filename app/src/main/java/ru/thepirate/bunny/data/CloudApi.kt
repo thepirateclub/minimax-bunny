@@ -172,6 +172,8 @@ class CloudApi {
                 close()
             } catch (e: IOException) {
                 if (isActive) close(NetworkFailure(e)) else close()
+            } catch (e: Exception) {
+                if (isActive) close(e) else close()
             } finally {
                 handle.close()
             }

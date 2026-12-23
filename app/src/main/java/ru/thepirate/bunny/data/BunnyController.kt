@@ -65,10 +65,17 @@ class BunnyController private constructor(context: Context) {
     /** Диалоги Bunny на привязанном ПК и переписка в них. */
     val rcChat = RcChatController(context.applicationContext, this)
 
+    /** Проверка связи с ПК кодом из 9 цифр после привязки. */
+    val rcCheck = RcCheckController(context.applicationContext, this)
+
+    /** Выбор моделей Bunny assistant и Task model из облачного config. */
+    val models = ModelSettingsController(context.applicationContext, this, api)
+
     init {
         if (store.load() != null) {
             authState = AuthUiState.LoggedIn
             loadSessions()
+            models.ensureLoaded()
         }
     }
 
@@ -139,9 +146,12 @@ class BunnyController private constructor(context: Context) {
         chat.reset()
         rc.reset()
         rcChat.reset()
+        rcCheck.reset()
+        models.reset()
         sessionsState = SessionsUiState.Idle
         authState = AuthUiState.LoggedIn
         loadSessions()
+        models.ensureLoaded()
     }
 
     fun logout() {
@@ -156,6 +166,8 @@ class BunnyController private constructor(context: Context) {
         chat.reset()
         rc.reset()
         rcChat.reset()
+        rcCheck.reset()
+        models.reset()
         if (tokens != null) {
             scope.launch {
                 try {
@@ -295,6 +307,8 @@ class BunnyController private constructor(context: Context) {
         chat.reset()
         rc.reset()
         rcChat.reset()
+        rcCheck.reset()
+        models.reset()
         authState = AuthUiState.LoggedOut
         sessionsState = SessionsUiState.Idle
     }

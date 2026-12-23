@@ -33,7 +33,6 @@
     <string name="chat_loading_more">Loading more…</string>
     <string name="chat_untitled">Untitled chat</string>
     <string name="chats_title">Chats</string>
-    <string name="chat_chats_button">Chats</string>
     <string name="chat_empty_title">Start a chat with Bunny</string>
     <string name="chat_waiting">Waiting for Bunny…</string>
     <string name="chat_input_placeholder">Ask anything</string>
@@ -91,4 +90,22 @@
     <string name="rc_unknown_device">PC</string>
     <string name="rc_device_online">Online</string>
     <string name="rc_device_offline">Offline</string>
+    <string name="rc_sessions_main_badge">Main chat of the PC</string>
+    <string name="rc_sessions_selected">Selected</string>
+    <string name="rc_sessions_use_for_check">Use for check</string>
+    <string name="rc_check_title">Connection check</string>
+    <string name="rc_check_button">Check connection</string>
+    <string name="rc_check_selected">Selected chat: %1$s</string>
+    <string name="rc_check_no_dialog">Pick a chat in Chats on the PC below. The check message is sent only to the selected chat.</string>
+    <string name="rc_check_target_unknown">the PC chat</string>
+    <string name="rc_check_waiting">Sent "Проверка связи: %1$s" to %2$s. Waiting for confirmation…</string>
+    <string name="rc_check_confirmed">Connection confirmed in %1$s. Code: %2$s.</string>
+    <string name="rc_check_failed">Check failed in %1$s. Code: %2$s.</string>
+    <string name="rc_check_failed_nocode">Check failed.</string>
+    <string name="rc_check_message">Проверка связи: %1$s</string>
+
+    <string name="models_sign_in_required">Sign in to load models.</string>
+    <string name="models_empty">No models available.</string>
+    <string name="models_note">Applies to Bunny cloud chats. PC chats keep the model set on the PC.</string>
+    <string name="models_current">Current: %1$s</string>
 </resources>

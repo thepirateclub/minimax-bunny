@@ -1,9 +1,6 @@
 package ru.thepirate.bunny.data
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,24 +14,17 @@ import kotlinx.coroutines.withTimeout
 class ChatController internal constructor(
     private val owner: BunnyController,
     private val api: CloudApi,
-) : ChatUiController, ModelPicker {
+) : ChatUiController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
     private val sendJobs = mutableMapOf<String, Job>()
-    private var modelsJob: Job? = null
     private var localCounter = 0L
 
-    override var modelsState by mutableStateOf<ModelsUiState>(ModelsUiState.Idle)
-        private set
-    override var selectedModel by mutableStateOf<CloudModel?>(null)
-        private set
     override val conversations = mutableStateMapOf<String, ConversationState>()
 
     /** Сброс при выходе из аккаунта или истечении входа. */
     fun reset() {
-        modelsJob?.cancel()
-        modelsJob = null
         historyJobs.values.forEach { it.cancel() }
         historyJobs.clear()
         olderJobs.values.forEach { it.cancel() }
@@ -42,39 +32,7 @@ class ChatController internal constructor(
         sendJobs.values.forEach { it.cancel() }
         sendJobs.clear()
         conversations.clear()
-        modelsState = ModelsUiState.Idle
-        selectedModel = null
         localCounter = 0L
-    }
-
-    override fun ensureModelsLoaded() {
-        if (modelsState is ModelsUiState.Idle) loadModels()
-    }
-
-    override fun loadModels() {
-        if (owner.authState !is AuthUiState.LoggedIn) return
-        modelsJob?.cancel()
-        modelsState = ModelsUiState.Loading
-        modelsJob = scope.launch {
-            try {
-                val models = owner.authorized { token -> api.listModels(token) }
-                val current = selectedModel
-                val nextSelected = models.firstOrNull {
-                    current != null && it.providerId == current.providerId && it.modelId == current.modelId
-                } ?: models.firstOrNull { it.selected } ?: models.firstOrNull()
-                selectedModel = nextSelected
-                modelsState = ModelsUiState.Ready(models)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                modelsState = ModelsUiState.Failed(owner.mapError(e))
-            }
-        }
-    }
-
-    override fun selectModel(model: CloudModel) {
-        if (conversations.values.any { it.sending }) return
-        selectedModel = model
     }
 
     override fun updateDraft(key: String, text: String) {
@@ -234,7 +192,7 @@ class ChatController internal constructor(
         dropAssistantId: String?,
     ) {
         val state = conversations[key] ?: ConversationState()
-        val model = selectedModel
+        val model = owner.models.state.assistant
         val base = if (dropAssistantId != null) {
             state.messages.filterNot { it.id == dropAssistantId }
         } else {

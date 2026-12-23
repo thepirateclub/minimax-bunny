@@ -1,12 +1,5 @@
 package ru.thepirate.bunny.data
 
-sealed interface ModelsUiState {
-    data object Idle : ModelsUiState
-    data object Loading : ModelsUiState
-    data class Ready(val models: List<CloudModel>) : ModelsUiState
-    data class Failed(val error: UiError) : ModelsUiState
-}
-
 data class ChatToolCall(
     val id: String,
     val name: String,

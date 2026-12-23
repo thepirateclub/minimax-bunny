@@ -18,12 +18,19 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Диалог Bunny на привязанном ПК (из списка sidebar). */
+/** Диалог Bunny на привязанном ПК (из списка sidebar или projects). */
 data class RcPcSession(
     val sessionId: String,
     val title: String,
     val updatedAtMs: Long?,
     val running: Boolean,
+    val isMain: Boolean = false,
+)
+
+/** Страница списка диалогов проектов ПК и кандидаты в главный диалог. */
+data class RcProjectSessions(
+    val sessions: List<RcPcSession>,
+    val assignerIds: List<String>,
 )
 
 /** Ответ шлюза на доставку сообщения в диалог ПК через remote-message. */
@@ -32,6 +39,24 @@ data class RcRemoteMessageResult(
     val turnId: String?,
     val queueItemId: String?,
 )
+
+/**
+ * Признаки главного диалога Bunny на ПК по свойствам, которые отдаёт шлюз:
+ * session_type = 1 (обычные диалоги 0), visibility = hidden, agent_name = bunny, title = Main.
+ * ID не зашивается: кандидат приходит из assignment/purpose других диалогов.
+ */
+internal fun isMainDialog(
+    sessionType: Int?,
+    visibility: String?,
+    agentName: String?,
+    title: String?,
+): Boolean {
+    if (sessionType != 1) return false
+    val hidden = visibility.equals("hidden", ignoreCase = true)
+    val bunny = agentName.equals("bunny", ignoreCase = true)
+    val mainTitle = title.equals("Main", ignoreCase = true)
+    return hidden || bunny || mainTitle
+}
 
 /** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
 class RcApi {
@@ -122,6 +147,86 @@ class RcApi {
         val declaredMore = booleanField(body, "has_more") ?: booleanField(body, "hasMore")
         val hasMore = declaredMore ?: (nextCursor != null)
         return CloudPage(sessions, if (hasMore) nextCursor else null, hasMore && nextCursor != null)
+    }
+
+    /** Все диалоги проектов ПК: GET /remote-control/projects (включая скрытые из sidebar). */
+    suspend fun listProjects(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+    ): RcProjectSessions {
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/projects?client=desktop&limit=100&session_limit=100",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        val projects = body.optJSONArray("projects") ?: throw InvalidResponseException()
+        val sessions = ArrayList<RcPcSession>()
+        val assigners = LinkedHashSet<String>()
+        for (pIndex in 0 until projects.length()) {
+            val project = projects.optJSONObject(pIndex) ?: continue
+            val items = project.optJSONArray("sessions") ?: continue
+            for (sIndex in 0 until items.length()) {
+                val entry = items.optJSONObject(sIndex) ?: continue
+                val item = entry.obj("session") ?: continue
+                val id = item.str("session_id")?.takeIf { it.isNotBlank() } ?: continue
+                val status = item.obj("status")
+                val title = (item.str("title") ?: "").trim()
+                val visibility = item.str("visibility")
+                val agentName = item.str("agent_name")
+                val sessionType = item.int("session_type")
+                sessions.add(
+                    RcPcSession(
+                        sessionId = id,
+                        title = title,
+                        updatedAtMs = toEpochMs(item.long("updated_at")),
+                        running = (status?.int("status_type") ?: item.int("status_type")) == 1,
+                        isMain = isMainDialog(sessionType, visibility, agentName, title),
+                    )
+                )
+                item.obj("assignment")?.str("assigner_session_id")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { assigners.add(it) }
+                item.str("purpose")
+                    ?.takeIf { it.startsWith(ASSIGNMENT_PREFIX) }
+                    ?.removePrefix(ASSIGNMENT_PREFIX)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { assigners.add(it) }
+            }
+        }
+        return RcProjectSessions(sessions, assigners.toList())
+    }
+
+    /** Метаданные одного диалога ПК: GET /remote-control/session/{id}. */
+    suspend fun getSession(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String,
+    ): RcPcSession? {
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/session/${Uri.encode(sessionId)}?client=desktop",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        val item = body.obj("session") ?: return null
+        val id = item.str("session_id")?.takeIf { it.isNotBlank() } ?: sessionId
+        val status = item.obj("status")
+        val title = (item.str("title") ?: "").trim()
+        val visibility = item.str("visibility")
+        val agentName = item.str("agent_name")
+        val sessionType = item.int("session_type")
+        return RcPcSession(
+            sessionId = id,
+            title = title,
+            updatedAtMs = toEpochMs(item.long("updated_at")),
+            running = (status?.int("status_type") ?: item.int("status_type")) == 1,
+            isMain = isMainDialog(sessionType, visibility, agentName, title),
+        )
     }
 
     /** История диалога ПК: GET /remote-control/session/{id}/message. */
@@ -297,6 +402,8 @@ class RcApi {
                 close()
             } catch (e: IOException) {
                 if (isActive) close(NetworkFailure(e)) else close()
+            } catch (e: Exception) {
+                if (isActive) close(e) else close()
             } finally {
                 handle.close()
             }
@@ -358,6 +465,7 @@ class RcApi {
         const val BASE_PATH = "/minimax-cloud/api/v1/remote-control"
         const val STREAM_QUERY = "client=desktop&region=en"
         const val SIGNATURE_SALT = "I*7Cf%WZ#S&%1RlZJ&C2"
+        const val ASSIGNMENT_PREFIX = "bunny-assignment:"
         val JSON_MEDIA = "application/json".toMediaType()
         val client: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

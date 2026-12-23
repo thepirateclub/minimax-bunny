@@ -58,6 +58,7 @@ class RcController internal constructor(
                     api.listConsumerBindings(token, deviceId, CONSUMER_TYPE)
                 }
                 state = state.copy(loading = false, bindings = bindings, error = null)
+                owner.rcCheck.onBindings(bindings)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

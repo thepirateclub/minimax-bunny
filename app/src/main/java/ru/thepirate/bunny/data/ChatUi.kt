@@ -14,12 +14,3 @@ interface ChatUiController {
     fun regenerate(key: String, assistantMessageId: String)
     fun newChat(key: String)
 }
-
-/** Выбор облачной модели: есть только у облачного чата. */
-interface ModelPicker {
-    val modelsState: ModelsUiState
-    val selectedModel: CloudModel?
-    fun ensureModelsLoaded()
-    fun loadModels()
-    fun selectModel(model: CloudModel)
-}

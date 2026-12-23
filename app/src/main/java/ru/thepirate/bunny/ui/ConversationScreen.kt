@@ -46,18 +46,15 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
-import ru.thepirate.bunny.data.ModelPicker
 import ru.thepirate.bunny.data.UiError
 
 /** Переписка с Bunny: общий облачный чат, старый облачный чат или диалог на ПК. */
 @Composable
 fun ConversationScreen(
     chat: ChatUiController,
-    modelPicker: ModelPicker?,
     loggedIn: Boolean,
     chatKey: String,
     sessionId: String?,
-    onOpenChats: (() -> Unit)?,
     onNewChat: (() -> Unit)?,
     onSessionExpired: () -> Unit,
 ) {
@@ -70,7 +67,6 @@ fun ConversationScreen(
         return
     }
     LaunchedEffect(chatKey, sessionId) {
-        modelPicker?.ensureModelsLoaded()
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
@@ -119,12 +115,10 @@ fun ConversationScreen(
         SendErrorBar(chat, chatKey, state)
         ChatInputBar(
             chat = chat,
-            modelPicker = modelPicker,
             key = chatKey,
             sessionId = sessionId,
             state = state,
             enabled = historyReady,
-            onOpenChats = onOpenChats,
             onNewChat = onNewChat,
         )
     }

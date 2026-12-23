@@ -48,15 +48,13 @@ import ru.thepirate.bunny.data.CloudSession
 import ru.thepirate.bunny.data.SessionsUiState
 
 @Composable
-fun ChatScreen(controller: BunnyController, onOpenChats: () -> Unit) {
+fun ChatScreen(controller: BunnyController) {
     when (controller.authState) {
         AuthUiState.LoggedIn -> ConversationScreen(
             chat = controller.chat,
-            modelPicker = controller.chat,
             loggedIn = true,
             chatKey = ChatController.NEW_CHAT_KEY,
             sessionId = null,
-            onOpenChats = onOpenChats,
             onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
             onSessionExpired = {},
         )

@@ -37,6 +37,7 @@ class RcChatController internal constructor(
     private val api: RcApi = RcApi(),
 ) : ChatUiController {
     private val appContext = context.applicationContext
+    private val catalog = RcSessionCatalog(api)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
@@ -81,6 +82,7 @@ class RcChatController internal constructor(
             try {
                 val page = owner.authorized { token -> fetchSessions(token, null) }
                 sessionsState = RcSessionsUiState.Ready(page.items, page.nextCursor, page.hasMore)
+                owner.rcCheck.onSessionsLoaded(page.items)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -116,7 +118,9 @@ class RcChatController internal constructor(
 
     private suspend fun fetchSessions(token: String, cursor: String?): CloudPage<RcPcSession> {
         val binding = resolveBinding(token)
-        return api.listSessions(token, deviceId(), binding, cursor)
+        if (cursor != null) return api.listSessions(token, deviceId(), binding, cursor)
+        val sessions = catalog.load(token, deviceId(), binding)
+        return CloudPage(sessions, null, false)
     }
 
     private suspend fun resolveBinding(token: String): Long {

@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class HttpResponse(val status: Int, val body: String)
 
@@ -26,11 +27,14 @@ internal class StreamHandle(
         return BufferedReader(InputStreamReader(source, Charsets.UTF_8))
     }
 
+    private val closed = AtomicBoolean(false)
+
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
         try {
             input?.close()
-        } catch (e: IOException) {
-            // Поток уже закрыт или соединение оборвано.
+        } catch (e: Exception) {
+            // Поток уже закрыт, оборван или закрывается из другого потока.
         }
         try {
             connection.disconnect()

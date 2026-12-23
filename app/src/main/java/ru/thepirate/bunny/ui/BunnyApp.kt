@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.ModelTarget
 
 object Routes {
     const val CHAT = "chat"
@@ -68,6 +69,7 @@ private data class TopLevelItem(val route: String, @param:StringRes val titleRes
 
 private val topLevelItems = listOf(
     TopLevelItem(Routes.CHAT, R.string.nav_chat),
+    TopLevelItem(Routes.CHATS, R.string.chats_title),
     TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench),
     TopLevelItem(Routes.TASKS, R.string.nav_tasks),
     TopLevelItem(Routes.SETTINGS, R.string.nav_settings),
@@ -181,10 +183,7 @@ fun BunnyApp() {
                 modifier = Modifier.padding(innerPadding),
             ) {
                 composable(Routes.CHAT) {
-                    ChatScreen(
-                        controller = controller,
-                        onOpenChats = { navController.navigate(Routes.CHATS) },
-                    )
+                    ChatScreen(controller = controller)
                 }
                 composable(Routes.CHATS) {
                     ChatsListScreen(
@@ -196,11 +195,18 @@ fun BunnyApp() {
                 composable(Routes.WORKBENCH) { EmptyScreen() }
                 composable(Routes.TASKS) { EmptyScreen() }
                 composable(Routes.SETTINGS) {
-                    SettingsScreen(onOpen = { route -> navController.navigate(route) })
+                    SettingsScreen(
+                        controller = controller,
+                        onOpen = { route -> navController.navigate(route) },
+                    )
                 }
                 composable(Routes.MODEL_MODE) { EmptyScreen() }
-                composable(Routes.BUNNY_ASSISTANT_MODEL) { EmptyScreen() }
-                composable(Routes.TASK_MODEL) { EmptyScreen() }
+                composable(Routes.BUNNY_ASSISTANT_MODEL) {
+                    ModelSettingsScreen(controller, ModelTarget.ASSISTANT)
+                }
+                composable(Routes.TASK_MODEL) {
+                    ModelSettingsScreen(controller, ModelTarget.TASK)
+                }
                 composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
                 composable(Routes.REMOTE_CONTROL) {
                     RemoteControlScreen(
@@ -215,11 +221,9 @@ fun BunnyApp() {
                     val chatSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
                     ConversationScreen(
                         chat = controller.chat,
-                        modelPicker = controller.chat,
                         loggedIn = controller.authState is AuthUiState.LoggedIn,
                         chatKey = chatSessionId,
                         sessionId = chatSessionId,
-                        onOpenChats = null,
                         onNewChat = {
                             val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
                             if (!popped) {
@@ -236,11 +240,9 @@ fun BunnyApp() {
                     val rcSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
                     ConversationScreen(
                         chat = controller.rcChat,
-                        modelPicker = null,
                         loggedIn = controller.authState is AuthUiState.LoggedIn,
                         chatKey = rcSessionId,
                         sessionId = rcSessionId,
-                        onOpenChats = null,
                         onNewChat = null,
                         onSessionExpired = backToLogin,
                     )
