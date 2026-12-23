@@ -1,0 +1,198 @@
+package ru.thepirate.bunny.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class ChatEasterEggTest {
+    private val moduleDir = listOf(File("."), File("app"))
+        .firstOrNull { File(it, "src/main/res/values/strings.xml").isFile }
+        ?: error("strings.xml not found")
+    private val stringsFile = File(moduleDir, "src/main/res/values/strings.xml")
+    private val uiDir = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui")
+
+    private fun entries(): Map<String, String> {
+        val xml = stringsFile.readText()
+        return Regex("<string name=\"([^\"]+)\">([^<]*)</string>")
+            .findAll(xml)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+    }
+
+    @Test
+    fun waitOfferAppearsAfterTwentySecondsAndRespectsDismissal() {
+        assertEquals(20, WAIT_GAME_OFFER_SECONDS)
+        assertFalse(waitGameOfferVisible(elapsedSeconds = 0, dismissed = false, gameOpen = false))
+        assertFalse(waitGameOfferVisible(elapsedSeconds = 19, dismissed = false, gameOpen = false))
+        assertTrue(waitGameOfferVisible(elapsedSeconds = 20, dismissed = false, gameOpen = false))
+        assertTrue(waitGameOfferVisible(elapsedSeconds = 120, dismissed = false, gameOpen = false))
+        assertFalse(waitGameOfferVisible(elapsedSeconds = 20, dismissed = true, gameOpen = false))
+        assertFalse(waitGameOfferVisible(elapsedSeconds = 20, dismissed = false, gameOpen = true))
+    }
+
+    @Test
+    fun hostWaitOfferCoversLongWaitEvenWhenTextAlreadyStarted() {
+        assertTrue(chatIsWaiting(sending = true, hasStreamingAssistant = false))
+        assertTrue(chatIsWaiting(sending = false, hasStreamingAssistant = true))
+        assertFalse(chatIsWaiting(sending = false, hasStreamingAssistant = false))
+
+        val offer = hostWaitGameOfferVisible(
+            enabled = true,
+            waiting = true,
+            streamingTextStarted = true,
+            elapsedSeconds = 20,
+            dismissed = false,
+            gameOpen = false,
+        )
+        assertTrue("долгое ожидание с уже начатым текстом должно предложить игру", offer)
+        assertFalse(
+            "пока текст не начался, подсказку показывает карточка ожидания",
+            hostWaitGameOfferVisible(
+                enabled = true,
+                waiting = true,
+                streamingTextStarted = false,
+                elapsedSeconds = 25,
+                dismissed = false,
+                gameOpen = false,
+            ),
+        )
+        assertFalse(
+            "короткое ожидание не предлагает игру",
+            hostWaitGameOfferVisible(
+                enabled = true,
+                waiting = true,
+                streamingTextStarted = true,
+                elapsedSeconds = 19,
+                dismissed = false,
+                gameOpen = false,
+            ),
+        )
+        assertFalse(
+            "после Не сейчас подсказка не повторяется в этом же ожидании",
+            hostWaitGameOfferVisible(
+                enabled = true,
+                waiting = true,
+                streamingTextStarted = true,
+                elapsedSeconds = 21,
+                dismissed = true,
+                gameOpen = false,
+            ),
+        )
+        assertFalse(
+            "без ожидания подсказка ожидания не показывается",
+            hostWaitGameOfferVisible(
+                enabled = true,
+                waiting = false,
+                streamingTextStarted = false,
+                elapsedSeconds = 60,
+                dismissed = false,
+                gameOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun idleOfferAppearsAfterFortyFiveSecondsOnlyInQuietConversation() {
+        assertEquals(45, IDLE_GAME_OFFER_SECONDS)
+        fun idle(
+            idleSeconds: Int = 45,
+            hasMessages: Boolean = true,
+            waiting: Boolean = false,
+            hasDraft: Boolean = false,
+            enabled: Boolean = true,
+            suppressed: Boolean = false,
+            gameOpen: Boolean = false,
+        ) = idleGameOfferVisible(
+            enabled = enabled,
+            idleSeconds = idleSeconds,
+            hasMessages = hasMessages,
+            waiting = waiting,
+            hasDraft = hasDraft,
+            suppressed = suppressed,
+            gameOpen = gameOpen,
+        )
+
+        assertFalse(idle(idleSeconds = 44))
+        assertTrue(idle(idleSeconds = 45))
+        assertFalse("пустой чат без переписки не предлагает игру", idle(hasMessages = false))
+        assertFalse("во время ожидания ответа работает другой триггер", idle(waiting = true))
+        assertFalse("пока пользователь печатает, игра не предлагается", idle(hasDraft = true))
+        assertFalse("пока история недоступна, игра не предлагается", idle(enabled = false))
+        assertFalse("после отказа идёт пауза", idle(suppressed = true))
+        assertFalse("уже открытая игра не дублируется", idle(gameOpen = true))
+    }
+
+    @Test
+    fun cooldownAndElapsedKeepRepeatOffersCalm() {
+        val now = 1_000_000L
+        assertEquals(now + 10 * 60 * 1000L, suppressGameUntil(now))
+        assertTrue(cooldownActive(now + 1, suppressGameUntil(now)))
+        assertTrue(cooldownActive(suppressGameUntil(now) - 1, suppressGameUntil(now)))
+        assertFalse(cooldownActive(suppressGameUntil(now), suppressGameUntil(now)))
+        assertFalse(cooldownActive(suppressGameUntil(now) + 1, suppressGameUntil(now)))
+
+        assertEquals(0, elapsedSecondsSince(nowMs = 500, startMs = 1_000))
+        assertEquals(45, elapsedSecondsSince(nowMs = 46_000, startMs = 1_000))
+    }
+
+    @Test
+    fun openGameClosesWhenAnswerComesOrChatChanges() {
+        assertTrue(waitGameAutoClose(gameOpen = true, gameInWait = true, waiting = false))
+        assertFalse(waitGameAutoClose(gameOpen = true, gameInWait = true, waiting = true))
+        assertFalse("игра из бездействия не закрывается правилом ожидания", waitGameAutoClose(gameOpen = true, gameInWait = false, waiting = false))
+        assertFalse(waitGameAutoClose(gameOpen = false, gameInWait = true, waiting = false))
+
+        var round = CarrotRules.start(best = 1)
+        repeat(4) { offset ->
+            val target = round.target
+            round = CarrotRules.catch(round, target, CarrotRules.nextTarget(target, offset))
+        }
+        val closedMidRound = CarrotRules.finish(round)
+        assertFalse(closedMidRound.playing)
+        assertEquals(4, closedMidRound.score)
+        assertEquals(4, closedMidRound.best)
+
+        val miniGame = File(uiDir, "MiniGame.kt").readText()
+        assertTrue("закрытие посреди раунда сохраняет лучший счёт", miniGame.contains("stats.recordBest(finished.best)"))
+        assertTrue("панель игры сохраняет рекорд при исчезновении", miniGame.contains("DisposableEffect(Unit)"))
+        val host = File(uiDir, "GameOffer.kt").readText()
+        assertTrue("хост закрывает игру ожидания по правилу", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
+    }
+
+    @Test
+    fun easterEggIsWiredAboveInputAndUsesExistingGame() {
+        val input = File(uiDir, "ChatInput.kt").readText()
+        assertTrue("хост пасхалки подключён к полю ввода", input.contains("ChatGameEasterEgg("))
+        assertTrue("ввод не тронут: отправка на месте", input.contains("if (controls.canSend) chat.sendMessage(key, sessionId)"))
+
+        val host = File(uiDir, "GameOffer.kt").readText()
+        assertTrue("используется существующая мини-игра", host.contains("CarrotCatchGame("))
+        assertTrue("используется заметная плашка прихода ответа", host.contains("AnswerArrivedNotice("))
+        assertTrue("ожидание считается по времени сообщения", host.contains("streamingAssistant?.timestampMs"))
+        assertTrue("бездействие сбрасывается по активности", host.contains("activitySignature"))
+        assertFalse("никаких эмодзи", host.contains("\uD83E\uDD52"))
+        assertFalse("в хосте нет жёстко заданных русских строк", Regex("\"[^\"]*[А-Яа-яЁё][^\"]*\"").containsMatchIn(host))
+
+        val waitCard = File(uiDir, "WaitCard.kt").readText()
+        assertTrue("карточка ожидания использует общее правило подсказки", waitCard.contains("waitGameOfferVisible("))
+        assertTrue("морковка в карточке дышит только при ожидании", waitCard.contains("CarrotBreath.isActive(waiting, animationsEnabled)"))
+
+        val all = entries()
+        assertTrue(all.containsKey("chat_game_idle_title"))
+        assertTrue(all.containsKey("chat_game_idle_text"))
+        assertTrue(all.containsKey("chat_game_offer_title"))
+        assertTrue(all.containsKey("chat_game_play"))
+        assertTrue(all.containsKey("chat_game_dismiss"))
+        listOf("chat_game_idle_title", "chat_game_idle_text").forEach { name ->
+            val value = all[name].orEmpty()
+            assertTrue(name + " must be Russian", value.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' })
+            assertFalse(name + " must not contain Latin", Regex("[A-Za-z]").containsMatchIn(value))
+        }
+
+        listOf("WaitLogic.kt", "WaitCard.kt", "GameOffer.kt", "ChatInput.kt").forEach { name ->
+            val lines = File(uiDir, name).readLines().size
+            assertTrue(name + " is too long: " + lines, lines <= 500)
+        }
+    }
+}

@@ -79,6 +79,11 @@ fun ChatInputBar(
         label = "inputBorder",
     )
     Column(modifier = Modifier.fillMaxWidth()) {
+        ChatGameEasterEgg(
+            chatKey = key,
+            state = state,
+            enabled = enabled,
+        )
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

@@ -106,3 +106,63 @@ object CarrotRules {
         return ((current % GRID_SIZE) + step) % GRID_SIZE
     }
 }
+
+/** Через сколько секунд ожидания предложить мини-игру. */
+const val WAIT_GAME_OFFER_SECONDS = 20
+
+/** Через сколько секунд бездействия в переписке предложить мини-игру. */
+const val IDLE_GAME_OFFER_SECONDS = 45
+
+/** Повторное предложение после отказа или закрытия игры - не раньше чем через 10 минут. */
+const val GAME_COOLDOWN_MS = 10 * 60 * 1000L
+
+/** Прошло целых секунд с момента startMs к моменту nowMs. */
+fun elapsedSecondsSince(nowMs: Long, startMs: Long): Int =
+    ((nowMs - startMs).coerceAtLeast(0L) / 1000L).toInt()
+
+/** Подсказка внутри карточки ожидания при долгом ожидании без текста ответа. */
+fun waitGameOfferVisible(
+    elapsedSeconds: Int,
+    dismissed: Boolean,
+    gameOpen: Boolean,
+): Boolean = elapsedSeconds >= WAIT_GAME_OFFER_SECONDS && !dismissed && !gameOpen
+
+/** Ожидание ответа идёт: запрос отправлен или помощник ещё стримит ответ. */
+fun chatIsWaiting(sending: Boolean, hasStreamingAssistant: Boolean): Boolean =
+    sending || hasStreamingAssistant
+
+/**
+ * Подсказка над полем ввода, когда ответ уже начал печататься и карточка ожидания
+ * сменилась компактной строкой: долгое ожидание всё ещё идёт.
+ */
+fun hostWaitGameOfferVisible(
+    enabled: Boolean,
+    waiting: Boolean,
+    streamingTextStarted: Boolean,
+    elapsedSeconds: Int,
+    dismissed: Boolean,
+    gameOpen: Boolean,
+): Boolean = enabled && waiting && streamingTextStarted &&
+    elapsedSeconds >= WAIT_GAME_OFFER_SECONDS && !dismissed && !gameOpen
+
+/** Подсказка над полем ввода при долгом бездействии в чате с перепиской. */
+fun idleGameOfferVisible(
+    enabled: Boolean,
+    idleSeconds: Int,
+    hasMessages: Boolean,
+    waiting: Boolean,
+    hasDraft: Boolean,
+    suppressed: Boolean,
+    gameOpen: Boolean,
+): Boolean = enabled && hasMessages && !waiting && !hasDraft && !suppressed && !gameOpen &&
+    idleSeconds >= IDLE_GAME_OFFER_SECONDS
+
+/** Активна ли пауза после отказа от игры. */
+fun cooldownActive(nowMs: Long, suppressedUntilMs: Long): Boolean = nowMs < suppressedUntilMs
+
+/** До какого момента не предлагать игру после отказа или закрытия. */
+fun suppressGameUntil(nowMs: Long): Long = nowMs + GAME_COOLDOWN_MS
+
+/** Открытая во время ожидания игра закрывается сама, как только ожидание закончилось. */
+fun waitGameAutoClose(gameOpen: Boolean, gameInWait: Boolean, waiting: Boolean): Boolean =
+    gameOpen && gameInWait && !waiting

@@ -48,9 +48,6 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ReplyStats
 
-/** Через сколько секунд ожидания предложить мини-игру. */
-private const val GAME_OFFER_SECONDS = 20
-
 /**
  * Карточка ожидания ответа Bunny: что происходит сейчас, одна короткая строка метрик,
  * дышащая морковка и предложение сыграть в мини-игру, если ответ идёт долго.
@@ -81,7 +78,7 @@ fun BunnyWaitCard(
         null
     }
     val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
-    val offerVisible = elapsedSec >= GAME_OFFER_SECONDS && !dismissed && !gameOpen
+    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen)
 
     BunnyCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {

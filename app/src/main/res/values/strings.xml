@@ -222,6 +222,8 @@
     <string name="chat_game_again">Ещё раз</string>
     <string name="chat_game_close">Закрыть</string>
     <string name="chat_game_carrot">Морковка</string>
+    <string name="chat_game_idle_title">Нечего делать?</string>
+    <string name="chat_game_idle_text">Сыграй с морковкой, пока смотришь чат. Ввод и переписка останутся на месте.</string>
 
     <string name="clip_sign_in_link">Ссылка для входа</string>
     <string name="clip_answer_label">Ответ Bunny</string>
