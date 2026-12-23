@@ -42,6 +42,22 @@ fun gameVisibleWhileWaiting(streaming: Boolean, gameOpen: Boolean): Boolean = st
  * Поток закончился. Открытая игра закрывается сама; если ответ готов, показываем,
  * что он пришёл, чтобы человек не продолжал играть и не ждал дальше.
  */
+/**
+ * Единственное решение о показе уведомления «Ответ пришёл» для конкретного сообщения.
+ * Уведомление видно только когда мини-игра была открыта во время ожидания и пришёл
+ * настоящий успешный ответ с текстом. Обычный успешный ответ без игры, историческое
+ * сообщение, пустой ответ, стриминг и состояние preparing уведомление не получают.
+ */
+fun arrivalNoticeVisible(
+    gameOpen: Boolean,
+    outcome: MessageOutcome?,
+    hasText: Boolean,
+    streaming: Boolean,
+    isLatest: Boolean,
+    preparing: Boolean,
+): Boolean = gameOpen && isLatest && !streaming && !preparing &&
+    outcome == MessageOutcome.DONE && hasText
+
 fun finishWaitingGame(gameOpen: Boolean, outcome: MessageOutcome?, hasText: Boolean = true): WaitGameState {
     if (!gameOpen) return WaitGameState(gameOpen = false, answerArrived = false)
     return WaitGameState(

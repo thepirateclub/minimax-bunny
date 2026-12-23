@@ -199,15 +199,35 @@ class AnswerOutcomeTest {
         )
         assertNull("no done plaque after success", success.shownOutcome)
         assertNull("no card time without a failure card", success.cardTimeMs)
-        val openGame = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true)
-        assertTrue("notice fires only when the game was open", openGame.answerArrived)
-        assertFalse("success without a game shows no notice", finishWaitingGame(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true).answerArrived)
+        assertTrue(
+            "notice fires when the answer arrives during the open game",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false),
+        )
+        assertFalse(
+            "ordinary success without the game shows no notice",
+            arrivalNoticeVisible(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false),
+        )
         val historical = answerPresentation(
             role = "assistant", streaming = false, outcome = MessageOutcome.DONE,
             hasText = true, isLatest = false, durationMs = 8000L,
         )
         assertNull("historical success draws no plaque", historical.shownOutcome)
-        assertFalse("historical success shows no notice", finishWaitingGame(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true).answerArrived)
+        assertFalse(
+            "historical success shows no notice even with the game flag",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = false, preparing = false),
+        )
+        assertFalse(
+            "empty success shows no notice",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false, streaming = false, isLatest = true, preparing = false),
+        )
+        assertFalse(
+            "streaming shows no notice",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = true, isLatest = true, preparing = false),
+        )
+        assertFalse(
+            "preparing shows no notice",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = true),
+        )
         assertTrue("only copy remains under success", actions(true, MessageOutcome.DONE).canCopy)
         assertFalse(actions(true, MessageOutcome.DONE).canRetry)
 
@@ -216,7 +236,10 @@ class AnswerOutcomeTest {
             hasText = false, isLatest = true, durationMs = 3000L,
         )
         assertEquals(MessageOutcome.NO_ANSWER, emptySuccess.shownOutcome)
-        assertFalse("no arrival notice above no-answer card", finishWaitingGame(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false).answerArrived)
+        assertFalse(
+            "no arrival notice above no-answer card",
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false, streaming = false, isLatest = true, preparing = false),
+        )
         assertNull("no card time for no-answer card", emptySuccess.cardTimeMs)
         assertFalse("no copy without text", actions(false, MessageOutcome.DONE).canCopy)
 
@@ -226,7 +249,9 @@ class AnswerOutcomeTest {
         )
         assertEquals(MessageOutcome.FAILED, failed.shownOutcome)
         assertEquals(12000L, failed.cardTimeMs)
-        assertFalse(finishWaitingGame(gameOpen = true, outcome = MessageOutcome.FAILED, hasText = false).answerArrived)
+        assertFalse(
+            arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.FAILED, hasText = false, streaming = false, isLatest = true, preparing = false),
+        )
         assertTrue(actions(false, MessageOutcome.FAILED).canRetry)
 
         val stopped = answerPresentation(

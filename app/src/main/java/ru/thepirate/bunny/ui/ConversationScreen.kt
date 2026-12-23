@@ -233,6 +233,7 @@ private fun MessageList(
                 displayOutcome = displayOutcome,
                 failureText = failureText,
                 actions = actions,
+                isLatest = isLatest,
                 preparing = preparingLatest,
                 presentation = presentation,
                 onRepeat = { chat.repeat(key, message.id) },
@@ -255,6 +256,7 @@ private fun MessageItem(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
+    isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
@@ -269,6 +271,7 @@ private fun MessageItem(
             failureText = failureText,
             actions = actions,
             presentation = presentation,
+            isLatest = isLatest,
             preparing = preparing,
             onRepeat = onRepeat,
             modifier = modifier,
@@ -309,6 +312,7 @@ private fun AssistantMessage(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
+    isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
@@ -322,11 +326,13 @@ private fun AssistantMessage(
     }
     var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
     var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
-    LaunchedEffect(message.streaming, message.outcome, text.isNotBlank()) {
+    LaunchedEffect(message.streaming, message.outcome, text.isNotBlank(), isLatest, preparing) {
         if (!message.streaming) {
             val next = finishWaitingGame(gameOpen, message.outcome, text.isNotBlank())
             gameOpen = next.gameOpen
-            if (next.answerArrived) answerArrived = true
+            if (arrivalNoticeVisible(gameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)) {
+                answerArrived = true
+            }
         }
     }
     Column(modifier = modifier.fillMaxWidth()) {

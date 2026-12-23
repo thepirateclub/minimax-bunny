@@ -120,9 +120,15 @@ class WaitExperienceTest {
         assertFalse("empty success must not fire arrival notice", emptyDone.answerArrived)
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
+        val openGameNotice = arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false)
+        assertTrue("open-game success shows the notice", openGameNotice)
+        assertTrue("finish and the notice share the game-open gate", done.answerArrived == openGameNotice)
+        assertFalse("no-game success hides the notice", arrivalNoticeVisible(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false))
+        assertFalse("historical success hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = false, preparing = false))
         assertTrue(conversation.contains("finishWaitingGame"))
+        assertTrue("conversation uses the pure notice decision", conversation.contains("arrivalNoticeVisible(gameOpen"))
         assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
-        assertTrue(conversation.contains("next.answerArrived"))
+        assertFalse("conversation must not set the notice directly", conversation.contains("next.answerArrived"))
         assertTrue(conversation.contains("AnswerArrivedNotice"))
     }
 
