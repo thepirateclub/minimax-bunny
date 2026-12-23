@@ -119,6 +119,7 @@ fun ChatGameEasterEgg(
         recentlyFinished = liveRecentlyFinished,
     ) && !gameOfferSuppressed(noticeVisible, liveRecentlyFinished)
     val offerVisible = gameOpen || waitOffer || idleOffer || noticeVisible
+    val renderMode = hostRenderMode(host, waitOffer, idleOffer)
     AnimatedVisibility(
         visible = offerVisible,
         enter = fadeIn(tween(220)) + expandVertically(tween(260)),
@@ -126,8 +127,8 @@ fun ChatGameEasterEgg(
         modifier = modifier,
     ) {
         Column {
-            when {
-                host.gamePanelVisible -> {
+            when (renderMode) {
+                HostRenderMode.GAME -> {
                     BunnyCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -147,13 +148,13 @@ fun ChatGameEasterEgg(
                     }
                 }
 
-                noticeVisible -> {
+                HostRenderMode.NOTICE -> {
                     AnswerArrivedNotice(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
 
-                waitOffer -> {
+                HostRenderMode.WAIT_OFFER -> {
                     GameOfferCard(
                         title = stringResource(R.string.chat_game_offer_title),
                         text = stringResource(R.string.chat_game_offer_text),
@@ -162,7 +163,8 @@ fun ChatGameEasterEgg(
                     )
                 }
 
-                idleOffer -> {
+                HostRenderMode.NONE -> {}
+                HostRenderMode.IDLE_OFFER -> {
                     GameOfferCard(
                         title = stringResource(R.string.chat_game_idle_title),
                         text = stringResource(R.string.chat_game_idle_text),

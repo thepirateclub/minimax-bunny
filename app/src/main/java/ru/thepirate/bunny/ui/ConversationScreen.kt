@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatUiController

@@ -21,6 +21,13 @@ class WaitExperienceTest {
             .associate { it.groupValues[1] to it.groupValues[2] }
     }
 
+    private fun msConstant(name: String): Long {
+        val text = File(uiDir, "WaitLogic.kt").readText()
+        return Regex("(?:val|const val) " + Regex.escape(name) + " = ([0-9_]+)L")
+            .find(text)?.groupValues?.get(1)?.replace("_", "")?.toLong()
+            ?: error(name + " not found")
+    }
+
     private fun countOccurrences(text: String, needle: String): Int {
         var count = 0
         var from = 0
@@ -203,7 +210,9 @@ class WaitExperienceTest {
         assertFalse("gameInWait cleared at finish", doneState.gameInWait)
         assertFalse("gameOpen cleared at finish", doneState.gameOpen)
         assertFalse("no game in presentation at finish", doneUi.gameOpen)
-        assertEquals("notice window armed at finish", 4_000L + ARRIVED_NOTICE_MS, doneUi.noticeUntilMs)
+        assertEquals("notice duration constant is exactly 5000ms", 5_000L, ARRIVED_NOTICE_MS)
+        assertEquals("notice window armed at finish", 4_000L + 5_000L, doneUi.noticeUntilMs)
+        assertEquals("notice duration literal in source is 5000ms", 5_000L, msConstant("ARRIVED_NOTICE_MS"))
         assertTrue("notice visible at finish on ticking time", noticeVisibleAt(4_000L, doneUi.noticeUntilMs))
         assertTrue("notice visible at +4999ms", noticeVisibleAt(4_000L + 4_999L, doneUi.noticeUntilMs))
         assertFalse("notice expires at +5000ms", noticeVisibleAt(4_000L + ARRIVED_NOTICE_MS, doneUi.noticeUntilMs))

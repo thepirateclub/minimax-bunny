@@ -223,6 +223,13 @@ fun stepsVisibleOnSync(
     collapsedByDefault: Boolean,
 ): Boolean = if (live) true else !collapsedByDefault
 
+/** Сигнатура шагов для сброса раскрытия блока: только завершённость набора, а не каждый новый шаг. */
+fun stepsSyncKey(statuses: List<ActivityStatus>): Boolean = stepsCollapsedByDefault(statuses)
+
+/** Видимое состояние после синхронизации по сигнатуре: во время работы всегда развёрнуто, после завершения - ручное. */
+fun stepsVisibleOnStepsSync(live: Boolean, collapsedByDefault: Boolean): Boolean =
+    if (live) true else !collapsedByDefault
+
 /** Сколько висит временное уведомление «Ответ пришёл» (мс). */
 const val ARRIVED_NOTICE_MS = 5000L
 
@@ -288,6 +295,18 @@ fun waitCardUi(turn: TurnUi, nowMs: Long, standaloneGamePanel: Boolean = false):
         gameOpen = turn.gameOpen,
         gameInWait = turn.gameInWait,
     )
+}
+
+/** Что рендерит хост сейчас: в один момент времени только одна ветка. */
+enum class HostRenderMode { GAME, NOTICE, WAIT_OFFER, IDLE_OFFER, NONE }
+
+/** Выбор ветки рендера хоста по его презентации и предложениям: игра важнее плашки, плашка важнее предложений. */
+fun hostRenderMode(host: HostUi, waitOffer: Boolean, idleOffer: Boolean): HostRenderMode = when {
+    host.gamePanelVisible -> HostRenderMode.GAME
+    host.noticeVisible -> HostRenderMode.NOTICE
+    waitOffer -> HostRenderMode.WAIT_OFFER
+    idleOffer -> HostRenderMode.IDLE_OFFER
+    else -> HostRenderMode.NONE
 }
 
 /** Презентация хоста над полем ввода: решения по его собственному тикающему времени. */

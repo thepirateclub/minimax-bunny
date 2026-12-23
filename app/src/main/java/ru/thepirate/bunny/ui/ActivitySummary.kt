@@ -224,11 +224,11 @@ fun ActivityLines(steps: List<ActivityStep>, modifier: Modifier = Modifier) {
 fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false) {
     if (!stepsBlockVisible(steps.size)) return
     val collapsedByDefault = stepsCollapsedByDefault(steps.map { it.status })
-    var expanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
+    var expanded by rememberSaveable(stepsSyncKey(steps.map { it.status })) {
         mutableStateOf(stepsBlockInitialExpanded(collapsedByDefault))
     }
-    LaunchedEffect(live, collapsedByDefault) {
-        expanded = stepsVisibleOnSync(live, collapsedByDefault)
+    LaunchedEffect(live, stepsSyncKey(steps.map { it.status })) {
+        expanded = stepsVisibleOnStepsSync(live, collapsedByDefault)
     }
     val shownExpanded = expanded
     val toggle: () -> Unit = { expanded = nextStepsExpanded(expanded) }
