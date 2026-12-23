@@ -314,7 +314,12 @@ class RcChatController internal constructor(
         } catch (e: StreamFailure) {
             finishBusySend(key, text, streamError(e.upstreamMessage, e.code), delivered, applier.sawOurUser)
         } catch (e: Exception) {
-            finishBusySend(key, text, owner.mapError(e), delivered, applier.sawOurUser)
+            val error = owner.mapError(e)
+            val partial = conversations[key]?.messages?.any {
+                it.role == "assistant" && it.streaming && it.content.isNotBlank()
+            } == true
+            val effective = if (error == UiError.Network && partial) UiError.Interrupted else error
+            finishBusySend(key, text, effective, delivered, applier.sawOurUser)
         }
     }
 
@@ -330,7 +335,8 @@ class RcChatController internal constructor(
         val hasPartial = assistant != null && (
             assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0
             )
-        if (error == null && hasPartial) {
+        val effectiveError = finalSendError(error, hasPartial)
+        if (effectiveError == null) {
             val messages = state.messages.map {
                 if (it.id == assistantId) {
                     it.copy(
@@ -352,7 +358,6 @@ class RcChatController internal constructor(
             )
             return
         }
-        val effectiveError = error ?: UiError.InvalidResponse
         val messages = if (hasPartial) {
             state.messages.map {
                 if (it.id == assistantId) {
@@ -380,6 +385,13 @@ class RcChatController internal constructor(
 
     private fun finishBusySend(key: String, text: String, error: UiError?, delivered: Boolean, sawOurUser: Boolean) {
         val state = conversations[key] ?: return
+        val streamingIndex = state.messages.indexOfLast { it.streaming }
+        val hasPrecedingUser = streamingIndex > 0 && state.messages[streamingIndex - 1].role == "user"
+        val attachedFailure = if ((delivered || sawOurUser) && hasPrecedingUser) {
+            state.messages[streamingIndex].id
+        } else {
+            null
+        }
         val outcome = if (error == null) MessageOutcome.DONE else MessageOutcome.FAILED
         val messages = state.messages.map { message ->
             when {
@@ -409,7 +421,7 @@ class RcChatController internal constructor(
                 sendError = error,
                 failedUserText = if (delivered || sawOurUser) null else text,
                 failedUserMessageId = null,
-                failedAssistantMessageId = null,
+                failedAssistantMessageId = attachedFailure,
             )
         }
     }

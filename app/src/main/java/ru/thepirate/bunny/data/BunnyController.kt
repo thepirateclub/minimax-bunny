@@ -36,8 +36,8 @@ sealed interface SessionsUiState {
     data class Failed(val error: UiError) : SessionsUiState
 }
 
-private class AuthRequiredException : Exception()
-private class NoAgentException : Exception()
+internal class AuthRequiredException : Exception()
+internal class NoAgentException : Exception()
 
 /** Состояние входа и облачных чатов; живёт в процессе приложения. */
 class BunnyController private constructor(context: Context) {
@@ -107,6 +107,9 @@ class BunnyController private constructor(context: Context) {
             } catch (e: NetworkFailure) {
                 authState = AuthUiState.Failed(UiError.Network)
                 return@launch
+            } catch (e: OAuthFailure) {
+                authState = AuthUiState.Failed(mapError(e))
+                return@launch
             } catch (e: Exception) {
                 authState = AuthUiState.Failed(UiError.Unknown)
                 return@launch
@@ -142,7 +145,7 @@ class BunnyController private constructor(context: Context) {
                         return@launch
                     }
                     is OAuthClient.PollResult.Failed -> {
-                        authState = AuthUiState.Failed(UiError.Unknown)
+                        authState = AuthUiState.Failed(pollError(result))
                         return@launch
                     }
                 }
@@ -331,20 +334,11 @@ class BunnyController private constructor(context: Context) {
         sessionsState = SessionsUiState.Idle
     }
 
-    internal fun mapError(e: Exception): UiError = when (e) {
-        is AuthRequiredException -> UiError.AuthRequired
-        is NoAgentException -> UiError.NoAgent
-        is NotBoundException -> UiError.NotBound
-        is NetworkFailure -> UiError.Network
-        is InvalidResponseException -> UiError.InvalidResponse
-        is CloudApiException -> when {
-            e.status == 401 -> UiError.AuthRequired
-            e.upstreamCode == "local_session_busy" -> UiError.SessionBusy
-            e.baseCode != null -> UiError.Server(e.baseCode)
-            e.serverMessage != null -> UiError.Upstream(e.serverMessage)
-            else -> UiError.Http(e.status)
-        }
-        is OAuthFailure -> e.httpStatus?.let { UiError.Http(it) } ?: UiError.Unknown
+    internal fun mapError(e: Exception): UiError = toUiError(e)
+
+    private fun pollError(result: OAuthClient.PollResult.Failed): UiError = when {
+        result.reason == "invalid_token_response" -> UiError.InvalidResponse
+        result.httpStatus != null -> UiError.Http(result.httpStatus)
         else -> UiError.Unknown
     }
 

@@ -117,6 +117,8 @@ internal class RcCheckStore(context: Context) {
         UiError.Timeout -> "timeout"
         UiError.NotBound -> "not_bound"
         UiError.SessionBusy -> "busy"
+        UiError.PcOffline -> "offline"
+        UiError.Interrupted -> "interrupted"
         UiError.Unknown -> "unknown"
         is UiError.Http -> "http:" + error.status
         is UiError.Server -> "server:" + (error.code?.toString() ?: "")
@@ -138,6 +140,8 @@ internal class RcCheckStore(context: Context) {
             "timeout" -> UiError.Timeout
             "not_bound" -> UiError.NotBound
             "busy" -> UiError.SessionBusy
+            "offline" -> UiError.PcOffline
+            "interrupted" -> UiError.Interrupted
             else -> UiError.Unknown
         }
     }

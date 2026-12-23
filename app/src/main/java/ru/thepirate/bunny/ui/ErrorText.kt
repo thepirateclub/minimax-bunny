@@ -5,17 +5,47 @@ import androidx.compose.ui.res.stringResource
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.UiError
 
-@Composable
-fun errorText(error: UiError): String = when (error) {
-    UiError.Network -> stringResource(R.string.error_network)
-    UiError.AuthRequired -> stringResource(R.string.error_auth)
-    UiError.InvalidResponse -> stringResource(R.string.error_invalid_response)
-    UiError.NoAgent -> stringResource(R.string.error_no_agent)
-    UiError.LoginDenied -> stringResource(R.string.login_denied)
-    UiError.LoginExpired -> stringResource(R.string.login_expired)
-    is UiError.Http, is UiError.Upstream, is UiError.Server -> stringResource(R.string.error_server)
-    UiError.Timeout -> stringResource(R.string.error_timeout)
-    UiError.NotBound -> stringResource(R.string.error_no_bound_pc)
-    UiError.SessionBusy -> stringResource(R.string.error_session_busy)
-    UiError.Unknown -> stringResource(R.string.error_unknown)
+/** Контекст показа: при подтверждении кода важнее подсказка про код на компьютере. */
+enum class ErrorContext { General, Pairing }
+
+internal fun errorMessageRes(error: UiError, context: ErrorContext = ErrorContext.General): Int = when (error) {
+    UiError.Network -> R.string.error_network
+    UiError.AuthRequired -> R.string.error_auth
+    UiError.InvalidResponse -> if (context == ErrorContext.Pairing) {
+        R.string.error_pairing_invalid_response
+    } else {
+        R.string.error_invalid_response
+    }
+    UiError.NoAgent -> R.string.error_no_agent
+    UiError.LoginDenied -> R.string.login_denied
+    UiError.LoginExpired -> R.string.login_expired
+    UiError.Timeout -> R.string.error_timeout
+    UiError.NotBound -> R.string.error_no_bound_pc
+    UiError.SessionBusy -> R.string.error_session_busy
+    UiError.PcOffline -> R.string.error_pc_offline
+    UiError.Interrupted -> R.string.error_interrupted
+    UiError.Unknown -> R.string.error_unknown
+    is UiError.Http -> httpMessageRes(error.status, context)
+    is UiError.Server, is UiError.Upstream -> if (context == ErrorContext.Pairing) {
+        R.string.error_pairing_refused
+    } else {
+        R.string.error_http
+    }
 }
+
+private fun httpMessageRes(status: Int, context: ErrorContext): Int = when {
+    status == 401 -> R.string.error_auth
+    status == 408 || status == 504 -> R.string.error_server_timeout
+    status == 429 -> R.string.error_rate_limited
+    status in 500..599 -> R.string.error_server
+    status in 400..499 -> if (context == ErrorContext.Pairing) {
+        R.string.error_pairing_refused
+    } else {
+        R.string.error_http
+    }
+    else -> R.string.error_unknown
+}
+
+@Composable
+fun errorText(error: UiError, context: ErrorContext = ErrorContext.General): String =
+    stringResource(errorMessageRes(error, context))

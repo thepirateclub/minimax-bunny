@@ -18,7 +18,7 @@ class OAuthClient {
         data object SlowDown : PollResult
         data object Denied : PollResult
         data object Expired : PollResult
-        data class Failed(val reason: String?) : PollResult
+        data class Failed(val reason: String?, val httpStatus: Int? = null) : PollResult
     }
 
     sealed interface RefreshResult {
@@ -43,7 +43,7 @@ class OAuthClient {
             "code_challenge_method" to "S256",
         )
         val response = Http.request("POST", "$ACCOUNT_BASE/oauth2/device/code", FORM_HEADERS, form)
-        if (response.status != 200) throw OAuthFailure("device_code_http_${response.status}")
+        if (response.status != 200) throw OAuthFailure("device_code_http_${response.status}", response.status)
         val body = parseObject(response.body)
         val deviceCode = body.str("device_code") ?: throw OAuthFailure("missing_device_code")
         val userCode = body.str("user_code") ?: throw OAuthFailure("missing_user_code")
@@ -80,7 +80,7 @@ class OAuthClient {
             "slow_down" -> PollResult.SlowDown
             "access_denied" -> PollResult.Denied
             "expired_token" -> PollResult.Expired
-            else -> PollResult.Failed(error ?: "token_http_${response.status}")
+            else -> PollResult.Failed(error ?: "token_http_${response.status}", response.status)
         }
     }
 

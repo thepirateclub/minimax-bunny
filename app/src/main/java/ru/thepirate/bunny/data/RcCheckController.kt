@@ -406,7 +406,7 @@ class RcCheckController internal constructor(
     private suspend fun fetchCandidate(bindingId: Long, id: String): RcPcSession? = try {
         owner.authorized { token -> api.getSession(token, deviceId(), bindingId, id) }
     } catch (e: CloudApiException) {
-        if (e.status == 404) null else throw e
+        if (e.status == 404 || e.baseCode == 404) null else throw e
     }
 
     private fun checkConversation(): ConversationState = ConversationState(

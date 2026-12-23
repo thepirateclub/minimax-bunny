@@ -50,4 +50,5 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.okhttp)
     debugImplementation(libs.androidx.ui.tooling)
+    testImplementation(libs.junit)
 }

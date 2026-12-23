@@ -269,6 +269,6 @@ fun openResultLink(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.result_link_failed, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.result_link_failed, Toast.LENGTH_LONG).show()
     }
 }

@@ -24,6 +24,7 @@ data class RcUiState(
     val bindings: List<RcDeviceBinding> = emptyList(),
     val loaded: Boolean = false,
     val error: UiError? = null,
+    val pairingError: UiError? = null,
 )
 
 /** Привязка телефона к ПК через Remote Control. */
@@ -57,7 +58,7 @@ class RcController internal constructor(
     fun loadBindings() {
         if (owner.authState !is AuthUiState.LoggedIn) return
         loadJob?.cancel()
-        state = state.copy(loading = true, error = null)
+        state = state.copy(loading = true, error = null, pairingError = null)
         loadJob = scope.launch {
             try {
                 val deviceId = RcIdentity.deviceId(appContext)
@@ -79,7 +80,7 @@ class RcController internal constructor(
         if (digits.length != 4 || state.confirming) return
         if (owner.authState !is AuthUiState.LoggedIn) return
         confirmJob?.cancel()
-        state = state.copy(confirming = true, error = null)
+        state = state.copy(confirming = true, error = null, pairingError = null)
         confirmJob = scope.launch {
             try {
                 val deviceId = RcIdentity.deviceId(appContext)
@@ -93,12 +94,12 @@ class RcController internal constructor(
                         deviceName = RcIdentity.deviceName(),
                     )
                 }
-                state = state.copy(confirming = false, error = null)
+                state = state.copy(confirming = false, error = null, pairingError = null)
                 loadBindings()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = state.copy(confirming = false, error = owner.mapError(e))
+                state = state.copy(confirming = false, pairingError = owner.mapError(e))
             }
         }
     }

@@ -353,7 +353,8 @@ class ChatController internal constructor(
         val hasPartial = assistant != null && (
             assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0
         )
-        if (error == null && hasPartial) {
+        val effectiveError = finalSendError(error, hasPartial)
+        if (effectiveError == null) {
             val messages = state.messages.map {
                 if (it.id == assistantId) {
                     it.copy(
@@ -375,7 +376,6 @@ class ChatController internal constructor(
             )
             return
         }
-        val effectiveError = error ?: UiError.InvalidResponse
         val messages = if (hasPartial) {
             state.messages.map {
                 if (it.id == assistantId) {

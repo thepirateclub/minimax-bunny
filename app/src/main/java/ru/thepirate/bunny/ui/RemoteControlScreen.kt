@@ -141,11 +141,13 @@ private fun PairingSection(
             loading = state.confirming,
             modifier = Modifier.fillMaxWidth(),
         )
-        val error = state.error
+        val pairingError = state.pairingError
+        val error = pairingError ?: state.error
         if (error != null) {
             Spacer(Modifier.height(8.dp))
+            val context = if (pairingError != null) ErrorContext.Pairing else ErrorContext.General
             Text(
-                text = errorText(error),
+                text = errorText(error, context),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -476,8 +478,8 @@ private fun failureText(failure: RcCheckFailure): String = when (failure) {
     RcCheckFailure.NoId -> stringResource(R.string.rc_main_error_noid)
     is RcCheckFailure.NotFound -> stringResource(R.string.rc_main_error_notfound)
     is RcCheckFailure.NotMain -> stringResource(R.string.rc_main_error_notmain)
-    is RcCheckFailure.Ui -> stringResource(R.string.rc_main_error_failed, errorText(failure.error))
-    is RcCheckFailure.Verify -> stringResource(R.string.rc_main_error_verify, errorText(failure.error))
+    is RcCheckFailure.Ui -> errorText(failure.error)
+    is RcCheckFailure.Verify -> errorText(failure.error)
 }
 
 private fun selectedBinding(bindings: List<RcDeviceBinding>): RcDeviceBinding? =
