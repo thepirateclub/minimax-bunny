@@ -91,6 +91,18 @@ class ActivityDetailTest {
 
 
     @Test
+    fun descriptionTenseFollowsStepStatusInBothLanguages() {
+        assertEquals(ru.thepirate.bunny.R.string.step_read_present, descriptionResFor("Смотрю файлы", StepKind.READ, ActivityStatus.RUNNING))
+        assertEquals(ru.thepirate.bunny.R.string.step_read_present, descriptionResFor("Looking through files", StepKind.READ, ActivityStatus.PENDING))
+        assertEquals(ru.thepirate.bunny.R.string.step_read_done, descriptionResFor("Посмотрел файлы", StepKind.READ, ActivityStatus.DONE))
+        assertEquals(ru.thepirate.bunny.R.string.step_read_done, descriptionResFor("Looked through files", StepKind.READ, ActivityStatus.FAILED))
+        assertEquals(ru.thepirate.bunny.R.string.step_edit_present, descriptionResFor("Вношу правки", StepKind.EDIT, ActivityStatus.RUNNING))
+        assertEquals(ru.thepirate.bunny.R.string.step_edit_done, descriptionResFor("Made changes", StepKind.EDIT, ActivityStatus.FAILED))
+        assertTrue(descriptionFinished(ActivityStatus.FAILED))
+        assertFalse(descriptionFinished(ActivityStatus.RUNNING))
+    }
+
+    @Test
     fun expandableWiringAndHonestEmptyString() {
         val all = entries()
         assertEquals("Подробностей нет", all["step_detail_none"])

@@ -109,9 +109,8 @@ class LocalizationGuardsTest {
 
     @Test
     fun systemDescriptionsResolveToExactLocalizedResources() {
-        fun resFor(text: String, kind: StepKind, finished: Boolean = true): Int =
-            descriptionResFor(text, kind, finished)
-        // Known Russian phrases -> exact done resources of their step kind.
+        fun resFor(text: String, kind: StepKind, status: ActivityStatus = ActivityStatus.DONE): Int =
+            descriptionResFor(text, kind, status)
         assertEquals(R.string.step_read_done, resFor("Посмотрел файлы", StepKind.READ))
         assertEquals(R.string.step_edit_done, resFor("Внёс правки", StepKind.EDIT))
         assertEquals(R.string.step_command_done, resFor("Выполнил команду", StepKind.COMMAND))
@@ -123,7 +122,6 @@ class LocalizationGuardsTest {
         assertEquals(R.string.step_note_done, resFor("Записал заметку по задаче", StepKind.NOTE))
         assertEquals(R.string.step_answer_done, resFor("Отправил ответ", StepKind.ANSWER))
         assertEquals(R.string.step_thought_done, resFor("Подумал над задачей", StepKind.THOUGHT))
-        // Known English phrases -> the same done resources.
         assertEquals(R.string.step_read_done, resFor("Looked through files", StepKind.READ))
         assertEquals(R.string.step_edit_done, resFor("Made changes", StepKind.EDIT))
         assertEquals(R.string.step_command_done, resFor("Ran a command", StepKind.COMMAND))
@@ -135,24 +133,43 @@ class LocalizationGuardsTest {
         assertEquals(R.string.step_note_done, resFor("Saved a note about the task", StepKind.NOTE))
         assertEquals(R.string.step_answer_done, resFor("Sent the answer", StepKind.ANSWER))
         assertEquals(R.string.step_thought_done, resFor("Thought about the task", StepKind.THOUGHT))
-        // Known present-tense phrases -> exact present resources while running.
-        assertEquals(R.string.step_read_present, resFor("Смотрю файлы", StepKind.READ, finished = false))
-        assertEquals(R.string.step_read_present, resFor("Looking through files", StepKind.READ, finished = false))
-        assertEquals(R.string.step_thought_present, resFor("Думаю над задачей…", StepKind.THOUGHT, finished = false))
-        assertEquals(R.string.step_thought_present, resFor("Thinking about the task…", StepKind.THOUGHT, finished = false))
-        assertEquals(R.string.step_command_present, resFor("Running a command", StepKind.COMMAND, finished = false))
-        // Cross-tense known phrases still resolve inside their own kind, never to a foreign label.
-        assertEquals(R.string.step_read_done, resFor("Смотрю файлы", StepKind.READ, finished = true))
-        assertEquals(R.string.step_read_present, resFor("Looked through files", StepKind.READ, finished = false))
-        // Unknown phrases -> concrete fallback of the step kind and tense, in both languages.
-        assertEquals(R.string.step_read_done, resFor("Что-то новое и неизвестное", StepKind.READ))
-        assertEquals(R.string.step_read_done, resFor("Something new and unknown", StepKind.READ))
+        // Every known present phrase overrides the step kind: deleting the
+        // present map changes these results and fails the test.
+        assertEquals(R.string.step_read_present, resFor("Смотрю файлы", StepKind.COMMAND, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_read_present, resFor("Looking through files", StepKind.WEB, ActivityStatus.PENDING))
+        assertEquals(R.string.step_edit_present, resFor("Вношу правки", StepKind.READ, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_edit_present, resFor("Making changes", StepKind.COMMAND, ActivityStatus.PENDING))
+        assertEquals(R.string.step_command_present, resFor("Запускаю команду", StepKind.READ, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_command_present, resFor("Running a command", StepKind.EDIT, ActivityStatus.PENDING))
+        assertEquals(R.string.step_web_present, resFor("Смотрю в интернете", StepKind.AGENT, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_web_present, resFor("Looking online", StepKind.SKILL, ActivityStatus.PENDING))
+        assertEquals(R.string.step_agent_present, resFor("Советуюсь с помощником", StepKind.PLAN, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_agent_present, resFor("Consulting the assistant", StepKind.CONTEXT, ActivityStatus.PENDING))
+        assertEquals(R.string.step_skill_present, resFor("Открываю инструкцию", StepKind.NOTE, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_skill_present, resFor("Opening instructions", StepKind.THOUGHT, ActivityStatus.PENDING))
+        assertEquals(R.string.step_plan_present, resFor("Составляю план", StepKind.WEB, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_plan_present, resFor("Making a plan", StepKind.AGENT, ActivityStatus.PENDING))
+        assertEquals(R.string.step_context_present, resFor("Уточняю детали задачи", StepKind.EDIT, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_context_present, resFor("Clarifying task details", StepKind.COMMAND, ActivityStatus.PENDING))
+        assertEquals(R.string.step_note_present, resFor("Записываю заметку по задаче", StepKind.READ, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_note_present, resFor("Saving a note about the task", StepKind.WEB, ActivityStatus.PENDING))
+        assertEquals(R.string.step_answer_present, resFor("Отправляю ответ", StepKind.OTHER, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_answer_present, resFor("Sending the answer", StepKind.OTHER, ActivityStatus.PENDING))
+        assertEquals(R.string.step_thought_present, resFor("Думаю над задачей…", StepKind.OTHER, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_thought_present, resFor("Thinking about the task…", StepKind.OTHER, ActivityStatus.PENDING))
+        assertEquals(R.string.step_read_done, resFor("Посмотрел файлы", StepKind.COMMAND, ActivityStatus.DONE))
+        assertEquals(R.string.step_read_done, resFor("Looked through files", StepKind.WEB, ActivityStatus.FAILED))
+        assertEquals(R.string.step_read_present, resFor("Что-то новое и неизвестное", StepKind.READ, ActivityStatus.RUNNING))
+        assertEquals(R.string.step_read_present, resFor("What is new and unknown", StepKind.READ, ActivityStatus.PENDING))
+        assertEquals(R.string.step_read_done, resFor("Что-то новое и неизвестное", StepKind.READ, ActivityStatus.FAILED))
+        assertEquals(R.string.step_read_done, resFor("Something new and unknown", StepKind.READ, ActivityStatus.DONE))
+        assertTrue(descriptionFinished(ActivityStatus.DONE))
+        assertTrue(descriptionFinished(ActivityStatus.FAILED))
+        assertFalse(descriptionFinished(ActivityStatus.PENDING))
+        assertFalse(descriptionFinished(ActivityStatus.RUNNING))
         assertEquals(R.string.step_other_done, resFor("Что-то новое и неизвестное", StepKind.OTHER))
-        assertEquals(R.string.step_other_present, resFor("Something new and unknown", StepKind.OTHER, finished = false))
+        assertEquals(R.string.step_other_present, resFor("Something new and unknown", StepKind.OTHER, ActivityStatus.RUNNING))
         assertEquals(R.string.step_command_done, resFor("Команда обновить зависимости", StepKind.COMMAND))
-        // A known phrase of a wrong kind still falls back inside the actual kind.
-        assertEquals(R.string.step_read_done, resFor("Посмотрел файлы", StepKind.COMMAND))
-        // Technical-looking text is rejected entirely (no raw leak).
         assertEquals(0, resFor("Вызов tools.bash нужно заменить", StepKind.OTHER))
         assertEquals(0, resFor("const value = await fetch(url)", StepKind.OTHER))
     }

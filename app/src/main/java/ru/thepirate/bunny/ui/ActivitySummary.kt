@@ -192,15 +192,14 @@ fun waitStageTitle(progress: LiveProgress): String = when (progress.stage) {
 /** Текст шага в настоящем (идёт сейчас) или прошедшем (уже сделано) времени. */
 @Composable
 fun stepLabel(step: ActivityStep, present: Boolean = false): String {
+    val running = present || step.status == ActivityStatus.PENDING || step.status == ActivityStatus.RUNNING
     return when {
-        step.descriptionRes != 0 -> stringResource(
-            if (present && step.descriptionRes == step.kind.doneRes) step.kind.presentRes else step.descriptionRes,
-        )
+        step.descriptionRes != 0 -> stringResource(step.descriptionRes)
         step.kind == StepKind.THOUGHT -> stringResource(
-            if (present) R.string.step_thought_present else R.string.step_thought_done,
+            if (running) R.string.step_thought_present else R.string.step_thought_done,
         )
         !step.detail.isNullOrBlank() && step.kind.filePresentRes != 0 -> stringResource(
-            if (present) step.kind.filePresentRes else step.kind.fileDoneRes,
+            if (running) step.kind.filePresentRes else step.kind.fileDoneRes,
             step.detail,
         )
         !step.detail.isNullOrBlank() -> stringResource(
@@ -293,7 +292,7 @@ private fun stepFor(call: ChatToolCall, defaultStatus: ActivityStatus): Activity
     val kind = classifyTool(name)
     val status = statusOf(call.status, defaultStatus)
     val args = parseArgs(call.args)
-    val descriptionRes = descriptionResFor(args?.let { descriptionOf(it) }, kind, finished = status == ActivityStatus.DONE)
+    val descriptionRes = descriptionResFor(args?.let { descriptionOf(it) }, kind, status)
     val file = if (kind == StepKind.READ || kind == StepKind.EDIT) {
         if (name.lowercase() in SEARCH_TOOLS) null else fileDetail(args)
     } else {
@@ -370,10 +369,14 @@ private fun descriptionOf(json: JSONObject): String? {
  * уходит в общую локализованную подпись шага по его виду. Похожее на код, путь
  * или служебное имя отбрасывается как раньше, но теперь в обоих языках.
  */
-internal fun descriptionResFor(raw: String?, kind: StepKind, finished: Boolean = true): Int {
+internal fun descriptionResFor(raw: String?, kind: StepKind, status: ActivityStatus): Int {
     val text = cleanDescriptionText(raw) ?: return 0
-    return sirenDescriptionRes(text, kind, finished)
+    return sirenDescriptionRes(text, kind, status)
 }
+
+/** Время подписи по статусу шага: PENDING/RUNNING идут, DONE/FAILED завершены. */
+internal fun descriptionFinished(status: ActivityStatus): Boolean =
+    status == ActivityStatus.DONE || status == ActivityStatus.FAILED
 
 /** Очистка системной фразы агента: без кода, путей, ссылок и служебных идентификаторов. */
 internal fun cleanDescriptionText(raw: String?): String? {
@@ -400,7 +403,8 @@ internal fun cleanDescriptionText(raw: String?): String? {
  * неизвестная фраза уходит в общий fallback того же вида и времени.
  * Ресурсы с плейсхолдерами (%1\$s) никогда не возвращаются без аргументов.
  */
-internal fun sirenDescriptionRes(text: String, kind: StepKind, finished: Boolean = true): Int {
+internal fun sirenDescriptionRes(text: String, kind: StepKind, status: ActivityStatus): Int {
+    val finished = descriptionFinished(status)
     val normalized = text.trim().trimEnd('.', '!').lowercase()
     val donePhrases = SystemDescriptionDonePhrases[normalized]
     val presentPhrases = SystemDescriptionPresentPhrases[normalized]

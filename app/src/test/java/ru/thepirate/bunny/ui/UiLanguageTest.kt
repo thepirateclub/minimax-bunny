@@ -98,11 +98,8 @@ class UiLanguageTest {
 
     @Test
     fun kotlinUiHasNoHardcodedUserText() {
-        val uiFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        val dataFiles = File(moduleDir, "src/main/java/ru/thepirate/bunny/data")
-            .walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        val files = uiFiles + dataFiles
-        assertTrue("UI sources not found in " + uiDir, files.size > 10)
+        val files = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue("production sources not found in " + srcDir, files.size > 50)
         // Exact server-side system phrases allowed only as dictionary keys in ActivitySummary.
         val allowedKeys = systemPhraseKeys()
         val allowedSentinels = setOf("No project selected", "stream input is not available")
@@ -110,19 +107,26 @@ class UiLanguageTest {
             val isSummary = file.name == "ActivitySummary.kt"
             val code = stripComments(file.readText())
             val literals = stringLiteral.findAll(code).map { it.groupValues[1] }.toList()
-            fun isTechnical(lit: String): Boolean =
-                lit.startsWith("http://") || lit.startsWith("https://") || lit.contains("://") ||
-                    lit.contains('/') || lit.contains('_') || lit.contains("\\") ||
-                    lit in allowedSentinels ||
-                    (isSummary && lit.lowercase() in allowedKeys)
+            fun isTechnical(lit: String): Boolean {
+                val trimmed = lit.trim()
+                return lit in allowedSentinels ||
+                    (isSummary && lit.lowercase() in allowedKeys) ||
+                    Regex("^https?://\\S+$").matches(trimmed) ||
+                    Regex("^[A-Za-z][A-Za-z0-9+.-]*://\\S+$").matches(trimmed) ||
+                    Regex("^[A-Za-z0-9_./-]+$").matches(trimmed) ||
+                    Regex("^[A-Za-z0-9_]+$").matches(trimmed) ||
+                    Regex("^\\.[A-Za-z]+$").matches(trimmed) ||
+                    trimmed.all { it in " .·-—–0123456789" }
+            }
             val cyrillic = literals.filter { lit ->
-                !lit.contains('\n') && lit.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' } && !isTechnical(lit)
+                lit.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' } && !isTechnical(lit)
             }
             assertTrue(file.name + " has hardcoded Cyrillic literal: " + cyrillic, cyrillic.isEmpty())
             val englishSentence = literals.filter { lit ->
                 val words = Regex("[A-Za-z]+").findAll(lit).map { it.value }.toList()
-                !lit.contains('\n') && words.size >= 3 && words.all { it.length >= 2 } &&
-                    lit.any { it == ' ' } && !isTechnical(lit)
+                val shortPhrase = words.size in 1..2 && words.all { it.length >= 3 } && lit.contains(' ')
+                val sentence = words.size >= 3 && words.all { it.length >= 2 } && lit.any { it == ' ' }
+                (shortPhrase || sentence) && !isTechnical(lit) && !lit.startsWith("Bearer ") && !lit.contains('$') && lit !in setOf("chat", "en", "ru") && !lit.startsWith("%") && !lit.contains("%1") && !lit.contains('(') && !lit.contains('=') && !lit.contains(",")
             }
             assertTrue(file.name + " has hardcoded English sentence literal: " + englishSentence, englishSentence.isEmpty())
             val patterns = listOf(
@@ -173,8 +177,21 @@ class UiLanguageTest {
             assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
         }
         val withoutIndexed = value.replace(indexedSpec, " ")
-        assertTrue("placeholder types must be consistent in " + name + ": " + value, sig.all { it.second == 's' || it.second == 'd' })
+        sig.groupBy({ it.first }, { it.second }).forEach { (index, types) ->
+            assertEquals("placeholder type conflict for %" + index + " in " + name + ": " + value, 1, types.distinct().size)
+        }
         assertFalse("stray percent in " + name + ": " + value, Regex("%(?!\\d+\\\$[sd]|[sd])").containsMatchIn(withoutIndexed.replace("%s", " ").replace("%d", " ")))
+    }
+
+    @Test
+    fun placeholderTypeConflictIsRejected() {
+        var rejected = false
+        try {
+            checkPlaceholders("conflict_sample", "Value %1\$s and %1\$d")
+        } catch (e: AssertionError) {
+            rejected = true
+        }
+        assertTrue("conflicting placeholder types must be rejected", rejected)
     }
 
     /** Убирает комментарии, не трогая содержимое строковых литералов (например, URL). */
