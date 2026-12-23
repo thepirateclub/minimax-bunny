@@ -37,5 +37,6 @@ data class ConversationState(
     val failedUserText: String? = null,
     val failedUserMessageId: String? = null,
     val failedAssistantMessageId: String? = null,
+    val refreshingAnswer: Boolean = false,
     val draft: String = "",
 )

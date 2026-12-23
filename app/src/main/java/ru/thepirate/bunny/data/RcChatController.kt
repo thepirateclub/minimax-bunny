@@ -26,6 +26,8 @@ class RcChatController internal constructor(
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
     private val sendJobs = mutableMapOf<String, Job>()
+    private val refreshJobs = mutableMapOf<String, Job>()
+    private var visibleKey: String? = null
     private var localCounter = 0L
 
     val sessionsState: RcSessionsUiState get() = sessions.state
@@ -40,6 +42,9 @@ class RcChatController internal constructor(
         olderJobs.clear()
         sendJobs.values.forEach { it.cancel() }
         sendJobs.clear()
+        refreshJobs.values.forEach { it.cancel() }
+        refreshJobs.clear()
+        visibleKey = null
         conversations.clear()
         localCounter = 0L
     }
@@ -69,7 +74,8 @@ class RcChatController internal constructor(
             return
         }
         historyJobs[key]?.cancel()
-        update(key) { it.copy(loadingHistory = true, historyError = null) }
+        refreshJobs.remove(key)?.cancel()
+        update(key) { it.copy(loadingHistory = true, historyError = null, refreshingAnswer = false) }
         historyJobs[key] = scope.launch {
             try {
                 val page = owner.authorized { token ->
@@ -185,11 +191,74 @@ class RcChatController internal constructor(
         val target = state.messages[index]
         if (target.role != "assistant" || target.streaming) return
         if (target.outcome != MessageOutcome.FAILED && target.outcome != MessageOutcome.STOPPED) return
-        val user = state.messages.getOrNull(index - 1)?.takeIf { it.role == "user" } ?: return
+        val userIndex = (index - 1 downTo 0).firstOrNull { state.messages[it].role == "user" } ?: return
+        val user = state.messages[userIndex]
         startSend(key, user.content, user.id, assistantMessageId)
     }
 
     override fun newChat(key: String) = Unit
+
+    override fun setConversationVisible(key: String) {
+        visibleKey = key
+        if (conversations[key]?.needsAnswerRefresh() == true) refreshMissingAnswer(key, "")
+    }
+
+    override fun clearConversationVisible(key: String) {
+        if (visibleKey == key) visibleKey = null
+        refreshJobs.remove(key)?.cancel()
+        val state = conversations[key] ?: return
+        if (state.refreshingAnswer) conversations[key] = state.copy(refreshingAnswer = false)
+    }
+
+    override fun refreshMissingAnswer(key: String, sessionId: String) {
+        val state = conversations[key] ?: return
+        if (!state.needsAnswerRefresh() || !isVisible(key)) return
+        if (refreshJobs[key]?.isActive == true) return
+        val resolved = sessionId.takeIf { it.isNotBlank() }
+            ?: state.sessionId?.takeIf { it.isNotBlank() }
+            ?: key.takeIf { it.isNotBlank() }
+            ?: return
+        conversations[key] = state.copy(refreshingAnswer = true)
+        refreshJobs[key] = scope.launch {
+            try {
+                val mapped = refreshAnswerInHistory(
+                    fetch = {
+                        owner.authorized { token ->
+                            val binding = sessions.resolveBinding(token)
+                            api.listMessages(
+                                token,
+                                sessions.deviceId(),
+                                binding,
+                                resolved,
+                                null,
+                                HISTORY_PAGE_SIZE,
+                            ).items
+                        }
+                    },
+                    isVisible = { isVisible(key) },
+                    onProgress = { fresh ->
+                        update(key) { current ->
+                            if (current.sending) current else current.copy(messages = fresh)
+                        }
+                    },
+                )
+                if (mapped != null) {
+                    update(key) { it.withFetchedHistory(resolved, mapped) }
+                } else if (isVisible(key)) {
+                    val lastId = conversations[key]?.messages?.lastOrNull()?.id
+                    update(key) { current ->
+                        if (lastId == null) current.copy(refreshingAnswer = false) else current.withNoAnswer(lastId)
+                    }
+                } else {
+                    update(key) { it.copy(refreshingAnswer = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                if (refreshJobs[key] === coroutineContext[Job]) refreshJobs.remove(key)
+            }
+        }
+    }
 
     private fun startSend(key: String, text: String, existingUserId: String?, dropAssistantId: String?) {
         val state = conversations[key] ?: ConversationState()
@@ -219,6 +288,7 @@ class RcChatController internal constructor(
             streaming = true,
         )
         val messages = if (newUser != null) base + newUser + assistant else base + assistant
+        val baseline = sendBaseline(base, text, existingUser?.id)
         conversations[key] = state.copy(
             sessionId = state.sessionId?.takeIf { it.isNotBlank() } ?: key,
             messages = messages,
@@ -228,12 +298,14 @@ class RcChatController internal constructor(
             failedUserText = null,
             failedUserMessageId = null,
             failedAssistantMessageId = null,
+            refreshingAnswer = false,
         )
+        refreshJobs.remove(key)?.cancel()
         sendJobs[key]?.cancel()
-        val baseline = base
+        val baseMessages = base
         val job = scope.launch {
             try {
-                runSend(key, assistantId, text, baseline)
+                runSend(key, assistantId, text, baseMessages, baseline)
             } finally {
                 if (sendJobs[key] === coroutineContext[Job]) sendJobs.remove(key)
             }
@@ -241,7 +313,13 @@ class RcChatController internal constructor(
         sendJobs[key] = job
     }
 
-    private suspend fun runSend(key: String, assistantId: String, text: String, baseline: List<ChatMessage>) {
+    private suspend fun runSend(
+        key: String,
+        assistantId: String,
+        text: String,
+        baseMessages: List<ChatMessage>,
+        question: SendBaseline,
+    ) {
         val applier = RcStreamApplier(text)
         try {
             withTimeout(STREAM_TIMEOUT_MS) {
@@ -255,8 +333,12 @@ class RcChatController internal constructor(
             val answer = conversations[key]?.messages?.lastOrNull { it.id == assistantId }
             if (answer != null && hasAnswerText(answer.content)) {
                 finishSend(key, assistantId, text, null)
-            } else if (!followAnswer(key, text, baseline.map { it.id }.toSet())) {
-                finishSend(key, assistantId, text, null)
+            } else {
+                when (followAnswer(key, text, question)) {
+                    FollowAnswerResult.FOUND -> Unit
+                    FollowAnswerResult.TIMEOUT -> finishSend(key, assistantId, text, null)
+                    FollowAnswerResult.HIDDEN -> pauseSend(key, assistantId)
+                }
             }
         } catch (e: TimeoutCancellationException) {
             finishSend(key, assistantId, text, UiError.Timeout)
@@ -266,8 +348,8 @@ class RcChatController internal constructor(
             if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
                 // Диалог занят на ПК: доставляем сообщение через remote-message и читаем ход потоком resume.
                 val state = conversations[key]
-                if (state != null) conversations[key] = state.copy(messages = baseline)
-                runBusySend(key, text)
+                if (state != null) conversations[key] = state.copy(messages = baseMessages)
+                runBusySend(key, text, question)
             } else {
                 finishSend(key, assistantId, text, owner.mapError(e))
             }
@@ -278,7 +360,7 @@ class RcChatController internal constructor(
         }
     }
 
-    private suspend fun runBusySend(key: String, text: String) {
+    private suspend fun runBusySend(key: String, text: String, question: SendBaseline) {
         val applier = RcStreamApplier(text)
         var delivered = false
         try {
@@ -307,31 +389,30 @@ class RcChatController internal constructor(
                     if (!applier.answered && attempt < RESUME_ATTEMPTS) delay(RESUME_RETRY_DELAY_MS)
                 }
             }
-            val hasAnswer = conversations[key]?.messages?.any {
-                it.role == "assistant" && hasAnswerText(it.content)
-            } == true
-            if (applier.answered || hasAnswer) {
-                finishBusySend(key, text, null, delivered, applier.sawOurUser)
-            } else {
-                finishBusySend(key, text, UiError.Timeout, delivered, applier.sawOurUser)
-            }
+            val error = busySendError(
+                messages = conversations[key]?.messages.orEmpty(),
+                sentText = text,
+                baseline = question,
+                applierAnswered = applier.answered,
+            )
+            finishBusySend(key, text, error, delivered, applier.sawOurUser, question)
         } catch (e: TimeoutCancellationException) {
-            finishBusySend(key, text, UiError.Timeout, delivered, applier.sawOurUser)
+            finishBusySend(key, text, UiError.Timeout, delivered, applier.sawOurUser, question)
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamFailure) {
-            finishBusySend(key, text, streamError(e.upstreamMessage, e.code), delivered, applier.sawOurUser)
+            finishBusySend(key, text, streamError(e.upstreamMessage, e.code), delivered, applier.sawOurUser, question)
         } catch (e: Exception) {
             val error = owner.mapError(e)
             val partial = conversations[key]?.messages?.any {
                 it.role == "assistant" && it.streaming && it.content.isNotBlank()
             } == true
             val effective = if (error == UiError.Network && partial) UiError.Interrupted else error
-            finishBusySend(key, text, effective, delivered, applier.sawOurUser)
+            finishBusySend(key, text, effective, delivered, applier.sawOurUser, question)
         }
     }
 
-    private suspend fun followAnswer(key: String, text: String, baselineIds: Set<String>): Boolean {
+    private suspend fun followAnswer(key: String, text: String, baseline: SendBaseline): FollowAnswerResult {
         val mapped = followAnswerInHistory(
             fetch = {
                 owner.authorized { token ->
@@ -340,144 +421,39 @@ class RcChatController internal constructor(
                 }
             },
             sentText = text,
-            baselineIds = baselineIds,
-        ) ?: return false
-        update(key) { state -> state.withFetchedHistory(key, mapped) }
-        return true
+            baseline = baseline,
+            isVisible = { isVisible(key) },
+        )
+        if (mapped != null) {
+            update(key) { state -> state.withFetchedHistory(key, mapped) }
+            return FollowAnswerResult.FOUND
+        }
+        return if (isVisible(key)) FollowAnswerResult.TIMEOUT else FollowAnswerResult.HIDDEN
+    }
+
+    private fun pauseSend(key: String, assistantId: String) {
+        val state = conversations[key] ?: return
+        conversations[key] = pauseSendState(state, assistantId)
     }
 
     private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {
         val state = conversations[key] ?: return
-        val assistantIndex = state.messages.indexOfLast { it.id == assistantId }
-        val assistant = if (assistantIndex >= 0) state.messages[assistantIndex] else null
-        val pairedUser = if (assistantIndex > 0) {
-            state.messages.getOrNull(assistantIndex - 1)?.takeIf { it.role == "user" }
-        } else {
-            null
-        }
-        if (error == null && assistant != null && !hasAnswerText(assistant.content)) {
-            val messages = state.messages.map {
-                if (it.id == assistantId) {
-                    it.copy(
-                        streaming = false,
-                        durationMs = elapsedSince(it),
-                        outcome = MessageOutcome.NO_ANSWER,
-                    )
-                } else {
-                    it
-                }
-            }
-            conversations[key] = state.copy(
-                messages = messages,
-                sending = false,
-                sendError = null,
-                failedUserText = null,
-                failedUserMessageId = null,
-                failedAssistantMessageId = null,
-            )
-            return
-        }
-        val hasPartial = assistant != null && (
-            assistant.content.isNotBlank() || assistant.toolCalls.isNotEmpty() || assistant.thinkingCount > 0
-            )
-        val effectiveError = finalSendError(error, hasPartial)
-        if (effectiveError == null) {
-            val messages = state.messages.map {
-                if (it.id == assistantId) {
-                    it.copy(
-                        streaming = false,
-                        durationMs = elapsedSince(it),
-                        outcome = MessageOutcome.DONE,
-                    )
-                } else {
-                    it
-                }
-            }
-            conversations[key] = state.copy(
-                messages = messages,
-                sending = false,
-                sendError = null,
-                failedUserText = null,
-                failedUserMessageId = null,
-                failedAssistantMessageId = null,
-            )
-            return
-        }
-        val messages = if (hasPartial) {
-            state.messages.map {
-                if (it.id == assistantId) {
-                    it.copy(
-                        streaming = false,
-                        durationMs = elapsedSince(it),
-                        outcome = MessageOutcome.FAILED,
-                    )
-                } else {
-                    it
-                }
-            }
-        } else {
-            state.messages.filterNot { it.id == assistantId }
-        }
-        conversations[key] = state.copy(
-            messages = messages,
-            sending = false,
-            sendError = effectiveError,
-            failedUserText = text,
-            failedUserMessageId = pairedUser?.id,
-            failedAssistantMessageId = if (hasPartial) assistantId else null,
-        )
+        conversations[key] = finishSendState(state, assistantId, text, error)
     }
 
-    private fun finishBusySend(key: String, text: String, error: UiError?, delivered: Boolean, sawOurUser: Boolean) {
+    private fun finishBusySend(
+        key: String,
+        text: String,
+        error: UiError?,
+        delivered: Boolean,
+        sawOurUser: Boolean,
+        baseline: SendBaseline,
+    ) {
         val state = conversations[key] ?: return
-        val streamingIndex = state.messages.indexOfLast { it.streaming }
-        val hasPrecedingUser = streamingIndex > 0 && state.messages[streamingIndex - 1].role == "user"
-        val attachedFailure = if ((delivered || sawOurUser) && hasPrecedingUser) {
-            state.messages[streamingIndex].id
-        } else {
-            null
-        }
-        val messages = state.messages.map { message ->
-            when {
-                message.streaming -> message.copy(
-                    streaming = false,
-                    durationMs = elapsedSince(message),
-                    outcome = when {
-                        error != null -> MessageOutcome.FAILED
-                        hasAnswerText(message.content) -> MessageOutcome.DONE
-                        else -> null
-                    },
-                )
-                message.role == "assistant" && message.outcome == MessageOutcome.DONE &&
-                    !hasAnswerText(message.content) -> message.copy(outcome = null)
-                message.role == "assistant" && error != null &&
-                    (message.outcome == null || message.outcome == MessageOutcome.NO_ANSWER) ->
-                    message.copy(outcome = MessageOutcome.FAILED)
-                message.role == "assistant" && message.outcome == null && hasAnswerText(message.content) ->
-                    message.copy(outcome = MessageOutcome.DONE)
-                else -> message
-            }
-        }
-        if (error == null) {
-            conversations[key] = state.copy(
-                messages = messages,
-                sending = false,
-                sendError = null,
-                failedUserText = null,
-                failedUserMessageId = null,
-                failedAssistantMessageId = null,
-            )
-        } else {
-            conversations[key] = state.copy(
-                messages = messages,
-                sending = false,
-                sendError = error,
-                failedUserText = if (delivered || sawOurUser) null else text,
-                failedUserMessageId = null,
-                failedAssistantMessageId = attachedFailure,
-            )
-        }
+        conversations[key] = finishBusySendState(state, text, error, delivered, sawOurUser, baseline)
     }
+
+    private fun isVisible(key: String): Boolean = visibleKey == key
 
     private fun elapsedSince(message: ChatMessage): Long? =
         message.timestampMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }

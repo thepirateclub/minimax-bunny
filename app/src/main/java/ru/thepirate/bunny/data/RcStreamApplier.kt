@@ -243,6 +243,7 @@ internal class RcStreamApplier(private val sentText: String) {
             }
         }
         var fresh = false
+        var changedText = false
         if (index >= 0) {
             val current = messages[index]
             if (current.streaming) {
@@ -261,6 +262,7 @@ internal class RcStreamApplier(private val sentText: String) {
                     outcome = answerOutcome(mergedContent),
                 )
             } else if (content.isNotBlank() && content != current.content && content.length >= current.content.length) {
+                changedText = true
                 messages[index] = current.copy(
                     content = content,
                     thinkingCount = if (event.thinkingContent.isNotBlank()) {
@@ -269,7 +271,7 @@ internal class RcStreamApplier(private val sentText: String) {
                         current.thinkingCount
                     },
                     toolCalls = calls ?: current.toolCalls,
-                    outcome = if (current.outcome == null) MessageOutcome.DONE else current.outcome,
+                    outcome = if (hasAnswerText(content)) MessageOutcome.DONE else current.outcome,
                 )
             }
         } else {
@@ -287,7 +289,7 @@ internal class RcStreamApplier(private val sentText: String) {
             )
         }
         val finalContent = if (index >= 0) messages[index].content else content
-        if (fresh && awaitingAnswer && hasAnswerText(finalContent)) answered = true
+        if (awaitingAnswer && (fresh || changedText) && hasAnswerText(finalContent)) answered = true
         return state.copy(messages = messages)
     }
 

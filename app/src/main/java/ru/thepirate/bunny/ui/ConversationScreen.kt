@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
 import ru.thepirate.bunny.data.MessageOutcome
 import ru.thepirate.bunny.data.ReplyStats
+import ru.thepirate.bunny.data.needsAnswerRefresh
 import ru.thepirate.bunny.data.UiError
 
 /** Переписка с Bunny: общий облачный чат, старый облачный чат или диалог на ПК. */
@@ -67,10 +69,19 @@ fun ConversationScreen(
         Box(Modifier.fillMaxSize())
         return
     }
+    DisposableEffect(chat, chatKey) {
+        chat.setConversationVisible(chatKey)
+        onDispose { chat.clearConversationVisible(chatKey) }
+    }
     LaunchedEffect(chatKey, sessionId) {
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
+    val needsRefresh = state.needsAnswerRefresh()
+    val preparing = state.refreshingAnswer || needsRefresh
+    LaunchedEffect(chatKey, sessionId, needsRefresh) {
+        if (needsRefresh) chat.refreshMissingAnswer(chatKey, sessionId ?: state.sessionId.orEmpty())
+    }
     val context = LocalContext.current
     var writeMoreRequests by remember { mutableStateOf(0) }
     val askWriteMore: () -> Unit = { writeMoreRequests++ }
@@ -133,7 +144,7 @@ fun ConversationScreen(
                     }
                 }
 
-                else -> MessageList(chat, chatKey, sessionId, state, askWriteMore)
+                else -> MessageList(chat, chatKey, sessionId, state, askWriteMore, preparing)
             }
         }
         val failureShown = state.failedAssistantMessageId != null &&
@@ -158,6 +169,7 @@ private fun MessageList(
     sessionId: String?,
     state: ConversationState,
     onWriteMore: () -> Unit,
+    preparing: Boolean,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages.distinctBy { it.id }
@@ -195,12 +207,15 @@ private fun MessageList(
             val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
             val isLatest = message.id == latestId
             val hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank()
+            val preparingLatest = preparing && isLatest && message.role == "assistant" &&
+                !message.streaming && !hasText
             val displayOutcome = shownOutcome(
                 role = message.role,
                 streaming = message.streaming,
                 outcome = message.outcome,
                 hasText = hasText,
                 isLatest = isLatest,
+                preparing = preparingLatest,
             )
             val failureText = if (message.id == state.failedAssistantMessageId) {
                 state.sendError?.let { errorText(it) }
@@ -217,6 +232,7 @@ private fun MessageList(
                 hasPrecedingUser = precedingUser != null,
                 supportsRegenerate = chat.supportsRegenerate,
                 hasLink = firstResultLink(message.content) != null,
+                preparing = preparingLatest,
             )
             MessageItem(
                 message = message,
@@ -224,6 +240,7 @@ private fun MessageList(
                 displayOutcome = displayOutcome,
                 failureText = failureText,
                 actions = actions,
+                preparing = preparingLatest,
                 onRegenerate = { chat.regenerate(key, message.id) },
                 onRepeat = { chat.repeat(key, message.id) },
                 onWriteMore = onWriteMore,
@@ -245,6 +262,7 @@ private fun MessageItem(
     displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
+    preparing: Boolean,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     onWriteMore: () -> Unit,
@@ -259,6 +277,7 @@ private fun MessageItem(
             displayOutcome = displayOutcome,
             failureText = failureText,
             actions = actions,
+            preparing = preparing,
             onRegenerate = onRegenerate,
             onRepeat = onRepeat,
             onWriteMore = onWriteMore,
@@ -299,6 +318,7 @@ private fun AssistantMessage(
     displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
+    preparing: Boolean,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     onWriteMore: () -> Unit,
@@ -344,6 +364,8 @@ private fun AssistantMessage(
             } else {
                 BunnyTypingRow(message = message)
             }
+        } else if (preparing) {
+            AnswerPreparingRow(modifier = Modifier.padding(top = 8.dp))
         } else if (showOutcome && displayOutcome != null) {
             if (answerArrived) {
                 AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))

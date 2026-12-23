@@ -14,4 +14,7 @@ interface ChatUiController {
     fun regenerate(key: String, assistantMessageId: String)
     fun repeat(key: String, assistantMessageId: String)
     fun newChat(key: String)
+    fun setConversationVisible(key: String) {}
+    fun clearConversationVisible(key: String) {}
+    fun refreshMissingAnswer(key: String, sessionId: String) {}
 }

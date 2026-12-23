@@ -7,16 +7,60 @@ fun hasAnswerText(content: String): Boolean = stripFinalTags(content).isNotBlank
 internal fun answerOutcome(content: String): MessageOutcome =
     if (hasAnswerText(content)) MessageOutcome.DONE else MessageOutcome.NO_ANSWER
 
-/** Новый ответ на отправленный вопрос: текст ассистента после нашего сообщения, которого не было до отправки. */
+/** Что уже было в переписке до отправки: id сообщений, прошлые вхождения вопроса и id повторяемого вопроса. */
+internal data class SendBaseline(
+    val ids: Set<String>,
+    val userMatches: Int,
+    val anchorId: String? = null,
+)
+
+/** Снимок переписки до отправки: якорь нужен, когда повторяем уже существующий вопрос. */
+internal fun sendBaseline(
+    messages: List<ChatMessage>,
+    sentText: String,
+    anchorId: String? = null,
+): SendBaseline {
+    val normalized = sentText.trim()
+    return SendBaseline(
+        ids = messages.map { it.id }.toSet(),
+        userMatches = messages.count { it.role == "user" && it.content.trim() == normalized },
+        anchorId = anchorId,
+    )
+}
+
+/**
+ * Новый ответ на отправленный вопрос: текст ассистента после вопроса из этой отправки
+ * и с идентификатором, которого не было до неё. Если нового вхождения вопроса в истории нет,
+ * старый ответ не подставляется.
+ */
 internal fun latestSentAnswer(
     messages: List<ChatMessage>,
     sentText: String,
-    baselineIds: Set<String>,
+    baseline: SendBaseline,
 ): ChatMessage? {
     val normalized = sentText.trim()
-    val userIndex = messages.indexOfLast { it.role == "user" && it.content.trim() == normalized }
-    val candidates = if (userIndex >= 0) messages.drop(userIndex + 1) else messages
-    return candidates.lastOrNull {
-        it.role == "assistant" && hasAnswerText(it.content) && it.id !in baselineIds
+    val userIndices = messages.indices.filter {
+        val message = messages[it]
+        message.role == "user" && message.content.trim() == normalized
     }
+    if (userIndices.isEmpty()) return null
+    val anchor = anchorIndex(messages, userIndices, baseline) ?: return null
+    return messages.drop(anchor + 1).lastOrNull {
+        it.role == "assistant" && hasAnswerText(it.content) && it.id !in baseline.ids
+    }
+}
+
+private fun anchorIndex(
+    messages: List<ChatMessage>,
+    userIndices: List<Int>,
+    baseline: SendBaseline,
+): Int? {
+    val anchorId = baseline.anchorId
+    if (anchorId == null) {
+        return if (userIndices.size > baseline.userMatches) userIndices.last() else null
+    }
+    val exact = userIndices.lastOrNull { messages[it].id == anchorId }
+    if (exact != null) return exact
+    val fresh = userIndices.lastOrNull { messages[it].id !in baseline.ids } ?: return null
+    return if (userIndices.size >= baseline.userMatches) fresh else null
 }

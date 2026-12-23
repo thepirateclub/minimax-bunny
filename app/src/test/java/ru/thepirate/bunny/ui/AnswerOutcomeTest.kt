@@ -13,10 +13,13 @@ import ru.thepirate.bunny.data.ConversationState
 import ru.thepirate.bunny.data.MessageOutcome
 import ru.thepirate.bunny.data.RcStreamApplier
 import ru.thepirate.bunny.data.StreamEvent
+import ru.thepirate.bunny.data.UiError
 import ru.thepirate.bunny.data.answerOutcome
+import ru.thepirate.bunny.data.busySendError
 import ru.thepirate.bunny.data.hasAnswerText
 import ru.thepirate.bunny.data.latestSentAnswer
 import ru.thepirate.bunny.data.mapHistoryMessage
+import ru.thepirate.bunny.data.sendBaseline
 
 class AnswerOutcomeTest {
     private fun actions(hasText: Boolean, outcome: MessageOutcome?, isLatest: Boolean = true) = answerActions(
@@ -79,6 +82,26 @@ class AnswerOutcomeTest {
         assertTrue("text completes the answer", applier.answered)
         assertEquals("Настоящий ответ", state.messages.last().content)
         assertEquals(MessageOutcome.DONE, state.messages.last().outcome)
+    }
+
+    @Test
+    fun resumeUpdatesNonStreamingNoAnswerStepToDoneWhenTextArrives() {
+        val applier = RcStreamApplier("Вопрос")
+        var state = ConversationState(messages = listOf(ChatMessage("u", "user", "Вопрос")))
+        state = applier.applyResume(state, StreamEvent.UserMessage("Вопрос"))
+        state = applier.applyResume(
+            state,
+            StreamEvent.CompleteMessage("assistant", "step", "", "", emptyList(), "toolUse", 2),
+        )
+        assertEquals(MessageOutcome.NO_ANSWER, state.messages.last().outcome)
+        assertFalse(applier.answered)
+        state = applier.applyResume(
+            state,
+            StreamEvent.CompleteMessage("assistant", "step", "Готовый ответ", "", emptyList(), "stop", 1),
+        )
+        assertEquals(MessageOutcome.DONE, state.messages.last().outcome)
+        assertEquals("Готовый ответ", state.messages.last().content)
+        assertTrue("late text counts as the answer", applier.answered)
     }
 
     @Test
@@ -158,6 +181,31 @@ class AnswerOutcomeTest {
     }
 
     @Test
+    fun preparingAnswerHidesEmptyCardAndAllActions() {
+        assertNull(
+            "preparing row replaces the no-answer card",
+            shownOutcome("assistant", false, null, hasText = false, isLatest = true, preparing = true),
+        )
+        val available = answerActions(
+            role = "assistant",
+            hasText = false,
+            streaming = false,
+            outcome = null,
+            isLatest = true,
+            sending = false,
+            hasPrecedingUser = true,
+            supportsRegenerate = true,
+            hasLink = false,
+            preparing = true,
+        )
+        assertFalse(available.canCopy)
+        assertFalse(available.canAgain)
+        assertFalse(available.canRetry)
+        assertFalse(available.canWriteMore)
+        assertFalse(available.canOpenResult)
+    }
+
+    @Test
     fun followFindsOnlyNewAnswerAfterSentQuestion() {
         val messages = listOf(
             ChatMessage("old-u", "user", "Старый вопрос"),
@@ -171,9 +219,70 @@ class AnswerOutcomeTest {
             ),
             ChatMessage("answer", "assistant", "Новый ответ", outcome = MessageOutcome.DONE),
         )
-        val baseline = setOf("old-u", "old-a", "u2", "step")
+        val baseline = sendBaseline(messages.take(2), "Новый вопрос")
         assertEquals("answer", latestSentAnswer(messages, "Новый вопрос", baseline)?.id)
         assertNull("activity only is not an answer yet", latestSentAnswer(messages.dropLast(1), "Новый вопрос", baseline))
-        assertNull("answer from baseline is ignored", latestSentAnswer(messages, "Новый вопрос", baseline + "answer"))
+        val withAnswerInBaseline = sendBaseline(messages.take(2) + messages.last(), "Новый вопрос")
+        assertNull("answer from baseline is ignored", latestSentAnswer(messages, "Новый вопрос", withAnswerInBaseline))
+    }
+
+    @Test
+    fun oldAnswerIsNotSubstitutedWhenQuestionIsNotInHistory() {
+        val baseline = sendBaseline(
+            listOf(
+                ChatMessage("local-u-1", "user", "Вопрос"),
+                ChatMessage("local-a-1", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+            ),
+            "Вопрос",
+        )
+        val fetched = listOf(
+            ChatMessage("srv-u-1", "user", "Вопрос"),
+            ChatMessage("srv-a-1", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+        )
+        assertNull(
+            "same question count must grow for a new occurrence",
+            latestSentAnswer(fetched, "Вопрос", baseline),
+        )
+        assertEquals(UiError.Timeout, busySendError(fetched, "Вопрос", baseline, applierAnswered = false))
+    }
+
+    @Test
+    fun newAnswerAfterNewQuestionIsAccepted() {
+        val baseline = sendBaseline(
+            listOf(
+                ChatMessage("local-u-1", "user", "Вопрос"),
+                ChatMessage("local-a-1", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+            ),
+            "Вопрос",
+        )
+        val fetched = listOf(
+            ChatMessage("srv-u-1", "user", "Вопрос"),
+            ChatMessage("srv-a-1", "assistant", "Старый ответ", outcome = MessageOutcome.DONE),
+            ChatMessage("srv-u-2", "user", "Вопрос"),
+            ChatMessage("srv-a-2", "assistant", "Новый ответ", outcome = MessageOutcome.DONE),
+        )
+        assertEquals("srv-a-2", latestSentAnswer(fetched, "Вопрос", baseline)?.id)
+        assertNull(busySendError(fetched, "Вопрос", baseline, applierAnswered = false))
+    }
+
+    @Test
+    fun repeatedQuestionUsesItsAnchorAndAcceptsNewAnswer() {
+        val localAnchor = sendBaseline(
+            listOf(ChatMessage("local-u-1", "user", "Вопрос")),
+            "Вопрос",
+            anchorId = "local-u-1",
+        )
+        val fetched = listOf(
+            ChatMessage("srv-u-1", "user", "Вопрос"),
+            ChatMessage("srv-a-1", "assistant", "Новый ответ", outcome = MessageOutcome.DONE),
+        )
+        assertEquals("srv-a-1", latestSentAnswer(fetched, "Вопрос", localAnchor)?.id)
+        val serverAnchor = sendBaseline(
+            listOf(ChatMessage("srv-u-1", "user", "Вопрос")),
+            "Вопрос",
+            anchorId = "srv-u-1",
+        )
+        assertNull(latestSentAnswer(fetched.dropLast(1), "Вопрос", serverAnchor))
+        assertEquals("srv-a-1", latestSentAnswer(fetched, "Вопрос", serverAnchor)?.id)
     }
 }
