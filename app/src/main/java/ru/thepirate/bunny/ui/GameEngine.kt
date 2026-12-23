@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import ru.thepirate.bunny.data.normalizedBestValue
 import kotlin.random.Random
 
 /** Клетка игрового поля мини-игры во время ожидания ответа Bunny. */
@@ -120,7 +121,7 @@ object GameLevelGenerator {
     }
 
     /** Запасной уровень, если перебор кандидатов по какой-то причине не дал решения. */
-    private fun fallbackLevel(): Level {
+    internal fun fallbackLevel(): Level {
         val cells = MutableList(COLS * ROWS) { GameCell.EMPTY }
         fun at(x: Int, y: Int): Int = y * COLS + x
         cells[at(1, 0)] = GameCell.CARROT
@@ -129,9 +130,22 @@ object GameLevelGenerator {
         cells[at(2, 4)] = GameCell.CARROT
         cells[at(6, 0)] = GameCell.GOAL
         cells[at(2, 2)] = GameCell.STONE
+        cells[at(4, 1)] = GameCell.STONE
+        cells[at(1, 3)] = GameCell.STONE
+        cells[at(5, 4)] = GameCell.STONE
+        cells[at(6, 4)] = GameCell.STONE
         cells[at(4, 3)] = GameCell.FENCE
-        cells[at(1, 5)] = GameCell.GRASS
-        cells[at(5, 5)] = GameCell.PIT
+        cells[at(2, 5)] = GameCell.FENCE
+        cells[at(6, 2)] = GameCell.FENCE
+        cells[at(1, 1)] = GameCell.FENCE
+        cells[at(0, 4)] = GameCell.GRASS
+        cells[at(3, 5)] = GameCell.GRASS
+        cells[at(5, 5)] = GameCell.GRASS
+        cells[at(4, 0)] = GameCell.GRASS
+        cells[at(6, 5)] = GameCell.PIT
+        cells[at(0, 1)] = GameCell.PIT
+        cells[at(6, 1)] = GameCell.ARROW_LEFT
+        cells[at(0, 2)] = GameCell.ARROW_RIGHT
         return Level(cells, startX = 0, startY = 0)
     }
 }
@@ -249,7 +263,7 @@ object GameRules {
             level = level,
             x = level.startX,
             y = level.startY,
-            best = best.coerceIn(0, level.carrotTotal),
+            best = normalizedBestValue(best, level.carrotTotal),
         )
     }
 

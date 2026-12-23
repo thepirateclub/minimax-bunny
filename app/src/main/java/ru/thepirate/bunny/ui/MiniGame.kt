@@ -90,14 +90,14 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
 
 /**
  * Мини-игра во время ожидания: клеточное поле, собрать морковки, дойти до выхода.
- * Точка запуска и рекорд те же, что у прежней игры: ReplyStats.bestScore/recordBest.
+ * Рекорд читается из ReplyStats.bestScore и при старте нормализуется в том же хранилище.
  */
 @Composable
 fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val stats = remember { ReplyStats.get(context) }
     var round by rememberSaveable(stateSaver = GameRoundSaver) {
-        mutableStateOf(GameRules.start(seed = System.nanoTime(), best = stats.bestScore()))
+        mutableStateOf(GameRules.start(seed = System.nanoTime(), best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
     }
     val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
 

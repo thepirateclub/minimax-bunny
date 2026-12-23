@@ -57,6 +57,46 @@ class GameEngineTest {
     }
 
     @Test
+    fun fallbackLevelRespectsGeneratorCounts() {
+        val level = GameLevelGenerator.fallbackLevel()
+        assertEquals(GameLevelGenerator.CARROT_COUNT, level.carrotTotal)
+        assertEquals(1, level.cells.count { it == GameCell.GOAL })
+        assertEquals(GameLevelGenerator.STONE_COUNT, level.cells.count { it == GameCell.STONE })
+        assertEquals(GameLevelGenerator.FENCE_COUNT, level.cells.count { it == GameCell.FENCE })
+        assertEquals(GameLevelGenerator.GRASS_COUNT, level.cells.count { it == GameCell.GRASS })
+        assertEquals(GameLevelGenerator.PIT_COUNT, level.cells.count { it == GameCell.PIT })
+        assertEquals(GameLevelGenerator.ARROW_COUNT, level.cells.count { it == GameCell.ARROW_UP || it == GameCell.ARROW_DOWN || it == GameCell.ARROW_LEFT || it == GameCell.ARROW_RIGHT })
+        assertEquals(GameCell.EMPTY, level.cellAt(level.startX, level.startY))
+        assertTrue("fallback must be solvable", GameSolver.isSolvable(level))
+    }
+
+    @Test
+    fun normalizedBestValueClampsOldRecords() {
+        assertEquals(4, ru.thepirate.bunny.data.normalizedBestValue(15, 4))
+        assertEquals(3, ru.thepirate.bunny.data.normalizedBestValue(3, 4))
+        assertEquals(0, ru.thepirate.bunny.data.normalizedBestValue(0, 4))
+        assertEquals(0, ru.thepirate.bunny.data.normalizedBestValue(-5, 4))
+        assertEquals(4, ru.thepirate.bunny.data.normalizedBestValue(99, 4))
+    }
+
+    @Test
+    fun gameNormalizesPersistedBestOnStart() {
+        val moduleDir = listOf(File("."), File("app"))
+            .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/ui/MiniGame.kt").isFile }
+            ?: error("MiniGame.kt not found")
+        val miniGame = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/MiniGame.kt").readText()
+        assertTrue(
+            "старт игры обязан нормализовать сохранённый рекорд в хранилище",
+            miniGame.contains("normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)"),
+        )
+        val stats = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/ReplyStats.kt").readText()
+        assertTrue(
+            "нормализация обязана писать обратно в тот же ключ",
+            stats.contains("putInt(KEY_BEST, normalized)"),
+        )
+    }
+
+    @Test
     fun solutionPlaysToWinByRules() {
         val level = GameLevelGenerator.generate(4242L)
         val solution = GameSolver.shortestSolution(level)

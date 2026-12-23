@@ -2,6 +2,15 @@ package ru.thepirate.bunny.data
 
 import android.content.Context
 
+/**
+ * Чистая нормализация рекорда: значение вне допустимого диапазона приводится к границе.
+ * Используется и для отображения, и для записи обратно в то же хранилище.
+ */
+fun normalizedBestValue(current: Int, maxValid: Int): Int {
+    val limit = maxValid.coerceAtLeast(0)
+    return current.coerceIn(0, limit)
+}
+
 /** Среднее время ответа Bunny и лучший счёт мини-игры. Хранятся локально, без сети. */
 class ReplyStats(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -26,6 +35,20 @@ class ReplyStats(context: Context) {
 
     fun recordBest(score: Int) {
         if (score > bestScore()) prefs.edit().putInt(KEY_BEST, score).apply()
+    }
+
+    /**
+     * Нормализует недопустимый рекорд на месте в том же хранилище: если старое значение
+     * выше предела maxValid (например, остаток прежней игры), оно приводится к пределу.
+     * Корректное значение не трогается. Возвращает актуальный рекорд.
+     */
+    fun normalizeBestInPlace(maxValid: Int): Int {
+        val current = bestScore()
+        val normalized = normalizedBestValue(current, maxValid)
+        if (normalized != current) {
+            prefs.edit().putInt(KEY_BEST, normalized).apply()
+        }
+        return normalized
     }
 
     companion object {
