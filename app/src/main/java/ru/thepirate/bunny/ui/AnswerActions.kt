@@ -44,7 +44,6 @@ fun answerActions(
     val settled = role == "assistant" && !streaming && !preparing
     val canAct = isLatest && !sending
     val outcomeFailed = outcome == MessageOutcome.FAILED || outcome == MessageOutcome.STOPPED
-    val outcomeEmpty = outcome == MessageOutcome.NO_ANSWER
     return AnswerActions(
         canCopy = settled && hasText,
         canRetry = settled && outcomeFailed && canAct,
@@ -78,14 +77,12 @@ fun shownOutcome(
 }
 
 /**
- * Единая цепочка показа под сообщением: какой итог виден, есть ли честный ответ,
- * нужно ли уведомление о приходе ответа и какое время ставить в плашку неуспеха.
- * Успешный ответ с текстом плашки не получает, но уведомление о приходе даёт.
+ * Единая цепочка показа под сообщением: какой итог виден и какое время ставить
+ * в плашку неуспеха. Успешный ответ с текстом плашки не получает; уведомление
+ * «Ответ пришёл» считается отдельно, только через finishWaitingGame при открытой игре.
  */
 data class AnswerPresentation(
     val shownOutcome: MessageOutcome?,
-    val hasRealAnswer: Boolean,
-    val answerArrived: Boolean,
     val cardTimeMs: Long?,
 )
 
@@ -102,8 +99,6 @@ fun answerPresentation(
     val shownFailed = shown == MessageOutcome.FAILED || shown == MessageOutcome.STOPPED
     return AnswerPresentation(
         shownOutcome = shown,
-        hasRealAnswer = outcome == MessageOutcome.DONE && hasText,
-        answerArrived = outcome == MessageOutcome.DONE && hasText && !streaming,
         cardTimeMs = if (shownFailed) durationMs?.takeIf { it >= 0 } else null,
     )
 }

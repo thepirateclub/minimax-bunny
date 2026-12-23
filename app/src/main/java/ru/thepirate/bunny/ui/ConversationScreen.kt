@@ -199,8 +199,6 @@ private fun MessageList(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         itemsIndexed(reversed, key = { _, item -> item.id }) { revIndex, message ->
-            val originalIndex = messages.lastIndex - revIndex
-            val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
             val isLatest = message.id == latestId
             val hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank()
             val preparingLatest = preparing && isLatest && message.role == "assistant" &&
@@ -328,7 +326,7 @@ private fun AssistantMessage(
         if (!message.streaming) {
             val next = finishWaitingGame(gameOpen, message.outcome, text.isNotBlank())
             gameOpen = next.gameOpen
-            if (next.answerArrived || presentation.answerArrived) answerArrived = true
+            if (next.answerArrived) answerArrived = true
         }
     }
     Column(modifier = modifier.fillMaxWidth()) {

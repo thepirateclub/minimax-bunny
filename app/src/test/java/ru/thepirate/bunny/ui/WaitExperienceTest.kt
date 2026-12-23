@@ -121,7 +121,8 @@ class WaitExperienceTest {
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         assertTrue(conversation.contains("finishWaitingGame"))
-        assertTrue(conversation.contains("presentation.answerArrived"))
+        assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
+        assertTrue(conversation.contains("next.answerArrived"))
         assertTrue(conversation.contains("AnswerArrivedNotice"))
     }
 
