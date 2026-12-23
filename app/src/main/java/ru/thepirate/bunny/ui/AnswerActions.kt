@@ -1,0 +1,127 @@
+package ru.thepirate.bunny.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.MessageOutcome
+
+/** Какие действия под ответом реально доступны в текущем состоянии переписки. */
+data class AnswerActions(
+    val canCopy: Boolean,
+    val canAgain: Boolean,
+    val canRetry: Boolean,
+    val canWriteMore: Boolean,
+    val canOpenResult: Boolean,
+)
+
+/**
+ * Правила доступности действий под сообщением:
+ * копирование - только у готового текста ответа;
+ * «Ещё раз» - только у последнего ответа, когда перезапрос поддерживается и не дублирует
+ * «Повторить» после ошибки или остановки;
+ * «Повторить», «Написать ещё» и «Открыть результат» - только у последнего ответа, пока идёт ответ.
+ */
+fun answerActions(
+    role: String,
+    hasText: Boolean,
+    streaming: Boolean,
+    outcome: MessageOutcome?,
+    isLatest: Boolean,
+    sending: Boolean,
+    hasPrecedingUser: Boolean,
+    supportsRegenerate: Boolean,
+    hasLink: Boolean,
+): AnswerActions {
+    val settled = role == "assistant" && !streaming
+    val canAct = isLatest && !sending
+    val outcomeFailed = outcome == MessageOutcome.FAILED || outcome == MessageOutcome.STOPPED
+    return AnswerActions(
+        canCopy = settled && hasText,
+        canAgain = settled && !outcomeFailed && supportsRegenerate &&
+            canAct && hasPrecedingUser,
+        canRetry = settled && outcomeFailed && canAct,
+        canWriteMore = settled && outcome != null && canAct,
+        canOpenResult = settled && outcome != null && canAct && hasLink,
+    )
+}
+
+/** Состояние поля ввода: что можно нажать прямо сейчас. */
+data class ChatInputState(
+    val canSend: Boolean,
+    val canStop: Boolean,
+    val canNewChat: Boolean,
+)
+
+/** Доступность отправки, остановки и нового чата без догадок по иконкам. */
+fun chatInputState(enabled: Boolean, draft: String, sending: Boolean): ChatInputState =
+    ChatInputState(
+        canSend = enabled && draft.isNotBlank() && !sending,
+        canStop = sending,
+        canNewChat = enabled && !sending,
+    )
+
+/** Действия под обычным ответом без карточки итога: подписи вместо иконок-загадок. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AssistantActions(
+    content: String,
+    canCopy: Boolean,
+    canAgain: Boolean,
+    durationMs: Long?,
+    onRegenerate: () -> Unit,
+) {
+    val context = LocalContext.current
+    val duration = durationMs?.takeIf { it >= 0 }
+    if (!canCopy && !canAgain && duration == null) return
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (canCopy) {
+            ActionChip(
+                text = stringResource(R.string.chat_action_copy),
+                icon = ChatIcons.Copy,
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                content = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { copyAnswer(context, content) },
+            )
+        }
+        if (canAgain) {
+            ActionChip(
+                text = stringResource(R.string.chat_action_regenerate),
+                icon = ChatIcons.Refresh,
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                content = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onRegenerate,
+            )
+        }
+        if (duration != null) {
+            Box(
+                modifier = Modifier.height(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatAnswerTime(duration),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

@@ -95,24 +95,6 @@ fun OutcomeCard(
                         color = palette.content,
                     )
                 }
-                if (onCopy != null) {
-                    Spacer(Modifier.width(8.dp))
-                    CardIconButton(
-                        icon = ChatIcons.Copy,
-                        description = stringResource(R.string.chat_action_copy),
-                        palette = palette,
-                        onClick = onCopy,
-                    )
-                }
-                if (onRegenerate != null) {
-                    Spacer(Modifier.width(4.dp))
-                    CardIconButton(
-                        icon = ChatIcons.Refresh,
-                        description = stringResource(R.string.chat_action_regenerate),
-                        palette = palette,
-                        onClick = onRegenerate,
-                    )
-                }
             }
             if (!detail.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -123,7 +105,9 @@ fun OutcomeCard(
                     modifier = Modifier.padding(start = 34.dp),
                 )
             }
-            if (onOpenResult != null || onRepeat != null || onWriteMore != null) {
+            if (onRepeat != null || onWriteMore != null || onOpenResult != null ||
+                onCopy != null || onRegenerate != null
+            ) {
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -139,15 +123,6 @@ fun OutcomeCard(
                             onClick = onRepeat,
                         )
                     }
-                    if (onWriteMore != null) {
-                        ResultChip(
-                            text = stringResource(R.string.result_write_more),
-                            icon = ChatIcons.Edit,
-                            primary = onRepeat == null && onOpenResult == null,
-                            palette = palette,
-                            onClick = onWriteMore,
-                        )
-                    }
                     if (onOpenResult != null) {
                         ResultChip(
                             text = stringResource(R.string.result_open),
@@ -157,33 +132,36 @@ fun OutcomeCard(
                             onClick = onOpenResult,
                         )
                     }
+                    if (onWriteMore != null) {
+                        ResultChip(
+                            text = stringResource(R.string.result_write_more),
+                            icon = ChatIcons.Edit,
+                            primary = onRepeat == null && onOpenResult == null,
+                            palette = palette,
+                            onClick = onWriteMore,
+                        )
+                    }
+                    if (onCopy != null) {
+                        ResultChip(
+                            text = stringResource(R.string.chat_action_copy),
+                            icon = ChatIcons.Copy,
+                            primary = false,
+                            palette = palette,
+                            onClick = onCopy,
+                        )
+                    }
+                    if (onRegenerate != null) {
+                        ResultChip(
+                            text = stringResource(R.string.chat_action_regenerate),
+                            icon = ChatIcons.Refresh,
+                            primary = false,
+                            palette = palette,
+                            onClick = onRegenerate,
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CardIconButton(
-    icon: ImageVector,
-    description: String,
-    palette: OutcomePalette,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .background(palette.content.copy(alpha = 0.12f))
-            .bouncyClickable(scaleDown = 0.88f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(15.dp),
-            tint = palette.content,
-        )
     }
 }
 
@@ -195,31 +173,16 @@ private fun ResultChip(
     palette: OutcomePalette,
     onClick: () -> Unit,
 ) {
-    val background = if (primary) palette.content else palette.content.copy(alpha = 0.12f)
-    val foreground = if (primary) palette.container else palette.content
-    Row(
-        modifier = Modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .bouncyClickable(scaleDown = 0.96f, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = foreground,
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = foreground,
-        )
-    }
+    val container = if (primary) palette.content else palette.content.copy(alpha = 0.12f)
+    val content = if (primary) palette.container else palette.content
+    ActionChip(
+        text = text,
+        icon = icon,
+        container = container,
+        content = content,
+        onClick = onClick,
+        height = 38.dp,
+    )
 }
 
 @Composable

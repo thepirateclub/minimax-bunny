@@ -194,7 +194,6 @@ private fun MessageList(
             val originalIndex = messages.lastIndex - revIndex
             val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
             val isLatest = message.id == latestId
-            val canAct = isLatest && !state.sending
             val outcome = message.outcome
             val showOutcome = message.role == "assistant" && !message.streaming && outcome != null &&
                 (isLatest || outcome != MessageOutcome.DONE)
@@ -203,16 +202,22 @@ private fun MessageList(
             } else {
                 null
             }
+            val actions = answerActions(
+                role = message.role,
+                hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank(),
+                streaming = message.streaming,
+                outcome = outcome,
+                isLatest = isLatest,
+                sending = state.sending,
+                hasPrecedingUser = precedingUser != null,
+                supportsRegenerate = chat.supportsRegenerate,
+                hasLink = firstResultLink(message.content) != null,
+            )
             MessageItem(
                 message = message,
                 showOutcome = showOutcome,
                 failureText = failureText,
-                canAct = canAct,
-                canRegenerate = chat.supportsRegenerate &&
-                    message.role == "assistant" &&
-                    isLatest &&
-                    precedingUser != null &&
-                    !state.sending,
+                actions = actions,
                 onRegenerate = { chat.regenerate(key, message.id) },
                 onRepeat = { chat.repeat(key, message.id) },
                 onWriteMore = onWriteMore,
@@ -232,8 +237,7 @@ private fun MessageItem(
     message: ChatMessage,
     showOutcome: Boolean,
     failureText: String?,
-    canAct: Boolean,
-    canRegenerate: Boolean,
+    actions: AnswerActions,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     onWriteMore: () -> Unit,
@@ -246,8 +250,7 @@ private fun MessageItem(
             message = message,
             showOutcome = showOutcome,
             failureText = failureText,
-            canAct = canAct,
-            canRegenerate = canRegenerate,
+            actions = actions,
             onRegenerate = onRegenerate,
             onRepeat = onRepeat,
             onWriteMore = onWriteMore,
@@ -286,8 +289,7 @@ private fun AssistantMessage(
     message: ChatMessage,
     showOutcome: Boolean,
     failureText: String?,
-    canAct: Boolean,
-    canRegenerate: Boolean,
+    actions: AnswerActions,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     onWriteMore: () -> Unit,
@@ -344,60 +346,27 @@ private fun AssistantMessage(
                 modifier = Modifier.padding(top = 8.dp),
                 timeText = message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) },
                 detail = failureText,
-                onCopy = if (text.isNotBlank()) {
+                onCopy = if (actions.canCopy) {
                     { copyAnswer(context, text) }
                 } else {
                     null
                 },
-                onRegenerate = if (canRegenerate) onRegenerate else null,
-                onRepeat = if (canAct && outcome != MessageOutcome.DONE) onRepeat else null,
-                onWriteMore = if (canAct) onWriteMore else null,
-                onOpenResult = if (canAct && link != null) {
+                onRegenerate = if (actions.canAgain) onRegenerate else null,
+                onRepeat = if (actions.canRetry) onRepeat else null,
+                onWriteMore = if (actions.canWriteMore) onWriteMore else null,
+                onOpenResult = if (actions.canOpenResult && link != null) {
                     { openResultLink(context, link) }
                 } else {
                     null
                 },
             )
         } else if (text.isNotBlank() || steps.isNotEmpty()) {
-            AssistantActions(message, text, canRegenerate, onRegenerate)
-        }
-    }
-}
-
-@Composable
-private fun AssistantActions(
-    message: ChatMessage,
-    content: String,
-    canRegenerate: Boolean,
-    onRegenerate: () -> Unit,
-) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ActionIconButton(
-            icon = ChatIcons.Copy,
-            description = stringResource(R.string.chat_action_copy),
-        ) {
-            copyAnswer(context, content)
-        }
-        if (canRegenerate) {
-            ActionIconButton(
-                icon = ChatIcons.Refresh,
-                description = stringResource(R.string.chat_action_regenerate),
-                onClick = onRegenerate,
-            )
-        }
-        val duration = message.durationMs
-        if (duration != null && duration >= 0) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = formatAnswerTime(duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AssistantActions(
+                content = text,
+                canCopy = actions.canCopy,
+                canAgain = actions.canAgain,
+                durationMs = message.durationMs,
+                onRegenerate = onRegenerate,
             )
         }
     }

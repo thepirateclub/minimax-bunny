@@ -15,15 +15,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,18 +31,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,7 +48,7 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
 
-/** Нижняя плашка ввода: поле, плюс (если есть новый чат), круглая кнопка отправки и подпись. */
+/** Нижняя плашка ввода: поле, прямой «Новый чат», отправка или остановка и подпись. */
 @Composable
 fun ChatInputBar(
     chat: ChatUiController,
@@ -69,8 +67,8 @@ fun ChatInputBar(
             keyboard?.show()
         }
     }
-    val canSend = enabled && state.draft.isNotBlank() && !state.sending
-    val send: () -> Unit = { if (canSend) chat.sendMessage(key, sessionId) }
+    val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
+    val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
     val borderColor by animateColorAsState(
         targetValue = if (state.draft.isNotBlank()) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
@@ -127,14 +125,14 @@ fun ChatInputBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onNewChat != null) {
-                        NewChatMenu(enabled = enabled && !state.sending, onNewChat = onNewChat)
+                        NewChatButton(enabled = controls.canNewChat, onNewChat = onNewChat)
                     }
                     Spacer(Modifier.weight(1f))
                     SendStopButton(
-                        sending = state.sending,
-                        canSend = canSend,
+                        canSend = controls.canSend,
+                        canStop = controls.canStop,
                         onSend = send,
-                        onStop = { chat.stop(key) },
+                        onStop = { if (controls.canStop) chat.stop(key) },
                     )
                 }
             }
@@ -152,69 +150,96 @@ fun ChatInputBar(
     }
 }
 
+/** Прямая кнопка нового чата с подписью: не выглядит как прикрепление файла. */
 @Composable
-private fun NewChatMenu(enabled: Boolean, onNewChat: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        RoundIconButton(
-            icon = ChatIcons.Add,
-            description = stringResource(R.string.chat_new_chat),
-            onClick = { expanded = true },
-            enabled = enabled,
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_new_chat)) },
-                leadingIcon = {
-                    Icon(ChatIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                onClick = {
-                    expanded = false
-                    onNewChat()
-                },
-            )
-        }
+private fun NewChatButton(enabled: Boolean, onNewChat: () -> Unit) {
+    val content = if (enabled) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.45f)
     }
-}
-
-@Composable
-private fun RoundIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Box(
+    Row(
         modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .bouncyClickable(enabled = enabled, scaleDown = 0.88f, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .height(34.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (enabled) 0.8f else 0.4f))
+            .bouncyClickable(enabled = enabled, scaleDown = 0.94f, onClick = onNewChat)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(20.dp),
-            tint = if (enabled) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            },
+            imageVector = ChatIcons.Edit,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp),
+            tint = content,
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = stringResource(R.string.chat_new_chat),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = content,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
 private fun SendStopButton(
-    sending: Boolean,
     canSend: Boolean,
+    canStop: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val active = sending || canSend
+    AnimatedContent(
+        targetState = canStop,
+        transitionSpec = {
+            (fadeIn(tween(140)) + scaleIn(initialScale = 0.85f)) togetherWith
+                (fadeOut(tween(100)) + scaleOut(targetScale = 0.85f))
+        },
+        label = "sendStopButton",
+    ) { stopping ->
+        if (stopping) {
+            StopButton(onStop = onStop)
+        } else {
+            SendButton(canSend = canSend, onSend = onSend)
+        }
+    }
+}
+
+@Composable
+private fun StopButton(onStop: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.tertiary)
+            .bouncyClickable(scaleDown = 0.94f, onClick = onStop)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = ChatIcons.Stop,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onTertiary,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.chat_stop),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onTertiary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SendButton(canSend: Boolean, onSend: () -> Unit) {
     val background by animateColorAsState(
-        targetValue = if (active) {
-            if (sending) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+        targetValue = if (canSend) {
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
         },
@@ -222,8 +247,8 @@ private fun SendStopButton(
         label = "sendBackground",
     )
     val tint by animateColorAsState(
-        targetValue = if (active) {
-            if (sending) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary
+        targetValue = if (canSend) {
+            MaterialTheme.colorScheme.onPrimary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
         },
@@ -235,23 +260,14 @@ private fun SendStopButton(
             .size(38.dp)
             .clip(CircleShape)
             .background(background)
-            .bouncyClickable(enabled = active, scaleDown = 0.88f) { if (sending) onStop() else onSend() },
+            .bouncyClickable(enabled = canSend, scaleDown = 0.88f, onClick = onSend),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = sending,
-            transitionSpec = {
-                (fadeIn(tween(140)) + scaleIn(initialScale = 0.7f)) togetherWith
-                    (fadeOut(tween(100)) + scaleOut(targetScale = 0.7f))
-            },
-            label = "sendStopIcon",
-        ) { isSending ->
-            Icon(
-                imageVector = if (isSending) ChatIcons.Stop else ChatIcons.ArrowUp,
-                contentDescription = stringResource(if (isSending) R.string.chat_stop else R.string.chat_send),
-                modifier = Modifier.size(if (isSending) 16.dp else 20.dp),
-                tint = tint,
-            )
-        }
+        Icon(
+            imageVector = ChatIcons.ArrowUp,
+            contentDescription = stringResource(R.string.chat_send),
+            modifier = Modifier.size(20.dp),
+            tint = tint,
+        )
     }
 }
