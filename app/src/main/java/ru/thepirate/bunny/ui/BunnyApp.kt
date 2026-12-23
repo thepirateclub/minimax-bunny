@@ -86,11 +86,11 @@ private data class TopLevelItem(
     val colorIcon: Boolean = false,
 )
 
+// Пункты шторки: только разделы с готовой функцией. Маршруты Workbench и Tasks
+// остаются в NavHost спящими до реализации.
 private val topLevelItems = listOf(
     TopLevelItem(Routes.CHAT, R.string.nav_bunny, ChatIcons.Carrot, colorIcon = true),
     TopLevelItem(Routes.CHATS, R.string.chats_title, ChatIcons.Chats),
-    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, ChatIcons.Workbench),
-    TopLevelItem(Routes.TASKS, R.string.nav_tasks, ChatIcons.Tasks),
     TopLevelItem(Routes.SETTINGS, R.string.nav_settings, ChatIcons.Settings),
 )
 

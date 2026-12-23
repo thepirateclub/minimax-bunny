@@ -58,16 +58,12 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
         if (controller.authState is AuthUiState.LoggedIn) controller.models.ensureLoaded()
     }
     val models = controller.models.state
+    // В списке только настройки с готовой функцией. Model mode, Schedule task
+    // и Icon check остаются спящими маршрутами в NavHost до реализации.
     val sections = listOf(
         SettingsSection(
             R.string.settings_section_models,
             listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_model_mode,
-                    icon = ChatIcons.Tune,
-                    route = Routes.MODEL_MODE,
-                    subtitleRes = R.string.settings_model_mode_subtitle,
-                ),
                 SettingsItem(
                     titleRes = R.string.settings_bunny_assistant_model,
                     icon = ChatIcons.Carrot,
@@ -86,17 +82,6 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
             ),
         ),
         SettingsSection(
-            R.string.settings_section_tasks,
-            listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_schedule_task,
-                    icon = ChatIcons.Calendar,
-                    route = Routes.SCHEDULE_TASK,
-                    subtitleRes = R.string.settings_schedule_task_subtitle,
-                ),
-            ),
-        ),
-        SettingsSection(
             R.string.settings_section_connection,
             listOf(
                 SettingsItem(
@@ -104,17 +89,6 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
                     icon = ChatIcons.Link,
                     route = Routes.REMOTE_CONTROL,
                     subtitleRes = R.string.settings_remote_control_subtitle,
-                ),
-            ),
-        ),
-        SettingsSection(
-            R.string.settings_section_interface,
-            listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_icon_check,
-                    icon = ChatIcons.Grid,
-                    route = Routes.ICON_CHECK,
-                    subtitleRes = R.string.settings_icon_check_subtitle,
                 ),
             ),
         ),

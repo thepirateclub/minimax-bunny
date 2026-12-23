@@ -40,7 +40,7 @@
 
 - `app/src/main/java/ru/thepirate/bunny/MainActivity.kt` - точка входа, одна Activity.
 - `app/src/main/java/ru/thepirate/bunny/ui/BunnyApp.kt` - маршруты (`Routes`), `NavHost` с анимациями переходов, шторка меню, верхняя панель (стрелка «назад» вектором `ChatIcons.Back`, анимированный заголовок).
-- `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - пустые экраны Workbench и Tasks, список настроек по секциям (Models, Tasks, Connection, Interface).
+- `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - пустые экраны Workbench и Tasks (спящие), список настроек по секциям (Models, Connection).
 - `app/src/main/java/ru/thepirate/bunny/ui/theme/Theme.kt` - светлая и тёмная схемы Material 3, `BunnyShapes`.
 - `app/src/main/java/ru/thepirate/bunny/ui/ChatIcons.kt` - собственный набор линейных иконок в сетке 24x24 (штрих 2 dp, круглые концы; заполненные только Stop и Play) и многоцветная векторная морковка `ChatIcons.Carrot`; эмодзи и текстовые глифы в интерфейсе не используются.
 - `app/src/main/java/ru/thepirate/bunny/ui/Design.kt` - общие элементы дизайна: `BunnyButton`, `BunnyCard`, `IconBadge`, `TypingDots`, `StateMessage`/`EmptyState`/`ErrorState`, `InlineError`, `LoadingState`, `SectionTitle`, `Modifier.bouncyClickable`.
@@ -54,9 +54,10 @@
 - Chats - вторичный список облачных чатов аккаунта с обновлением, постраничной загрузкой и состояниями загрузки и ошибок.
 - Chat session - открытый из списка старый облачный чат: история сообщений с догрузкой старых и продолжение переписки.
 - Remote control (PC) - мастер связывания ПК, экран подключённого ПК и переписка с главным чатом ПК. Компьютер подписан «Компьютер» без имени машины; проверочное сообщение мастеру - простыми словами, без служебных ID; итог подключения - «Всё готово».
-- Workbench - пустой.
-- Tasks - пустой.
-- Settings - список секций: Models (Model mode, Bunny assistant model, Task model), Tasks (Schedule task), Connection (Remote control (PC)), Interface (Icon check). Icon check - экран проверки всех иконок на реальных размерах и фонах и превью состояний (пустое, ошибка, встроенная ошибка, ожидание с мини-игрой).
+- Шторка меню - только готовые разделы: Bunny, Chats, Settings.
+- Workbench, Tasks, Model mode, Schedule task - пустые заглушки: маршруты и экраны остаются в `NavHost` спящими до реализации и из меню и настроек не открываются.
+- Icon check - экран проверки всех иконок на реальных размерах и фонах и превью состояний (пустое, ошибка, встроенная ошибка, ожидание с мини-игрой); отладочный экран, в меню и настройках не открывается, код и маршрут остаются для разработки.
+- Settings - список секций: Models (Bunny assistant model, Task model), Connection (Remote control (PC)).
 
 ## Правила
 
