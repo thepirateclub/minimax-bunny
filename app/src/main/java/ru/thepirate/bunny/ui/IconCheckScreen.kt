@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,50 +38,50 @@ import ru.thepirate.bunny.data.ChatToolCall
 import ru.thepirate.bunny.data.MessageOutcome
 
 private data class IconEntry(
-    val name: String,
+    @param:StringRes val nameRes: Int,
     val icon: ImageVector,
     val colorIcon: Boolean = false,
 )
 
 private val menuIcons = listOf(
-    IconEntry("Carrot", ChatIcons.Carrot, colorIcon = true),
-    IconEntry("Chats", ChatIcons.Chats),
-    IconEntry("Workbench", ChatIcons.Workbench),
-    IconEntry("Tasks", ChatIcons.Tasks),
-    IconEntry("Settings", ChatIcons.Settings),
-    IconEntry("Grid", ChatIcons.Grid),
-    IconEntry("Menu", ChatIcons.Menu),
-    IconEntry("Back", ChatIcons.Back),
-    IconEntry("Chevron", ChatIcons.ChevronRight),
-    IconEntry("Tune", ChatIcons.Tune),
-    IconEntry("Calendar", ChatIcons.Calendar),
-    IconEntry("Link", ChatIcons.Link),
+    IconEntry(R.string.icon_name_carrot, ChatIcons.Carrot, colorIcon = true),
+    IconEntry(R.string.icon_name_chats, ChatIcons.Chats),
+    IconEntry(R.string.icon_name_workbench, ChatIcons.Workbench),
+    IconEntry(R.string.icon_name_tasks, ChatIcons.Tasks),
+    IconEntry(R.string.icon_name_settings, ChatIcons.Settings),
+    IconEntry(R.string.icon_name_grid, ChatIcons.Grid),
+    IconEntry(R.string.icon_name_menu, ChatIcons.Menu),
+    IconEntry(R.string.icon_name_back, ChatIcons.Back),
+    IconEntry(R.string.icon_name_chevron, ChatIcons.ChevronRight),
+    IconEntry(R.string.icon_name_tune, ChatIcons.Tune),
+    IconEntry(R.string.icon_name_calendar, ChatIcons.Calendar),
+    IconEntry(R.string.icon_name_link, ChatIcons.Link),
 )
 
 private val actionIcons = listOf(
-    IconEntry("Add", ChatIcons.Add),
-    IconEntry("Send", ChatIcons.ArrowUp),
-    IconEntry("Stop", ChatIcons.Stop),
-    IconEntry("Close", ChatIcons.Close),
-    IconEntry("Copy", ChatIcons.Copy),
-    IconEntry("Refresh", ChatIcons.Refresh),
-    IconEntry("Check", ChatIcons.Check),
-    IconEntry("Play", ChatIcons.Play),
-    IconEntry("Alert", ChatIcons.Alert),
-    IconEntry("Inbox", ChatIcons.Inbox),
-    IconEntry("Monitor", ChatIcons.Monitor),
-    IconEntry("OpenLink", ChatIcons.OpenLink),
+    IconEntry(R.string.icon_name_add, ChatIcons.Add),
+    IconEntry(R.string.icon_name_send, ChatIcons.ArrowUp),
+    IconEntry(R.string.icon_name_stop, ChatIcons.Stop),
+    IconEntry(R.string.icon_name_close, ChatIcons.Close),
+    IconEntry(R.string.icon_name_copy, ChatIcons.Copy),
+    IconEntry(R.string.icon_name_refresh, ChatIcons.Refresh),
+    IconEntry(R.string.icon_name_check, ChatIcons.Check),
+    IconEntry(R.string.icon_name_play, ChatIcons.Play),
+    IconEntry(R.string.icon_name_alert, ChatIcons.Alert),
+    IconEntry(R.string.icon_name_inbox, ChatIcons.Inbox),
+    IconEntry(R.string.icon_name_monitor, ChatIcons.Monitor),
+    IconEntry(R.string.icon_name_open_link, ChatIcons.OpenLink),
 )
 
 private val activityIcons = listOf(
-    IconEntry("Tool", ChatIcons.Tool),
-    IconEntry("Edit", ChatIcons.Edit),
-    IconEntry("Agent", ChatIcons.Agent),
-    IconEntry("Skill", ChatIcons.Skill),
-    IconEntry("Globe", ChatIcons.Globe),
-    IconEntry("Sparkle", ChatIcons.Sparkle),
-    IconEntry("View", ChatIcons.View),
-    IconEntry("Terminal", ChatIcons.Terminal),
+    IconEntry(R.string.icon_name_tool, ChatIcons.Tool),
+    IconEntry(R.string.icon_name_edit, ChatIcons.Edit),
+    IconEntry(R.string.icon_name_agent, ChatIcons.Agent),
+    IconEntry(R.string.icon_name_skill, ChatIcons.Skill),
+    IconEntry(R.string.icon_name_globe, ChatIcons.Globe),
+    IconEntry(R.string.icon_name_sparkle, ChatIcons.Sparkle),
+    IconEntry(R.string.icon_name_view, ChatIcons.View),
+    IconEntry(R.string.icon_name_terminal, ChatIcons.Terminal),
 )
 
 private val sampleSizes = listOf(16, 20, 24, 32, 48)
@@ -195,7 +196,7 @@ private fun IconGrid(items: List<IconEntry>, iconSize: Dp) {
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = entry.name,
+                        text = stringResource(entry.nameRes),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -213,12 +214,12 @@ private fun SizeShowcase() {
         modifier = Modifier.fillMaxWidth(),
         padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        SizeRow("Carrot", ChatIcons.Carrot, colorIcon = true)
-        SizeRow("Back", ChatIcons.Back)
-        SizeRow("Menu", ChatIcons.Menu)
-        SizeRow("Send", ChatIcons.ArrowUp)
-        SizeRow("Stop", ChatIcons.Stop)
-        SizeRow("Alert", ChatIcons.Alert)
+        SizeRow(stringResource(R.string.icon_name_carrot), ChatIcons.Carrot, colorIcon = true)
+        SizeRow(stringResource(R.string.icon_name_back), ChatIcons.Back)
+        SizeRow(stringResource(R.string.icon_name_menu), ChatIcons.Menu)
+        SizeRow(stringResource(R.string.icon_name_send), ChatIcons.ArrowUp)
+        SizeRow(stringResource(R.string.icon_name_stop), ChatIcons.Stop)
+        SizeRow(stringResource(R.string.icon_name_alert), ChatIcons.Alert)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BackgroundSample(stringResource(R.string.icon_check_bg_surface), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)

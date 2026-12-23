@@ -244,7 +244,7 @@ private fun LoginPane(controller: BunnyController) {
                     text = stringResource(R.string.sign_in_copy_link),
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("sign-in link", link))
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.clip_sign_in_link), link))
                         Toast.makeText(context, R.string.sign_in_link_copied, Toast.LENGTH_SHORT).show()
                     },
                     icon = ChatIcons.Copy,

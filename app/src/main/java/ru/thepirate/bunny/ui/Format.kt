@@ -1,12 +1,17 @@
 package ru.thepirate.bunny.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import ru.thepirate.bunny.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val RU_LOCALE: Locale = Locale.forLanguageTag("ru")
+
 fun formatTimestamp(epochMs: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault())
+    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", RU_LOCALE)
     return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
 }
 
@@ -21,11 +26,12 @@ fun formatElapsed(seconds: Long): String {
 }
 
 /** Короткая запись средней длительности: 38 с, 1 мин 5 с. */
+@Composable
 fun formatDurationShort(durationMs: Long): String {
     val seconds = (durationMs / 1000L).coerceAtLeast(1L)
     return if (seconds < 60) {
-        seconds.toString() + " с"
+        stringResource(R.string.duration_seconds, seconds)
     } else {
-        (seconds / 60).toString() + " мин " + (seconds % 60) + " с"
+        stringResource(R.string.duration_minutes, seconds / 60, seconds % 60)
     }
 }

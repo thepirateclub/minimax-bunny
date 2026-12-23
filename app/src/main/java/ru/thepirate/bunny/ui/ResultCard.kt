@@ -261,7 +261,7 @@ fun firstResultLink(content: String): String? =
 
 fun copyAnswer(context: Context, content: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Bunny answer", content))
+    clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.clip_answer_label), content))
     Toast.makeText(context, R.string.chat_copied, Toast.LENGTH_SHORT).show()
 }
 
