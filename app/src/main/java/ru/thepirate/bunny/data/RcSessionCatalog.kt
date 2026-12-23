@@ -2,10 +2,11 @@ package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.CancellationException
 
-/** Итог загрузки каталога: диалоги ПК и ID из ссылок на назначения задач. */
+/** Итог загрузки каталога: диалоги ПК, ID из ссылок на назначения и группы проектов. */
 internal data class RcCatalogResult(
     val sessions: List<RcPcSession>,
     val assignerIds: List<String>,
+    val projects: List<RcProject> = emptyList(),
 )
 
 /**
@@ -33,7 +34,15 @@ internal class RcSessionCatalog(private val api: RcApi) {
         loaded.sessions.forEach { map.putIfAbsent(it.sessionId, it) }
         val storedApplied = applyStoredMain(accessToken, deviceId, bindingId, map, storedMainId)
         if (!storedApplied) clearAmbiguousMain(map)
-        return RcCatalogResult(sort(map.values.toList()), loaded.assignerIds)
+        val projects = loaded.projects.map { group ->
+            group.copy(
+                sessions = group.sessions
+                    .map { session -> map[session.sessionId] ?: session }
+                    .distinctBy { it.sessionId }
+                    .sortedWith(sessionOrder()),
+            )
+        }
+        return RcCatalogResult(sort(map.values.toList()), loaded.assignerIds, projects)
     }
 
     private suspend fun loadFromProjects(
@@ -45,10 +54,18 @@ internal class RcSessionCatalog(private val api: RcApi) {
         val seen = LinkedHashMap<String, RcPcSession>()
         page.sessions.forEach { seen.putIfAbsent(it.sessionId, it) }
         val assigners = LinkedHashSet<String>(page.assignerIds)
+        val groups = LinkedHashMap<String, RcProject>()
+        page.groups.forEach { group ->
+            val attached = group.sessions.map { it.copy(projectKey = group.key, projectName = group.name) }
+            attached.forEach { seen.putIfAbsent(it.sessionId, it) }
+            groups[group.key] = group.copy(sessions = attached.distinctBy { it.sessionId })
+        }
         for (project in page.projects) {
+            val group = groups[project.projectKey]
             var cursor = project.nextSessionCursor
             val visited = HashSet<String>()
             var pages = 0
+            val extra = ArrayList<RcPcSession>()
             while (project.hasMoreSessions && !cursor.isNullOrBlank() && pages < MAX_PROJECT_PAGES) {
                 if (!visited.add(cursor)) break
                 pages++
@@ -62,10 +79,19 @@ internal class RcSessionCatalog(private val api: RcApi) {
                 } catch (e: Exception) {
                     break
                 }
-                next.sessions.forEach { seen.putIfAbsent(it.sessionId, it) }
+                val attached = next.sessions.map { session ->
+                    session.copy(projectKey = project.projectKey, projectName = group?.name ?: session.projectName)
+                }
+                attached.forEach { seen.putIfAbsent(it.sessionId, it) }
+                extra.addAll(attached)
                 assigners.addAll(next.assignerIds)
                 if (!next.hasMore || next.nextCursor.isNullOrBlank()) break
                 cursor = next.nextCursor
+            }
+            if (group != null && extra.isNotEmpty()) {
+                groups[project.projectKey] = group.copy(
+                    sessions = (group.sessions + extra).distinctBy { it.sessionId },
+                )
             }
         }
         for (assigner in assigners) {
@@ -73,7 +99,7 @@ internal class RcSessionCatalog(private val api: RcApi) {
             val meta = fetchSessionSafe(accessToken, deviceId, bindingId, assigner) ?: continue
             if (meta.isMain) seen[assigner] = meta
         }
-        return RcCatalogResult(seen.values.toList(), assigners.toList())
+        return RcCatalogResult(seen.values.toList(), assigners.toList(), groups.values.toList())
     }
 
     private suspend fun loadFromSidebar(
@@ -142,9 +168,14 @@ internal class RcSessionCatalog(private val api: RcApi) {
         }
     }
 
+    private fun sessionOrder(): Comparator<RcPcSession> = compareByDescending<RcPcSession> { it.running }
+        .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
+        .thenBy { it.title.lowercase() }
+
     private fun sort(sessions: List<RcPcSession>): List<RcPcSession> =
         sessions.sortedWith(
             compareByDescending<RcPcSession> { it.isMain }
+                .thenByDescending { it.running }
                 .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
                 .thenBy { it.title.lowercase() },
         )

@@ -22,6 +22,7 @@ sealed interface RcSessionsUiState {
         val hasMore: Boolean,
         val loadingMore: Boolean = false,
         val moreError: UiError? = null,
+        val projects: List<RcProject> = emptyList(),
     ) : RcSessionsUiState
     data class Failed(val error: UiError) : RcSessionsUiState
 }
@@ -64,7 +65,12 @@ internal class RcSessionsManager(
         sessionsJob = scope.launch {
             try {
                 val result = owner.authorized { token -> loadCatalog(token) }
-                state = RcSessionsUiState.Ready(result.sessions, null, false)
+                state = RcSessionsUiState.Ready(
+                    sessions = result.sessions,
+                    nextCursor = null,
+                    hasMore = false,
+                    projects = result.projects,
+                )
                 owner.rcCheck.onSessionsLoaded(result.sessions, result.assignerIds)
             } catch (e: CancellationException) {
                 throw e

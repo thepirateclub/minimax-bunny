@@ -50,7 +50,8 @@ private data class IconEntry(
 private val menuIcons = listOf(
     IconEntry(R.string.icon_name_carrot, ChatIcons.Carrot, colorIcon = true),
     IconEntry(R.string.icon_name_chats, ChatIcons.Chats),
-    IconEntry(R.string.icon_name_workbench, ChatIcons.Workbench),
+    IconEntry(R.string.icon_name_projects, ChatIcons.Projects),
+    IconEntry(R.string.icon_name_history, ChatIcons.History),
     IconEntry(R.string.icon_name_tasks, ChatIcons.Tasks),
     IconEntry(R.string.icon_name_settings, ChatIcons.Settings),
     IconEntry(R.string.icon_name_grid, ChatIcons.Grid),

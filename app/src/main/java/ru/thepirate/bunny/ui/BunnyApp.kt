@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -31,13 +32,18 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +66,7 @@ import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ModelTarget
+import ru.thepirate.bunny.data.findSessionTitleInState
 
 object Routes {
     const val CHAT = "chat"
@@ -73,10 +80,13 @@ object Routes {
     const val REMOTE_CONTROL = "settings/remote_control"
     const val ICON_CHECK = "settings/icon_check"
     const val RC_SESSION = "settings/remote_control/session/{sessionId}"
-    const val CHATS = "chat/list"
+    const val PROJECTS = "projects"
+    const val WORKBENCH_TASK = "workbench/task/{sessionId}"
     const val ARG_SESSION_ID = "sessionId"
 
     fun rcSession(sessionId: String): String = "settings/remote_control/session/${Uri.encode(sessionId)}"
+
+    fun workbenchTask(sessionId: String): String = "workbench/task/${Uri.encode(sessionId)}"
 }
 
 private data class TopLevelItem(
@@ -86,19 +96,20 @@ private data class TopLevelItem(
     val colorIcon: Boolean = false,
 )
 
-// Пункты шторки: только разделы с готовой функцией. Маршруты Workbench и Tasks
-// остаются в NavHost спящими до реализации.
+// Пункты шторки: только разделы с готовой функцией. Маршрут Tasks остаётся спящим.
 private val topLevelItems = listOf(
     TopLevelItem(Routes.CHAT, R.string.nav_bunny, ChatIcons.Carrot, colorIcon = true),
-    TopLevelItem(Routes.CHATS, R.string.chats_title, ChatIcons.Chats),
+    TopLevelItem(Routes.PROJECTS, R.string.chats_title, ChatIcons.Projects),
+    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, ChatIcons.History),
     TopLevelItem(Routes.SETTINGS, R.string.nav_settings, ChatIcons.Settings),
 )
 
 @StringRes
 private fun titleFor(route: String): Int = when (route) {
     Routes.CHAT -> R.string.title_bunny
-    Routes.CHATS -> R.string.chats_title
+    Routes.PROJECTS -> R.string.chats_title
     Routes.WORKBENCH -> R.string.nav_workbench
+    Routes.WORKBENCH_TASK -> R.string.workbench_task_title
     Routes.TASKS -> R.string.nav_tasks
     Routes.SETTINGS -> R.string.nav_settings
     Routes.MODEL_MODE -> R.string.settings_model_mode
@@ -129,12 +140,12 @@ fun BunnyApp() {
     val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
     val activeChat: ChatUiController? = when (currentRoute) {
         Routes.CHAT -> if (controller.pairedPcMainDialogId != null) controller.rcChat else controller.chat
-        Routes.RC_SESSION -> controller.rcChat
+        Routes.RC_SESSION, Routes.WORKBENCH_TASK -> controller.rcChat
         else -> null
     }
     val activeKey: String? = when (currentRoute) {
         Routes.CHAT -> controller.pairedPcMainDialogId ?: ChatController.NEW_CHAT_KEY
-        Routes.RC_SESSION -> sessionId
+        Routes.RC_SESSION, Routes.WORKBENCH_TASK -> sessionId
         else -> null
     }
     val sendingActive = activeKey != null && activeChat?.conversations?.get(activeKey)?.sending == true
@@ -147,10 +158,17 @@ fun BunnyApp() {
         } else {
             controller.rcChat.sessionTitle(sessionId) ?: stringResource(R.string.chat_untitled)
         }
+        Routes.WORKBENCH_TASK -> findSessionTitleInState(controller.rcChat.sessionsState, sessionId)
+            ?: stringResource(R.string.workbench_task_title)
         else -> stringResource(titleFor(currentRoute))
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var projectsSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var projectsAddVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Routes.PROJECTS) projectsSearchOpen = false
+    }
     val backToLogin: () -> Unit = {
         val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
         if (!popped) {
@@ -282,6 +300,22 @@ fun BunnyApp() {
                                 }
                             }
                         },
+                        actions = {
+                            if (currentRoute == Routes.PROJECTS) {
+                                IconButton(onClick = { projectsSearchOpen = !projectsSearchOpen }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Search,
+                                        contentDescription = stringResource(R.string.projects_search_title),
+                                    )
+                                }
+                                IconButton(onClick = { projectsAddVisible = true }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Add,
+                                        contentDescription = stringResource(R.string.projects_add_title),
+                                    )
+                                }
+                            }
+                        },
                     )
                     if (sendingActive) {
                         LinearProgressIndicator(
@@ -316,16 +350,36 @@ fun BunnyApp() {
                         onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
                     )
                 }
-                composable(Routes.CHATS) {
-                    PcChatsScreen(
+                composable(Routes.PROJECTS) {
+                    ProjectsScreen(
                         controller = controller,
                         onOpenSession = { id -> navController.navigate(Routes.rcSession(id)) },
                         onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
                         onSessionExpired = backToLogin,
+                        searchOpen = projectsSearchOpen,
                     )
                 }
                 composable(Routes.WORKBENCH) {
-                    EmptyScreen(ChatIcons.Workbench, R.string.workbench_empty_title, R.string.workbench_empty_message)
+                    WorkbenchScreen(
+                        controller = controller,
+                        onOpenTask = { id -> navController.navigate(Routes.workbenchTask(id)) },
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                        onSessionExpired = backToLogin,
+                    )
+                }
+                composable(
+                    route = Routes.WORKBENCH_TASK,
+                    arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
+                ) { entry ->
+                    val taskSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
+                    WorkbenchTaskScreen(
+                        controller = controller,
+                        sessionId = taskSessionId,
+                        onOpenTask = { id ->
+                            navController.navigate(Routes.workbenchTask(id)) { launchSingleTop = true }
+                        },
+                        onSessionExpired = backToLogin,
+                    )
                 }
                 composable(Routes.TASKS) {
                     EmptyScreen(ChatIcons.Tasks, R.string.tasks_empty_title, R.string.tasks_empty_message)
@@ -378,5 +432,17 @@ fun BunnyApp() {
                 }
             }
         }
+    }
+    if (projectsAddVisible) {
+        AlertDialog(
+            onDismissRequest = { projectsAddVisible = false },
+            title = { Text(stringResource(R.string.projects_add_dialog_title)) },
+            text = { Text(stringResource(R.string.projects_add_dialog_text)) },
+            confirmButton = {
+                TextButton(onClick = { projectsAddVisible = false }) {
+                    Text(stringResource(R.string.projects_add_dialog_close))
+                }
+            },
+        )
     }
 }
