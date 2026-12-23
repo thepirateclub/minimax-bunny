@@ -1,8 +1,9 @@
 package ru.thepirate.bunny.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,18 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
@@ -39,13 +37,11 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
         if (loggedIn) controller.models.ensureLoaded()
     }
     if (!loggedIn) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.models_sign_in_required),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(24.dp),
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            EmptyState(
+                icon = ChatIcons.Tune,
+                title = stringResource(R.string.models_locked_title),
+                message = stringResource(R.string.models_sign_in_required),
             )
         }
         return
@@ -54,69 +50,78 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
     val state = settings.state
     val selected = settings.selected(target)
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.models_current, selected?.displayName ?: stringResource(R.string.chat_model_default)),
-                    style = MaterialTheme.typography.titleSmall,
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            BunnyCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(icon = ChatIcons.Sparkle, size = 40.dp, iconSize = 20.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                R.string.models_current,
+                                selected?.displayName ?: stringResource(R.string.chat_model_default),
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.models_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    BunnyButton(
+                        text = stringResource(R.string.chat_refresh),
+                        onClick = { settings.load() },
+                        enabled = !state.loading,
+                        loading = state.loading,
+                        icon = ChatIcons.Refresh,
+                        primary = false,
+                        compact = true,
+                    )
+                }
+            }
+            val error = state.error
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                InlineError(
+                    message = errorText(error),
+                    actionLabel = stringResource(R.string.chat_retry),
+                    onAction = { settings.load() },
                 )
             }
-            TextButton(onClick = { settings.load() }, enabled = !state.loading) {
-                if (state.loading) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.chat_model_loading))
-                    }
-                } else {
-                    Text(stringResource(R.string.chat_refresh))
-                }
-            }
         }
-        Text(
-            text = stringResource(R.string.models_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        val error = state.error
-        if (error != null) {
-            Text(
-                text = errorText(error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
         when {
             state.loading && state.models.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LoadingState(
+                    text = stringResource(R.string.chat_model_loading),
+                    modifier = Modifier.padding(top = 24.dp),
+                )
             }
 
             state.models.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.models_empty),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = { settings.load() }, enabled = !state.loading) {
-                            Text(stringResource(R.string.chat_retry))
-                        }
-                    }
+                    EmptyState(
+                        icon = ChatIcons.Inbox,
+                        title = stringResource(R.string.models_empty),
+                        message = stringResource(R.string.models_note),
+                        actionLabel = stringResource(R.string.chat_retry),
+                        actionIcon = ChatIcons.Refresh,
+                        onAction = { settings.load() },
+                    )
                 }
             }
 
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(
                         items = state.models,
                         key = { model ->
@@ -126,21 +131,46 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                         val isSelected = selected != null &&
                             selected.providerId == model.providerId &&
                             selected.modelId == model.modelId
-                        ListItem(
-                            headlineContent = { Text(model.displayName) },
-                            supportingContent = if (model.modelId != model.displayName) {
-                                { Text(model.providerId + "/" + model.modelId) }
-                            } else {
-                                null
-                            },
-                            trailingContent = if (isSelected) {
-                                { Text(stringResource(R.string.chat_model_selected)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.clickable { settings.select(target, model) },
-                        )
-                        HorizontalDivider()
+                        BunnyCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                            onClick = { settings.select(target, model) },
+                            highlighted = isSelected,
+                            padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = model.displayName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (model.modelId != model.displayName) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = model.providerId + "/" + model.modelId,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (isSelected) {
+                                    Spacer(Modifier.width(8.dp))
+                                    IconBadge(
+                                        icon = ChatIcons.Check,
+                                        size = 28.dp,
+                                        iconSize = 15.dp,
+                                        background = MaterialTheme.colorScheme.primary,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

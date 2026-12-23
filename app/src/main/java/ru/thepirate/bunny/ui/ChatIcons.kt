@@ -2,82 +2,234 @@ package ru.thepirate.bunny.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** Векторные иконки чата без внешних библиотек иконок. */
+/**
+ * Единый набор иконок приложения без внешних библиотек.
+ * Линейные иконки рисуются в сетке 24x24 одинаковым штрихом 2 dp со скруглениями.
+ */
 object ChatIcons {
-    val Menu: ImageVector = icon(
-        "Menu",
-        "M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z",
+    val Menu: ImageVector = stroke("Menu", "M4 7h16 M4 12h16 M4 17h16")
+
+    val Back: ImageVector = stroke("Back", "M19 12H5 M12 19l-7-7 7-7")
+
+    val ChevronRight: ImageVector = stroke("ChevronRight", "M9 6l6 6-6 6")
+
+    val Add: ImageVector = stroke("Add", "M12 5v14 M5 12h14")
+
+    val Close: ImageVector = stroke("Close", "M6 6l12 12 M18 6L6 18")
+
+    val ArrowUp: ImageVector = stroke("ArrowUp", "M12 19V5 M5 12l7-7 7 7")
+
+    val Stop: ImageVector = filled(
+        "Stop",
+        "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
     )
 
-    val Add: ImageVector = icon("Add", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
-
-    val ArrowUp: ImageVector = icon(
-        "ArrowUp",
-        "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
-    )
-
-    val Stop: ImageVector = icon("Stop", "M6 6h12v12H6z")
-
-    val Copy: ImageVector = icon(
+    val Copy: ImageVector = stroke(
         "Copy",
-        "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+        "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z",
+        "M5 15V6a2 2 0 0 1 2-2h9",
     )
 
-    val Refresh: ImageVector = icon(
+    val Refresh: ImageVector = stroke(
         "Refresh",
-        "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+        "M20 12a8 8 0 1 1-2.34-5.66",
+        "M20 4v5h-5",
     )
 
-    val Chats: ImageVector = icon(
+    val Chats: ImageVector = stroke(
         "Chats",
-        "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z",
+        "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4 4v-4H6a2 2 0 0 1-2-2V6z",
+        "M8 10h8",
+        "M8 13h5",
     )
 
-    val Sparkle: ImageVector = icon(
+    val Workbench: ImageVector = stroke(
+        "Workbench",
+        "M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z",
+        "M9 6V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1",
+        "M4 13h16",
+    )
+
+    val Tasks: ImageVector = stroke(
+        "Tasks",
+        "M9 6h11 M9 12h11 M9 18h11",
+        "M4 6h1.2 M4 12h1.2 M4 18h1.2",
+    )
+
+    val Settings: ImageVector = stroke(
+        "Settings",
+        "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z",
+        "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.6.68 1.04 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z",
+    )
+
+    val Grid: ImageVector = stroke(
+        "Grid",
+        "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+    )
+
+    val Sparkle: ImageVector = stroke(
         "Sparkle",
-        "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+        "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z",
     )
 
-    val Edit: ImageVector = icon(
+    val Edit: ImageVector = stroke(
         "Edit",
-        "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.995.995 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+        "M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17v3z",
+        "M13.5 6.5l3 3",
     )
 
-    val View: ImageVector = icon(
+    val View: ImageVector = stroke(
         "View",
-        "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+        "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z",
+        "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z",
     )
 
-    val Globe: ImageVector = icon(
+    val Globe: ImageVector = stroke(
         "Globe",
-        "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56c1.84.63 3.37 1.9 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.66-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z",
+        "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z",
+        "M3 12h18",
+        "M12 3c2.5 2.5 2.5 15.5 0 18",
+        "M12 3c-2.5 2.5-2.5 15.5 0 18",
     )
 
-    val Terminal: ImageVector = icon(
+    val Terminal: ImageVector = stroke(
         "Terminal",
-        "M20 4H4c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z",
+        "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+        "M7 9l3 3-3 3",
+        "M13 15h4",
     )
 
-    val Tool: ImageVector = icon(
+    val Tool: ImageVector = stroke(
         "Tool",
-        "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
+        "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z",
     )
 
-    val Agent: ImageVector = icon(
+    val Agent: ImageVector = stroke(
         "Agent",
-        "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+        "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+        "M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6",
     )
 
-    val Skill: ImageVector = icon(
+    val Skill: ImageVector = stroke(
         "Skill",
-        "M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z",
+        "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+        "M4 19.5A2.5 2.5 0 0 1 6.5 17H20",
     )
 
-    private fun icon(name: String, path: String): ImageVector =
+    val Check: ImageVector = stroke("Check", "M5 12.5l4.5 4.5L19 7", width = 2.2f)
+
+    val Alert: ImageVector = stroke(
+        "Alert",
+        "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z",
+        "M12 8v5",
+        "M12 16.5h.01",
+    )
+
+    val Inbox: ImageVector = stroke(
+        "Inbox",
+        "M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5z",
+        "M4 13h4l1.5 2h5L16 13h4",
+    )
+
+    val Link: ImageVector = stroke(
+        "Link",
+        "M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1",
+        "M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1",
+    )
+
+    val Calendar: ImageVector = stroke(
+        "Calendar",
+        "M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+        "M4 10h16",
+        "M8 3v4",
+        "M16 3v4",
+    )
+
+    val Tune: ImageVector = stroke(
+        "Tune",
+        "M4 7h10 M18 7h2 M4 17h4 M12 17h8",
+        "M16 5a2 2 0 1 0 0 4a2 2 0 0 0 0-4z",
+        "M10 15a2 2 0 1 0 0 4a2 2 0 0 0 0-4z",
+    )
+
+    val Play: ImageVector = filled(
+        "Play",
+        "M8 5.14v13.72a.8.8 0 0 0 1.22.68l11.02-6.86a.8.8 0 0 0 0-1.36L9.22 4.46A.8.8 0 0 0 8 5.14z",
+    )
+
+    /** Морковка по образцу: оранжевый корнеплод, розовый кончик, зелёная ботва, наклон вправо-вниз. */
+    val Carrot: ImageVector = ImageVector.Builder(
+        name = "Carrot",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            addPathNodes("M14.3 8.8 C13.4 6.4 13.6 3.9 15.2 2.3 C16.8 3.7 17.3 6.1 16.3 8.8 Z"),
+            fill = SolidColor(Color(0xFF5DBB46)),
+        )
+        addPath(
+            addPathNodes("M15.6 9.0 C16.6 6.7 18.5 5.1 20.7 5.0 C20.8 7.2 19.4 9.3 17.0 10.0 Z"),
+            fill = SolidColor(Color(0xFF4BA83C)),
+        )
+        addPath(
+            addPathNodes("M15.0 7.4 C17.2 8.5 17.8 11.1 16.4 13.2 C13.6 16.9 9.5 20.7 5.3 22.3 C4.4 22.6 3.5 21.7 3.9 20.8 C5.7 17.0 8.5 12.4 11.7 9.2 C12.7 8.1 14.1 7.1 15.0 7.4 Z"),
+            fill = SolidColor(Color(0xFFF58A2B)),
+        )
+        addPath(
+            addPathNodes("M5.7 21.5 C5.2 21.7 4.7 21.4 4.6 20.9 C4.9 19.8 5.6 18.6 6.4 17.5 C7.3 17.4 8.1 16.9 8.9 16.3 C9.9 15.5 11.0 15.0 12.2 14.8 C10.5 17.0 8.2 19.4 5.7 21.5 Z"),
+            fill = SolidColor(Color(0xFFF1706A)),
+        )
+        addPath(
+            addPathNodes("M14.9 9.1 C15.0 6.7 16.2 4.8 18.0 3.7 C18.9 5.6 18.4 7.9 16.8 9.7 Z"),
+            fill = SolidColor(Color(0xFF7BCB52)),
+        )
+        addPath(
+            addPathNodes("M11.0 10.6 C10.0 11.8 9.0 13.1 8.2 14.5"),
+            fill = null,
+            stroke = SolidColor(Color(0xFFFFB35C)),
+            strokeLineWidth = 1.1f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        addPath(
+            addPathNodes("M12.4 12.0 L13.2 12.8 M10.2 13.8 L11.0 14.6 M8.0 15.8 L8.8 16.6"),
+            fill = null,
+            stroke = SolidColor(Color(0xFFD96A1A)),
+            strokeLineWidth = 1.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }.build()
+
+    private fun stroke(name: String, vararg paths: String, width: Float = 2f): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            paths.forEach { path ->
+                addPath(
+                    pathData = addPathNodes(path),
+                    fill = null,
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = width,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+
+    private fun filled(name: String, path: String): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,

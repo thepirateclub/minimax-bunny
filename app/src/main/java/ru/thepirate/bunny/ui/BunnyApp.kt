@@ -3,34 +3,46 @@ package ru.thepirate.bunny.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -55,6 +67,7 @@ object Routes {
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
     const val REMOTE_CONTROL = "settings/remote_control"
+    const val ICON_CHECK = "settings/icon_check"
     const val RC_SESSION = "settings/remote_control/session/{sessionId}"
     const val CHATS = "chat/list"
     const val ARG_SESSION_ID = "sessionId"
@@ -62,14 +75,19 @@ object Routes {
     fun rcSession(sessionId: String): String = "settings/remote_control/session/${Uri.encode(sessionId)}"
 }
 
-private data class TopLevelItem(val route: String, @param:StringRes val titleRes: Int)
+private data class TopLevelItem(
+    val route: String,
+    @param:StringRes val titleRes: Int,
+    val icon: ImageVector,
+    val colorIcon: Boolean = false,
+)
 
 private val topLevelItems = listOf(
-    TopLevelItem(Routes.CHAT, R.string.nav_bunny),
-    TopLevelItem(Routes.CHATS, R.string.chats_title),
-    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench),
-    TopLevelItem(Routes.TASKS, R.string.nav_tasks),
-    TopLevelItem(Routes.SETTINGS, R.string.nav_settings),
+    TopLevelItem(Routes.CHAT, R.string.nav_bunny, ChatIcons.Carrot, colorIcon = true),
+    TopLevelItem(Routes.CHATS, R.string.chats_title, ChatIcons.Chats),
+    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, ChatIcons.Workbench),
+    TopLevelItem(Routes.TASKS, R.string.nav_tasks, ChatIcons.Tasks),
+    TopLevelItem(Routes.SETTINGS, R.string.nav_settings, ChatIcons.Settings),
 )
 
 @StringRes
@@ -84,6 +102,7 @@ private fun titleFor(route: String): Int = when (route) {
     Routes.TASK_MODEL -> R.string.settings_task_model
     Routes.SCHEDULE_TASK -> R.string.settings_schedule_task
     Routes.REMOTE_CONTROL -> R.string.settings_remote_control
+    Routes.ICON_CHECK -> R.string.icon_check_title
     else -> R.string.app_name
 }
 
@@ -118,16 +137,43 @@ fun BunnyApp() {
         gesturesEnabled = isTopLevel,
         drawerContent = {
             ModalDrawerSheet {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
+                Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                )
-                HorizontalDivider()
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ChatIcons.Carrot,
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                        tint = Color.Unspecified,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.drawer_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(8.dp))
                 topLevelItems.forEach { item ->
                     NavigationDrawerItem(
-                        label = { Text(stringResource(item.titleRes)) },
+                        label = {
+                            Text(
+                                text = stringResource(item.titleRes),
+                                fontWeight = if (currentRoute == item.route) {
+                                    androidx.compose.ui.text.font.FontWeight.SemiBold
+                                } else {
+                                    androidx.compose.ui.text.font.FontWeight.Normal
+                                },
+                            )
+                        },
                         selected = currentRoute == item.route,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -140,12 +186,19 @@ fun BunnyApp() {
                             }
                         },
                         icon = {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .background(LocalContentColor.current, CircleShape),
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = if (item.colorIcon) Color.Unspecified else androidx.compose.material3.LocalContentColor.current,
                             )
                         },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
@@ -153,9 +206,28 @@ fun BunnyApp() {
         },
     ) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text(screenTitle) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        scrolledContainerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    title = {
+                        AnimatedContent(
+                            targetState = screenTitle,
+                            transitionSpec = {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                            },
+                            label = "screenTitle",
+                        ) { title ->
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
                     navigationIcon = {
                         if (isTopLevel) {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -166,7 +238,10 @@ fun BunnyApp() {
                             }
                         } else {
                             IconButton(onClick = { navController.navigateUp() }) {
-                                Text("\u2190", style = MaterialTheme.typography.titleLarge)
+                                Icon(
+                                    imageVector = ChatIcons.Back,
+                                    contentDescription = stringResource(R.string.nav_back),
+                                )
                             }
                         }
                     },
@@ -177,6 +252,16 @@ fun BunnyApp() {
                 navController = navController,
                 startDestination = Routes.CHAT,
                 modifier = Modifier.padding(innerPadding),
+                enterTransition = {
+                    fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 16 }
+                },
+                exitTransition = { fadeOut(tween(160)) },
+                popEnterTransition = {
+                    fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 16 }
+                },
+                popExitTransition = {
+                    fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 16 }
+                },
             ) {
                 composable(Routes.CHAT) {
                     ChatScreen(controller = controller)
@@ -188,24 +273,35 @@ fun BunnyApp() {
                         onSessionExpired = backToLogin,
                     )
                 }
-                composable(Routes.WORKBENCH) { EmptyScreen() }
-                composable(Routes.TASKS) { EmptyScreen() }
+                composable(Routes.WORKBENCH) {
+                    EmptyScreen(ChatIcons.Workbench, R.string.workbench_empty_title, R.string.workbench_empty_message)
+                }
+                composable(Routes.TASKS) {
+                    EmptyScreen(ChatIcons.Tasks, R.string.tasks_empty_title, R.string.tasks_empty_message)
+                }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         controller = controller,
                         onOpen = { route -> navController.navigate(route) },
                     )
                 }
-                composable(Routes.MODEL_MODE) { EmptyScreen() }
+                composable(Routes.MODEL_MODE) {
+                    EmptyScreen(ChatIcons.Tune, R.string.model_mode_empty_title, R.string.model_mode_empty_message)
+                }
                 composable(Routes.BUNNY_ASSISTANT_MODEL) {
                     ModelSettingsScreen(controller, ModelTarget.ASSISTANT)
                 }
                 composable(Routes.TASK_MODEL) {
                     ModelSettingsScreen(controller, ModelTarget.TASK)
                 }
-                composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
+                composable(Routes.SCHEDULE_TASK) {
+                    EmptyScreen(ChatIcons.Calendar, R.string.schedule_empty_title, R.string.schedule_empty_message)
+                }
                 composable(Routes.REMOTE_CONTROL) {
                     RemoteControlScreen(controller = controller)
+                }
+                composable(Routes.ICON_CHECK) {
+                    IconCheckScreen()
                 }
                 composable(
                     route = Routes.RC_SESSION,

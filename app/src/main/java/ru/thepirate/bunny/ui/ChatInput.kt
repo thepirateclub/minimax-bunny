@@ -1,8 +1,15 @@
 package ru.thepirate.bunny.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +58,15 @@ fun ChatInputBar(
 ) {
     val canSend = enabled && state.draft.isNotBlank() && !state.sending
     val send: () -> Unit = { if (canSend) chat.sendMessage(key, sessionId) }
+    val borderColor by animateColorAsState(
+        targetValue = if (state.draft.isNotBlank()) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(200),
+        label = "inputBorder",
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
@@ -58,7 +74,8 @@ fun ChatInputBar(
                 .padding(horizontal = 12.dp),
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 1.dp,
         ) {
             Column(modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)) {
                 BasicTextField(
@@ -134,6 +151,9 @@ private fun NewChatMenu(enabled: Boolean, onNewChat: () -> Unit) {
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.chat_new_chat)) },
+                leadingIcon = {
+                    Icon(ChatIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
                 onClick = {
                     expanded = false
                     onNewChat()
@@ -154,7 +174,7 @@ private fun RoundIconButton(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .bouncyClickable(enabled = enabled, scaleDown = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -178,29 +198,46 @@ private fun SendStopButton(
     onStop: () -> Unit,
 ) {
     val active = sending || canSend
-    val background = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-    }
-    val tint = if (active) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-    }
+    val background by animateColorAsState(
+        targetValue = if (active) {
+            if (sending) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        },
+        animationSpec = tween(220),
+        label = "sendBackground",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (active) {
+            if (sending) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        },
+        animationSpec = tween(220),
+        label = "sendTint",
+    )
     Box(
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
             .background(background)
-            .clickable(enabled = active) { if (sending) onStop() else onSend() },
+            .bouncyClickable(enabled = active, scaleDown = 0.88f) { if (sending) onStop() else onSend() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (sending) ChatIcons.Stop else ChatIcons.ArrowUp,
-            contentDescription = stringResource(if (sending) R.string.chat_stop else R.string.chat_send),
-            modifier = Modifier.size(if (sending) 16.dp else 20.dp),
-            tint = tint,
-        )
+        AnimatedContent(
+            targetState = sending,
+            transitionSpec = {
+                (fadeIn(tween(140)) + scaleIn(initialScale = 0.7f)) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(targetScale = 0.7f))
+            },
+            label = "sendStopIcon",
+        ) { isSending ->
+            Icon(
+                imageVector = if (isSending) ChatIcons.Stop else ChatIcons.ArrowUp,
+                contentDescription = stringResource(if (isSending) R.string.chat_stop else R.string.chat_send),
+                modifier = Modifier.size(if (isSending) 16.dp else 20.dp),
+                tint = tint,
+            )
+        }
     }
 }

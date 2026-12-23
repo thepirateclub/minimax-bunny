@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -245,11 +246,15 @@ private fun MainChatWizard(
 private fun ConnectedPcScreen(pc: RcDeviceBinding) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.rc_wizard_success_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon = ChatIcons.Check, size = 34.dp, iconSize = 18.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.rc_wizard_success_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.rc_wizard_success_message),
@@ -257,24 +262,32 @@ private fun ConnectedPcScreen(pc: RcDeviceBinding) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(20.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
-                    style = MaterialTheme.typography.titleLarge,
+        BunnyCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(
+                    icon = ChatIcons.Workbench,
+                    size = 42.dp,
+                    iconSize = 20.dp,
                 )
-                Spacer(Modifier.height(8.dp))
-                PcStatusLine(pc)
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = when (pc.online) {
-                        false -> stringResource(R.string.rc_wizard_pc_caption_offline)
-                        else -> stringResource(R.string.rc_wizard_pc_caption_online)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    PcStatusLine(pc)
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = when (pc.online) {
+                    false -> stringResource(R.string.rc_wizard_pc_caption_offline)
+                    else -> stringResource(R.string.rc_wizard_pc_caption_online)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -447,15 +460,11 @@ private fun StepMarker(number: Int, status: StepStatus) {
             .background(background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = when (status) {
-                StepStatus.Done -> "\u2713"
-                StepStatus.Failed -> "!"
-                else -> number.toString()
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = foreground,
-        )
+        when (status) {
+            StepStatus.Done -> Icon(ChatIcons.Check, null, Modifier.size(13.dp), tint = foreground)
+            StepStatus.Failed -> Icon(ChatIcons.Close, null, Modifier.size(12.dp), tint = foreground)
+            else -> Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = foreground)
+        }
     }
 }
 

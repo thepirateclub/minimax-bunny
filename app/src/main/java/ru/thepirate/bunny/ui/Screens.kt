@@ -1,30 +1,55 @@
 package ru.thepirate.bunny.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 
 private data class SettingsItem(
     val titleRes: Int,
+    val icon: ImageVector,
     val route: String,
-    val value: String? = null,
-    val showsModel: Boolean = false,
+    val subtitle: String? = null,
+    val subtitleRes: Int? = null,
+    val colorIcon: Boolean = false,
 )
 
+private data class SettingsSection(val titleRes: Int, val items: List<SettingsItem>)
+
 @Composable
-fun EmptyScreen() {
-    Surface(modifier = Modifier.fillMaxSize()) {}
+fun EmptyScreen(icon: ImageVector, titleRes: Int, messageRes: Int) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        EmptyState(
+            icon = icon,
+            title = stringResource(titleRes),
+            message = stringResource(messageRes),
+        )
+    }
 }
 
 @Composable
@@ -33,40 +58,132 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
         if (controller.authState is AuthUiState.LoggedIn) controller.models.ensureLoaded()
     }
     val models = controller.models.state
-    val items = listOf(
-        SettingsItem(R.string.settings_model_mode, Routes.MODEL_MODE),
-        SettingsItem(
-            titleRes = R.string.settings_bunny_assistant_model,
-            route = Routes.BUNNY_ASSISTANT_MODEL,
-            value = models.assistant?.displayName,
-            showsModel = true,
+    val sections = listOf(
+        SettingsSection(
+            R.string.settings_section_models,
+            listOf(
+                SettingsItem(
+                    titleRes = R.string.settings_model_mode,
+                    icon = ChatIcons.Tune,
+                    route = Routes.MODEL_MODE,
+                    subtitleRes = R.string.settings_model_mode_subtitle,
+                ),
+                SettingsItem(
+                    titleRes = R.string.settings_bunny_assistant_model,
+                    icon = ChatIcons.Carrot,
+                    route = Routes.BUNNY_ASSISTANT_MODEL,
+                    subtitle = models.assistant?.displayName,
+                    subtitleRes = R.string.chat_model_default,
+                    colorIcon = true,
+                ),
+                SettingsItem(
+                    titleRes = R.string.settings_task_model,
+                    icon = ChatIcons.Sparkle,
+                    route = Routes.TASK_MODEL,
+                    subtitle = models.task?.displayName,
+                    subtitleRes = R.string.chat_model_default,
+                ),
+            ),
         ),
-        SettingsItem(
-            titleRes = R.string.settings_task_model,
-            route = Routes.TASK_MODEL,
-            value = models.task?.displayName,
-            showsModel = true,
+        SettingsSection(
+            R.string.settings_section_tasks,
+            listOf(
+                SettingsItem(
+                    titleRes = R.string.settings_schedule_task,
+                    icon = ChatIcons.Calendar,
+                    route = Routes.SCHEDULE_TASK,
+                    subtitleRes = R.string.settings_schedule_task_subtitle,
+                ),
+            ),
         ),
-        SettingsItem(R.string.settings_schedule_task, Routes.SCHEDULE_TASK),
-        SettingsItem(R.string.settings_remote_control, Routes.REMOTE_CONTROL),
+        SettingsSection(
+            R.string.settings_section_connection,
+            listOf(
+                SettingsItem(
+                    titleRes = R.string.settings_remote_control,
+                    icon = ChatIcons.Link,
+                    route = Routes.REMOTE_CONTROL,
+                    subtitleRes = R.string.settings_remote_control_subtitle,
+                ),
+            ),
+        ),
+        SettingsSection(
+            R.string.settings_section_interface,
+            listOf(
+                SettingsItem(
+                    titleRes = R.string.settings_icon_check,
+                    icon = ChatIcons.Grid,
+                    route = Routes.ICON_CHECK,
+                    subtitleRes = R.string.settings_icon_check_subtitle,
+                ),
+            ),
+        ),
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        items.forEachIndexed { index, item ->
-            ListItem(
-                headlineContent = { Text(stringResource(item.titleRes)) },
-                supportingContent = if (item.showsModel) {
-                    {
-                        Text(item.value ?: stringResource(R.string.chat_model_default))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        sections.forEach { section ->
+            SectionTitle(stringResource(section.titleRes))
+            BunnyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
+                section.items.forEachIndexed { index, item ->
+                    SettingsRow(item = item, onClick = { onOpen(item.route) })
+                    if (index < section.items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 66.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
                     }
-                } else {
-                    null
-                },
-                modifier = Modifier.clickable { onOpen(item.route) },
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(
+            icon = item.icon,
+            size = 40.dp,
+            iconSize = 20.dp,
+            colorIcon = item.colorIcon,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(item.titleRes),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
             )
-            if (index < items.lastIndex) {
-                HorizontalDivider()
+            val subtitle = item.subtitle ?: item.subtitleRes?.let { stringResource(it) }
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
+        Icon(
+            imageVector = ChatIcons.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,13 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
+import ru.thepirate.bunny.data.ReplyStats
 import ru.thepirate.bunny.data.UiError
 
 /** Переписка с Bunny: общий облачный чат, старый облачный чат или диалог на ПК. */
@@ -70,6 +67,15 @@ fun ConversationScreen(
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
+    val context = LocalContext.current
+    LaunchedEffect(state.messages) {
+        state.messages.forEach { message ->
+            val duration = message.durationMs
+            if (message.role == "assistant" && !message.streaming && duration != null) {
+                ReplyStats.recordOnce(context, message.id, duration)
+            }
+        }
+    }
     val historyLoading = sessionId != null && !state.historyLoaded &&
         state.historyError == null && state.messages.isEmpty()
     val historyReady = sessionId == null || (state.historyLoaded && state.sessionId == sessionId)
@@ -82,7 +88,10 @@ fun ConversationScreen(
             val historyError = state.historyError
             when {
                 historyLoading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    LoadingState(
+                        text = stringResource(R.string.chat_loading_history),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
 
                 sessionId != null && historyError != null &&
@@ -97,14 +106,20 @@ fun ConversationScreen(
                 }
 
                 state.messages.isEmpty() && !state.sending -> {
-                    val textRes = if (sessionId != null) R.string.messages_empty else R.string.chat_empty_title
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(textRes),
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
+                    if (sessionId != null) {
+                        EmptyState(
+                            icon = ChatIcons.Chats,
+                            title = stringResource(R.string.messages_empty_title),
+                            message = stringResource(R.string.messages_empty_message),
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    } else {
+                        EmptyState(
+                            icon = ChatIcons.Carrot,
+                            title = stringResource(R.string.chat_empty_title),
+                            message = stringResource(R.string.chat_empty_message),
+                            modifier = Modifier.align(Alignment.Center),
+                            colorIcon = true,
                         )
                     }
                 }
@@ -171,6 +186,7 @@ private fun MessageList(
                     precedingUser != null &&
                     !state.sending,
                 onRegenerate = { chat.regenerate(key, message.id) },
+                modifier = Modifier.animateItem(),
             )
         }
         if (showOlder) {
@@ -186,17 +202,18 @@ private fun MessageItem(
     message: ChatMessage,
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (message.role == "user") {
-        UserBubble(message)
+        UserBubble(message, modifier)
     } else {
-        AssistantMessage(message, canRegenerate, onRegenerate)
+        AssistantMessage(message, canRegenerate, onRegenerate, modifier)
     }
 }
 
 @Composable
-private fun UserBubble(message: ChatMessage) {
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -222,9 +239,10 @@ private fun AssistantMessage(
     message: ChatMessage,
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val summaries = actionSummaries(message)
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         summaries.forEach { summary ->
             Row(
                 modifier = Modifier
@@ -244,7 +262,7 @@ private fun AssistantMessage(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         }
@@ -258,21 +276,10 @@ private fun AssistantMessage(
             }
         }
         if (message.streaming) {
-            Row(
-                modifier = Modifier.padding(
-                    top = if (message.content.isNotBlank() || summaries.isNotEmpty()) 8.dp else 0.dp,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                if (message.content.isBlank() && summaries.isEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.chat_waiting),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (message.content.isBlank() && summaries.isEmpty()) {
+                BunnyWaitCard(message = message, modifier = Modifier.padding(top = 4.dp))
+            } else {
+                BunnyTypingRow(message = message)
             }
         } else if (message.content.isNotBlank() || summaries.isNotEmpty()) {
             AssistantActions(message, canRegenerate, onRegenerate)
@@ -336,7 +343,7 @@ private fun ActionIconButton(icon: ImageVector, description: String, onClick: ()
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .bouncyClickable(scaleDown = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -356,42 +363,28 @@ private fun HistoryError(
     error: UiError,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(text = errorText(error), textAlign = TextAlign.Center)
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = { chat.loadHistory(key, sessionId) }) {
-            Text(stringResource(R.string.chat_retry))
-        }
-    }
+    ErrorState(
+        message = errorText(error),
+        modifier = modifier,
+        retryLabel = stringResource(R.string.chat_retry),
+        onRetry = { chat.loadHistory(key, sessionId) },
+    )
 }
 
 @Composable
 private fun SendErrorBar(chat: ChatUiController, key: String, state: ConversationState) {
-    val error = state.sendError
-    if (error != null) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = errorText(error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-            if (state.failedUserText != null && !state.sending) {
-                TextButton(
-                    onClick = { chat.retry(key) },
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                ) {
-                    Text(stringResource(R.string.chat_retry))
-                }
-            }
-        }
-    }
+    val error = state.sendError ?: return
+    val canRetry = state.failedUserText != null && !state.sending
+    InlineError(
+        message = errorText(error),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        actionLabel = if (canRetry) stringResource(R.string.chat_retry) else null,
+        onAction = if (canRetry) {
+            { chat.retry(key) }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable
@@ -405,25 +398,31 @@ private fun OlderRow(chat: ChatUiController, key: String, sessionId: String, sta
         when {
             state.loadingOlder -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    TypingDots(dotSize = 5.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.messages_loading_older))
+                    Text(
+                        text = stringResource(R.string.messages_loading_older),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             state.olderError != null -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(errorText(state.olderError))
-                    TextButton(onClick = { chat.loadOlder(key, sessionId) }) {
-                        Text(stringResource(R.string.chat_retry))
-                    }
-                }
+                InlineError(
+                    message = errorText(state.olderError),
+                    actionLabel = stringResource(R.string.chat_retry),
+                    onAction = { chat.loadOlder(key, sessionId) },
+                )
             }
 
             state.hasMore -> {
-                TextButton(onClick = { chat.loadOlder(key, sessionId) }) {
-                    Text(stringResource(R.string.messages_load_older))
-                }
+                BunnyButton(
+                    text = stringResource(R.string.messages_load_older),
+                    onClick = { chat.loadOlder(key, sessionId) },
+                    primary = false,
+                    compact = true,
+                )
             }
         }
     }

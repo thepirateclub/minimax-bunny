@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,97 +62,123 @@ private fun LoginPane(controller: BunnyController) {
     ) {
         when (state) {
             AuthUiState.LoggedOut -> {
+                IconBadge(
+                    icon = ChatIcons.Carrot,
+                    size = 104.dp,
+                    iconSize = 58.dp,
+                    background = MaterialTheme.colorScheme.primaryContainer,
+                    colorIcon = true,
+                )
+                Spacer(Modifier.height(26.dp))
                 Text(
                     text = stringResource(R.string.sign_in_title),
                     style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.sign_in_description),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = { controller.startLogin() }) {
-                    Text(stringResource(R.string.sign_in_button))
-                }
+                Spacer(Modifier.height(26.dp))
+                BunnyButton(
+                    text = stringResource(R.string.sign_in_button),
+                    onClick = { controller.startLogin() },
+                    icon = ChatIcons.Link,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             AuthUiState.Starting -> {
-                CircularProgressIndicator()
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.sign_in_requesting))
+                LoadingState(text = stringResource(R.string.sign_in_requesting))
             }
 
             is AuthUiState.Waiting -> {
                 val device = state.device
                 val link = device.verificationUriComplete?.takeIf { it.isNotBlank() } ?: device.verificationUri
+                IconBadge(
+                    icon = ChatIcons.Link,
+                    size = 72.dp,
+                    iconSize = 32.dp,
+                )
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.sign_in_page_prompt),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
-                SelectionContainer {
-                    Text(
-                        text = device.userCode,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.sp,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                SelectionContainer {
-                    Text(
-                        text = device.verificationUri,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                BunnyCard(modifier = Modifier.fillMaxWidth()) {
+                    SelectionContainer {
+                        Text(
+                            text = device.userCode,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 4.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SelectionContainer {
+                        Text(
+                            text = device.verificationUri,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                    try {
-                        context.startActivity(intent)
-                    } catch (e: ActivityNotFoundException) {
-                        // Браузер не найден: ссылку можно скопировать кнопкой ниже.
-                    }
-                }) {
-                    Text(stringResource(R.string.sign_in_open_browser))
-                }
+                BunnyButton(
+                    text = stringResource(R.string.sign_in_open_browser),
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                        try {
+                            context.startActivity(intent)
+                        } catch (e: ActivityNotFoundException) {
+                            // Браузер не найден: ссылку можно скопировать кнопкой ниже.
+                        }
+                    },
+                    icon = ChatIcons.Link,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("sign-in link", link))
-                    Toast.makeText(context, R.string.sign_in_link_copied, Toast.LENGTH_SHORT).show()
-                }) {
-                    Text(stringResource(R.string.sign_in_copy_link))
-                }
+                BunnyButton(
+                    text = stringResource(R.string.sign_in_copy_link),
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("sign-in link", link))
+                        Toast.makeText(context, R.string.sign_in_link_copied, Toast.LENGTH_SHORT).show()
+                    },
+                    icon = ChatIcons.Copy,
+                    primary = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
+                    TypingDots()
+                    Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.sign_in_waiting), style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 TextButton(onClick = { controller.cancelLogin() }) {
                     Text(stringResource(R.string.sign_in_cancel))
                 }
             }
 
             is AuthUiState.Failed -> {
-                Text(
-                    text = errorText(state.error),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
+                ErrorState(
+                    message = errorText(state.error),
+                    retryLabel = stringResource(R.string.sign_in_retry),
+                    onRetry = { controller.startLogin() },
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = { controller.startLogin() }) {
-                    Text(stringResource(R.string.sign_in_retry))
-                }
-                Spacer(Modifier.height(4.dp))
                 TextButton(onClick = { controller.cancelLogin() }) {
                     Text(stringResource(R.string.sign_in_cancel))
                 }

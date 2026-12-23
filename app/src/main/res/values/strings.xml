@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MiniMax Bunny</string>
-    <string name="nav_bunny">Bunny 🥕</string>
+    <string name="nav_bunny">Bunny</string>
     <string name="title_bunny">Bunny</string>
     <string name="nav_workbench">Workbench</string>
     <string name="nav_tasks">Tasks</string>
@@ -131,4 +131,80 @@
     <string name="models_empty">No models available.</string>
     <string name="models_note">Applies to Bunny cloud chats. PC chats keep the model set on the PC.</string>
     <string name="models_current">Current: %1$s</string>
+
+    <string name="nav_back">Back</string>
+    <string name="nav_icon_check">Icon check</string>
+    <string name="drawer_subtitle">Your bunny helper</string>
+    <string name="settings_section_models">Models</string>
+    <string name="settings_section_tasks">Tasks</string>
+    <string name="settings_section_connection">Connection</string>
+    <string name="settings_section_interface">Interface</string>
+    <string name="settings_model_mode_subtitle">How Bunny picks a model</string>
+    <string name="settings_schedule_task_subtitle">Planned tasks</string>
+    <string name="settings_remote_control_subtitle">Pair a PC and connect the main chat</string>
+    <string name="settings_icon_check">Icon check</string>
+    <string name="settings_icon_check_subtitle">All icons and states at real sizes</string>
+
+    <string name="workbench_empty_title">Workbench</string>
+    <string name="workbench_empty_message">Bunny tools and files will appear here soon.</string>
+    <string name="tasks_empty_title">Tasks</string>
+    <string name="tasks_empty_message">Tasks that Bunny runs for you will appear here soon.</string>
+    <string name="model_mode_empty_title">Model mode</string>
+    <string name="model_mode_empty_message">Model mode settings will appear here soon.</string>
+    <string name="schedule_empty_title">Schedule task</string>
+    <string name="schedule_empty_message">Scheduled tasks will appear here soon.</string>
+
+    <string name="chat_empty_message">Write what you need in simple words. Bunny will do the rest.</string>
+    <string name="messages_empty_title">No messages in this chat yet</string>
+    <string name="messages_empty_message">Send a message to continue this chat.</string>
+    <string name="chat_loading_history">Loading messages…</string>
+
+    <string name="chat_wait_reading">Bunny is reading your message…</string>
+    <string name="chat_wait_thinking">Bunny is thinking about the answer…</string>
+    <string name="chat_wait_working">Bunny is working on your task…</string>
+    <string name="chat_wait_composing">Bunny is putting the answer together…</string>
+    <string name="chat_wait_still_working">Still working. Some tasks take a little longer.</string>
+    <string name="chat_wait_typing">Bunny is typing…</string>
+    <string name="chat_wait_elapsed">%1$s elapsed</string>
+    <string name="chat_wait_average">Average reply time: %1$s</string>
+    <string name="chat_wait_average_unknown">Average reply time appears after the first reply</string>
+    <string name="chat_wait_separator">" · "</string>
+
+    <string name="chat_game_offer_title">Waiting a bit longer?</string>
+    <string name="chat_game_offer_text">Play a quick game with a carrot while Bunny finishes. The answer will appear on its own.</string>
+    <string name="chat_game_play">Play</string>
+    <string name="chat_game_dismiss">Not now</string>
+    <string name="chat_game_title">Catch the carrot</string>
+    <string name="chat_game_hint">Tap the carrot before it jumps to another cell.</string>
+    <string name="chat_game_score">Score: %1$d</string>
+    <string name="chat_game_time">%1$d s</string>
+    <string name="chat_game_finished">Nice! Score: %1$d</string>
+    <string name="chat_game_best">Best: %1$d</string>
+    <string name="chat_game_again">Play again</string>
+    <string name="chat_game_close">Close</string>
+    <string name="chat_game_carrot">Carrot</string>
+
+    <string name="icon_check_title">Icon check</string>
+    <string name="icon_check_hint">Every icon on the real surface background. Check edges, thickness and alignment.</string>
+    <string name="icon_check_section_menu">Menu and navigation · 24 dp</string>
+    <string name="icon_check_section_actions">Buttons and actions · 20 dp</string>
+    <string name="icon_check_section_activity">Bunny activity · 16 dp</string>
+    <string name="icon_check_section_sizes">Sizes on real background</string>
+    <string name="icon_check_section_carrot">Carrot</string>
+    <string name="icon_check_section_states">States preview</string>
+    <string name="icon_check_empty_title">Nothing here yet</string>
+    <string name="icon_check_empty_text">This is how an empty screen looks.</string>
+    <string name="icon_check_error_title">Could not load</string>
+    <string name="icon_check_error_text">Check the connection and try again.</string>
+    <string name="icon_check_retry">Try again</string>
+    <string name="icon_check_demo_wait">Waiting state · demo at 24 s</string>
+    <string name="icon_check_bg_surface">Surface</string>
+    <string name="icon_check_bg_variant">Variant</string>
+    <string name="icon_check_bg_primary">Primary</string>
+    <string name="error_title">Something went wrong</string>
+    <string name="models_locked_title">Sign in required</string>
+
+    <string name="chats_loading">Loading chats from the PC…</string>
+    <string name="chats_empty_title">No chats on the PC yet</string>
+    <string name="chats_empty_message">Pair a PC in Settings, then the chats from the PC will appear here.</string>
 </resources>
