@@ -135,6 +135,8 @@
     <string name="rc_wizard_start">Начать проверку</string>
     <string name="rc_wizard_sessions_failed">Не удалось загрузить диалоги с компьютера. %1$s</string>
     <string name="rc_wizard_success_title">Всё готово</string>
+    <string name="rc_success_connection">Телефон подключён</string>
+    <string name="rc_success_write_bunny">Написать Bunny</string>
     <string name="rc_main_error_notarget">На компьютере нет диалогов, куда отправить проверку. Откройте любой диалог на компьютере и повторите попытку.</string>
     <string name="rc_main_error_timeout">Проверка не дождалась ответа Bunny. Убедитесь, что компьютер включён и приложение на нём работает, затем повторите попытку.</string>
     <string name="rc_main_error_nocode">В ответе Bunny нет кода проверки. Дождитесь, пока Bunny закончит ответ, и повторите попытку.</string>

@@ -349,7 +349,15 @@ fun BunnyApp() {
                     EmptyScreen(ChatIcons.Calendar, R.string.schedule_empty_title, R.string.schedule_empty_message)
                 }
                 composable(Routes.REMOTE_CONTROL) {
-                    RemoteControlScreen(controller = controller)
+                    RemoteControlScreen(
+                        controller = controller,
+                        onOpenMainDialog = {
+                            navController.navigate(RcSuccessDestination.MAIN_DIALOG) {
+                                popUpTo(Routes.CHAT) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
                 }
                 composable(Routes.ICON_CHECK) {
                     IconCheckScreen()

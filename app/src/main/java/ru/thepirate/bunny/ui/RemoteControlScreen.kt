@@ -50,7 +50,7 @@ import ru.thepirate.bunny.data.stage
 
 /** Связь телефона с ПК по 4-значному коду Remote Control и мастер подключения главного чата. */
 @Composable
-fun RemoteControlScreen(controller: BunnyController) {
+fun RemoteControlScreen(controller: BunnyController, onOpenMainDialog: () -> Unit = {}) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
     if (!loggedIn) {
         Box(Modifier.fillMaxSize())
@@ -93,7 +93,12 @@ fun RemoteControlScreen(controller: BunnyController) {
             }
             confirmed && pc != null -> {
                 item(key = "wizard-done") {
-                    ConnectedPcScreen(status = status, onAction = onStatusAction)
+                    ConnectedPcScreen(
+                        pc = pc,
+                        status = status,
+                        onAction = onStatusAction,
+                        onWriteBunny = onOpenMainDialog,
+                    )
                 }
             }
             else -> {
@@ -239,30 +244,6 @@ private fun MainChatWizard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ConnectedPcScreen(status: PcStatus, onAction: (PcStatusAction) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (status == PcStatus.Connected) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(icon = ChatIcons.Check, size = 34.dp, iconSize = 18.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.rc_wizard_success_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        PcStatusCard(
-            status = status,
-            subject = stringResource(R.string.rc_pc_name),
-            onAction = onAction,
-        )
     }
 }
 
