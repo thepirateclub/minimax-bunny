@@ -53,7 +53,7 @@ fun ChatGameEasterEgg(
     gameOpen: Boolean = false,
     gameInWait: Boolean = false,
     noticeVisible: Boolean = false,
-    recentlyFinished: Boolean = false,
+    finishedSuppressUntil: Long = 0L,
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -103,11 +103,7 @@ fun ChatGameEasterEgg(
     LaunchedEffect(chatKey, waiting) {
         if (!waiting) waitDismissed = false
     }
-    LaunchedEffect(waiting, gameOpen, gameInWait) {
-        if (waitGameAutoClose(gameOpen, gameInWait, waiting)) {
-            onGameOpenChange(false, false)
-        }
-    }
+    val liveRecentlyFinished = finishedSuppressionActive(nowMs, finishedSuppressUntil)
     val suppressed = cooldownActive(nowMs, idleSuppressedUntil)
     val waitOffer = hostWaitGameOfferVisible(
         enabled = enabled,
@@ -117,8 +113,8 @@ fun ChatGameEasterEgg(
         dismissed = waitDismissed,
         gameOpen = gameOpen,
         noticeVisible = noticeVisible,
-        recentlyFinished = recentlyFinished,
-    ) && !gameOfferSuppressed(noticeVisible, recentlyFinished)
+        recentlyFinished = liveRecentlyFinished,
+    ) && !gameOfferSuppressed(noticeVisible, liveRecentlyFinished)
     val idleOffer = idleGameOfferVisible(
         enabled = enabled,
         idleSeconds = elapsedSecondsSince(nowMs, idleStartMs),
@@ -128,8 +124,8 @@ fun ChatGameEasterEgg(
         suppressed = suppressed,
         gameOpen = gameOpen,
         noticeVisible = noticeVisible,
-        recentlyFinished = recentlyFinished,
-    ) && !gameOfferSuppressed(noticeVisible, recentlyFinished)
+        recentlyFinished = liveRecentlyFinished,
+    ) && !gameOfferSuppressed(noticeVisible, liveRecentlyFinished)
     val offerVisible = gameOpen || waitOffer || idleOffer || noticeVisible
     AnimatedVisibility(
         visible = offerVisible,

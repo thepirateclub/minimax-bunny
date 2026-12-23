@@ -55,7 +55,7 @@ fun ChatInputBar(
     gameOpen: Boolean = false,
     gameInWait: Boolean = false,
     noticeVisible: Boolean = false,
-    recentlyFinished: Boolean = false,
+    finishedSuppressUntil: Long = 0L,
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
 ) {
     val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
@@ -77,7 +77,7 @@ fun ChatInputBar(
             gameOpen = gameOpen,
             gameInWait = gameInWait,
             noticeVisible = noticeVisible,
-            recentlyFinished = recentlyFinished,
+            finishedSuppressUntil = finishedSuppressUntil,
             onGameOpenChange = onGameOpenChange,
         )
         Surface(

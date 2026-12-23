@@ -135,6 +135,10 @@ class WaitExperienceTest {
         assertFalse("no-game success hides the notice", arrivalNoticeVisible(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false))
         assertFalse("historical success hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = false, preparing = false))
         assertFalse("empty success hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false, streaming = false, isLatest = true, preparing = false))
+        assertFalse("RC split update: streaming finished but sending still true is not finished", answerFinished(listOf(AnswerSnapshot("a1", "assistant", streaming = false, MessageOutcome.DONE, hasText = true)), sending = true))
+        assertTrue("cloud atomic finish: not sending and not streaming is finished", answerFinished(listOf(AnswerSnapshot("a1", "assistant", streaming = false, MessageOutcome.DONE, hasText = true)), sending = false))
+        assertFalse("streaming answer is not finished", answerFinished(listOf(AnswerSnapshot("a1", "assistant", streaming = true, null, hasText = false)), sending = false))
+        assertFalse("empty history has no finished answer", answerFinished(emptyList(), sending = false))
         assertFalse("streaming hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = true, isLatest = true, preparing = false))
         assertFalse("preparing hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = true))
         assertFalse("failed outcome hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.FAILED, hasText = true, streaming = false, isLatest = true, preparing = false))
@@ -142,12 +146,12 @@ class WaitExperienceTest {
         assertTrue("conversation captures the open flag before closing", conversation.contains("val wasGameOpen = gameOpen"))
         assertTrue(
             "conversation decides the notice from the captured flag",
-            conversation.contains("arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
+            conversation.contains("arrivalNoticeVisible(wasGameOpen && wasGameInWait, candidate?.outcome, candidate?.hasText ?: false, candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
         )
         assertFalse("notice must not use the reset flag", conversation.contains("arrivalNoticeVisible(gameOpen,"))
         val captureAt = conversation.indexOf("val wasGameOpen = gameOpen")
         val closeAt = conversation.indexOf("gameOpen = false")
-        val decideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen,")
+        val decideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen && wasGameInWait,")
         assertTrue("open flag captured before the game closes", captureAt >= 0 && closeAt > captureAt)
         assertTrue("decision made from the captured flag", decideAt > captureAt)
         assertEquals("notice latched exactly once", 1, countOccurrences(conversation, "arrivedNotice = true"))
@@ -157,8 +161,16 @@ class WaitExperienceTest {
         assertTrue("temporary notice auto-hides", conversation.contains("delay(ARRIVED_NOTICE_MS)") && conversation.contains("arrivedNotice = false"))
         assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
         assertTrue("owner passes the latch to the input host", conversation.contains("noticeVisible = arrivedNotice"))
-        assertTrue("owner passes the finish pause to the input host", conversation.contains("recentlyFinished = finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil)"))
+        assertTrue("owner passes the finish timestamp to the input host", conversation.contains("finishedSuppressUntil = finishedSuppressUntil"))
+        assertFalse("owner must not pass a stale one-shot pause flag", conversation.contains("recentlyFinished = finishedSuppressionActive"))
+        assertTrue("owner arms the pause after any finished answer", conversation.contains("finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())"))
+        val ownerText = conversation.substring(conversation.indexOf("LaunchedEffect(chatKey, snapshots)"))
+        assertFalse("no second game closer in assistant message", conversation.contains("finishWaitingGame(gameOpen)"))
+        assertTrue("pure finished-answer rule used by owner", conversation.contains("answerFinished(snapshots, state.sending)"))
         assertTrue("owner suppresses offers inside the message list too", conversation.contains("suppressGameOffer = arrivedNotice || finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil)"))
+        val waitCard = File(uiDir, "WaitCard.kt").readText()
+        assertTrue("wait card suppresses its own game panel when host shows the game", waitCard.contains("visible = gameOpen && !suppressGamePanel"))
+        assertTrue("conversation feeds the single host game into the wait card guard", conversation.contains("suppressGamePanel = gameOpen"))
         val rows = File(uiDir, "ConversationRows.kt").readText()
         assertTrue("owner is the only notice renderer in UI files", rows.isEmpty() || !rows.contains("AnswerArrivedNotice("))
     }

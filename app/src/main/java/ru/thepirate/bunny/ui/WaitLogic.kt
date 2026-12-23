@@ -152,3 +152,22 @@ fun nextStepsExpanded(currentlyExpanded: Boolean): Boolean = !currentlyExpanded
 
 /** Показывать ли блок шагов: только когда есть хотя бы один реальный шаг. */
 fun stepsBlockVisible(stepCount: Int): Boolean = stepCount > 0
+
+/** Завершён ли ответ: последнее сообщение помощника больше не стримится. */
+fun answerFinished(
+    messages: List<AnswerSnapshot>,
+    sending: Boolean,
+): Boolean {
+    if (sending) return false
+    val last = messages.lastOrNull { it.role == "assistant" } ?: return false
+    return !last.streaming
+}
+
+/** Снимок сообщения для чистых правил завершения ответа. */
+data class AnswerSnapshot(
+    val id: String,
+    val role: String,
+    val streaming: Boolean,
+    val outcome: MessageOutcome?,
+    val hasText: Boolean,
+)

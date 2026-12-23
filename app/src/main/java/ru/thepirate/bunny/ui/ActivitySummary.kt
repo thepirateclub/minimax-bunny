@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -220,14 +221,18 @@ fun ActivityLines(steps: List<ActivityStep>, modifier: Modifier = Modifier) {
  * что уже есть в [ActivityStep].
  */
 @Composable
-fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false) {
+fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false, expanded: Boolean? = null) {
     if (!stepsBlockVisible(steps.size)) return
     val collapsedByDefault = stepsCollapsedByDefault(steps.map { it.status })
-    var expanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
+    var localExpanded by rememberSaveable(steps.firstOrNull()?.id.orEmpty(), steps.size) {
         mutableStateOf(!collapsedByDefault)
     }
-    val shownExpanded = live || expanded
-    val toggle: () -> Unit = { expanded = nextStepsExpanded(expanded) }
+    LaunchedEffect(live, collapsedByDefault) {
+        if (live) localExpanded = true
+        else if (expanded == null) localExpanded = !collapsedByDefault
+    }
+    val shownExpanded = expanded ?: localExpanded
+    val toggle: () -> Unit = { localExpanded = nextStepsExpanded(shownExpanded) }
     val titleText = stringResource(if (shownExpanded) R.string.steps_block_collapse else R.string.steps_block_expand)
     val stateText = stringResource(if (shownExpanded) R.string.step_detail_expanded else R.string.step_detail_collapsed)
     Column(modifier = modifier.fillMaxWidth()) {
@@ -268,7 +273,7 @@ fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: B
         if (shownExpanded) {
             steps.forEachIndexed { index, step ->
                 val key = step.id.ifBlank { step.kind.name + "-" + index }
-                ActivityLine(step = step, key = key, modifier = Modifier, expanded = true, onExpandedChange = { toggle() })
+                ActivityLine(step = step, key = key, modifier = Modifier)
             }
         }
     }

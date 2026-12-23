@@ -84,16 +84,22 @@ fun ConversationScreen(
     var gameInWait by rememberSaveable(chatKey) { mutableStateOf(false) }
     var arrivedNotice by rememberSaveable(chatKey) { mutableStateOf(false) }
     var finishedSuppressUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
-    val waitingNow = state.sending || state.messages.any { it.role == "assistant" && it.streaming }
-    LaunchedEffect(chatKey, waitingNow, gameOpen, gameInWait) {
-        if (waitGameAutoClose(gameOpen, gameInWait, waitingNow)) {
+    val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank()) }
+    var finishedKey by remember(chatKey) { mutableStateOf("") }
+    LaunchedEffect(chatKey, snapshots) {
+        val candidate = snapshots.lastOrNull { it.role == "assistant" }
+        val finishedNow = answerFinished(snapshots, state.sending)
+        val key = candidate?.id.orEmpty()
+        val justFinished = finishedNow && key.isNotEmpty() && key != finishedKey
+        if (justFinished) {
+            finishedKey = key
             val wasGameOpen = gameOpen
-            val candidate = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }
-            val candPreparing = state.refreshingAnswer || state.needsAnswerRefresh()
+            val wasGameInWait = gameInWait
             gameOpen = false
             gameInWait = false
             finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())
-            if (arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)) {
+            val candPreparing = state.refreshingAnswer || state.needsAnswerRefresh()
+            if (arrivalNoticeVisible(wasGameOpen && wasGameInWait, candidate?.outcome, candidate?.hasText ?: false, candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)) {
                 arrivedNotice = true
             }
         }
@@ -191,7 +197,7 @@ fun ConversationScreen(
             gameOpen = gameOpen,
             gameInWait = gameInWait,
             noticeVisible = arrivedNotice,
-            recentlyFinished = finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil),
+            finishedSuppressUntil = finishedSuppressUntil,
             onGameOpenChange = { open, inWait ->
                 gameOpen = open
                 gameInWait = inWait
@@ -380,15 +386,10 @@ private fun AssistantMessage(
     } else {
         activitySteps(message)
     }
-    LaunchedEffect(message.streaming) {
-        if (!message.streaming) {
-            val next = finishWaitingGame(gameOpen)
-            if (next.gameOpen != gameOpen) onGameOpenChange(next.gameOpen)
-        }
-    }
+    // Игру закрывает только владелец экрана; дочерний эффект игру не трогает.
     Column(modifier = modifier.fillMaxWidth()) {
         if (steps.isNotEmpty()) {
-            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp))
+            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp), expanded = message.streaming)
         }
         if (text.isNotBlank()) {
             SelectionContainer {
@@ -404,9 +405,10 @@ private fun AssistantMessage(
                 BunnyWaitCard(
                     message = message,
                     modifier = Modifier.padding(top = 4.dp),
-                    gameOpen = gameOpen,
+                    gameOpen = gameVisibleWhileWaiting(message.streaming, gameOpen),
                     onGameOpenChange = onGameOpenChange,
                     offerSuppressed = suppressGameOffer,
+                    suppressGamePanel = gameOpen,
                 )
             } else {
                 BunnyTypingRow(message = message)

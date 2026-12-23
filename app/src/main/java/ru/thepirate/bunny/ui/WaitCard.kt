@@ -61,6 +61,7 @@ fun BunnyWaitCard(
     gameOpen: Boolean = false,
     onGameOpenChange: (Boolean) -> Unit = {},
     offerSuppressed: Boolean = false,
+    suppressGamePanel: Boolean = false,
 ) {
     val context = LocalContext.current
     val elapsedSec = elapsedOverride ?: rememberElapsedSeconds(message.timestampMs)
@@ -155,7 +156,7 @@ fun BunnyWaitCard(
             }
         }
         AnimatedVisibility(
-            visible = gameOpen,
+            visible = gameOpen && !suppressGamePanel,
             enter = fadeIn(tween(220)) + expandVertically(tween(280)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
         ) {

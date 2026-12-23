@@ -176,6 +176,11 @@ class ChatEasterEggTest {
         assertEquals(0, elapsedSecondsSince(nowMs = 500, startMs = 1_000))
         assertEquals(45, elapsedSecondsSince(nowMs = 46_000, startMs = 1_000))
         assertEquals(60_000L, GAME_SUPPRESS_AFTER_FINISH_MS)
+        val pauseUntil = suppressGameAfterFinishUntil(now)
+        assertTrue("pause is active right after finish", finishedSuppressionActive(now, pauseUntil))
+        assertTrue("pause is active at 59s", finishedSuppressionActive(now + 59_000L, pauseUntil))
+        assertFalse("pause expires at exactly 60s", finishedSuppressionActive(now + 60_000L, pauseUntil))
+        assertFalse("pause stays expired after 60s without interaction", finishedSuppressionActive(now + 61_000L, pauseUntil))
         val until = suppressGameAfterFinishUntil(now)
         assertEquals(now + 60_000L, until)
         assertTrue(finishedSuppressionActive(now, until))
@@ -204,7 +209,10 @@ class ChatEasterEggTest {
         assertTrue("закрытие посреди раунда сохраняет лучший счёт", miniGame.contains("stats.recordBest(finished.best)"))
         assertTrue("панель игры сохраняет рекорд при исчезновении", miniGame.contains("DisposableEffect(Unit)"))
         val host = File(uiDir, "GameOffer.kt").readText()
-        assertTrue("хост закрывает игру ожидания по правилу", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
+        assertFalse("хост не закрывает игру ожидания вторым эффектом", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
+        val owner = File(uiDir, "ConversationScreen.kt").readText()
+        assertTrue("владелец экрана решает завершение ответа", owner.contains("answerFinished(snapshots, state.sending)"))
+        assertTrue("владелец экрана взводит паузу после завершения", owner.contains("finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())"))
     }
 
     @Test
@@ -223,18 +231,20 @@ class ChatEasterEggTest {
         )
         assertTrue("хост получает плашку снаружи", host.contains("noticeVisible: Boolean"))
         assertTrue("хост прокидывает флаг плашки в правила предложений", host.contains("noticeVisible = noticeVisible"))
-        assertTrue("хост прокидывает флаг свежего ответа в правила предложений", host.contains("recentlyFinished = recentlyFinished"))
-        assertTrue("хост подавляет предложения через общее правило", host.contains("gameOfferSuppressed(noticeVisible, recentlyFinished)"))
+        assertTrue("хост вычисляет паузу по живому времени тика", host.contains("finishedSuppressionActive(nowMs, finishedSuppressUntil)"))
+        assertTrue("хост прокидывает живую паузу в правила предложений", host.contains("recentlyFinished = liveRecentlyFinished"))
+        assertTrue("хост подавляет предложения через общее правило", host.contains("gameOfferSuppressed(noticeVisible, liveRecentlyFinished)"))
         assertTrue("хост показывает временную плашку владельца", host.contains("noticeVisible -> {"))
-        assertTrue("хост закрывает игру ожидания по правилу через владельца", host.contains("onGameOpenChange(false, false)"))
+        assertTrue("хост закрывает игру ожидания только через владельца при активности", host.contains("onGameOpenChange(false, false)"))
+        assertFalse("хост больше не закрывает игру вторым эффектом", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         assertTrue(
             "плашку решает единственная функция по исходному флагу в ConversationScreen",
-            conversation.contains("arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
+            conversation.contains("arrivalNoticeVisible(wasGameOpen && wasGameInWait, candidate?.outcome, candidate?.hasText ?: false, candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
         )
         assertEquals("одно решение о плашке в ConversationScreen", 1, countOccurrences(conversation, "arrivalNoticeVisible("))
         val goCaptureAt = conversation.indexOf("val wasGameOpen = gameOpen")
-        val goDecideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen,")
+        val goDecideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen && wasGameInWait,")
         val goLatchAt = conversation.indexOf("arrivedNotice = true")
         assertTrue("владелец захватывает открытый флаг до закрытия игры", goCaptureAt >= 0 && goDecideAt > goCaptureAt && goLatchAt > goDecideAt)
         assertTrue("ожидание считается по времени сообщения", host.contains("streamingAssistant?.timestampMs"))
