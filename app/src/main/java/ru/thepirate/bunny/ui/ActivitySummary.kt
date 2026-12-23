@@ -182,33 +182,27 @@ fun waitStageTitle(progress: LiveProgress): String = when (progress.stage) {
     WaitStage.STARTING -> stringResource(R.string.chat_wait_start)
     WaitStage.WAITING -> stringResource(R.string.chat_wait_waiting)
     WaitStage.THINKING -> stringResource(R.string.chat_wait_thinking)
-    WaitStage.STEP_RUNNING -> progress.current?.let { stepLabel(it, present = true) }
+    WaitStage.STEP_RUNNING -> progress.current?.let { stepLabel(it) }
         ?: stringResource(R.string.chat_wait_start)
     WaitStage.AFTER_STEP -> stringResource(R.string.chat_wait_after_step)
     WaitStage.STEP_FAILED -> stringResource(R.string.chat_wait_step_failed)
     WaitStage.ANSWERING -> stringResource(R.string.chat_wait_answering)
 }
 
-/** Текст шага в настоящем (идёт сейчас) или прошедшем (уже сделано) времени. */
-@Composable
-fun stepLabel(step: ActivityStep, present: Boolean = false): String {
-    val running = present || step.status == ActivityStatus.PENDING || step.status == ActivityStatus.RUNNING
+/** Ресурс подписи шага по статусу: PENDING/RUNNING идут сейчас, DONE/FAILED завершены; флага настоящего времени нет. */
+internal fun stepLabelRes(step: ActivityStep): Int {
+    val running = !descriptionFinished(step.status)
     return when {
-        step.descriptionRes != 0 -> stringResource(step.descriptionRes)
-        step.kind == StepKind.THOUGHT -> stringResource(
-            if (running) R.string.step_thought_present else R.string.step_thought_done,
-        )
-        !step.detail.isNullOrBlank() && step.kind.filePresentRes != 0 -> stringResource(
-            if (running) step.kind.filePresentRes else step.kind.fileDoneRes,
-            step.detail,
-        )
-        !step.detail.isNullOrBlank() -> stringResource(
-            if (present) step.kind.presentRes else step.kind.doneRes,
-            step.detail,
-        )
-        else -> stringResource(if (present) step.kind.presentRes else step.kind.doneRes)
+        step.descriptionRes != 0 -> step.descriptionRes
+        step.kind == StepKind.THOUGHT -> if (running) R.string.step_thought_present else R.string.step_thought_done
+        !step.detail.isNullOrBlank() && step.kind.filePresentRes != 0 -> if (running) step.kind.filePresentRes else step.kind.fileDoneRes
+        else -> if (running) step.kind.presentRes else step.kind.doneRes
     }
 }
+
+/** Текст шага по его статусу: идёт сейчас или уже сделано. */
+@Composable
+fun stepLabel(step: ActivityStep): String = if (step.detail.isNullOrBlank()) stringResource(stepLabelRes(step)) else stringResource(stepLabelRes(step), step.detail)
 
 /** Строки действий под ответом или сообщением: иконка, понятный текст, цвет ошибки. Каждая строка раскрывается нажатием независимо от других. */
 @Composable
