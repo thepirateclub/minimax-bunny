@@ -37,6 +37,7 @@ data class StreamToolCall(
     val status: String?,
     val args: String?,
     val argsDelta: String?,
+    val result: String? = null,
 )
 
 internal fun readText(item: JSONObject, vararg keys: String): String? {
@@ -235,6 +236,9 @@ private fun parseStreamToolCall(item: JSONObject): StreamToolCall {
         status = normalizeToolStatus(rawStatus),
         args = jsonValueText(argsValue),
         argsDelta = argsDelta,
+        result = jsonValueText(
+            firstPresent(item, "tool_call_result_data", "toolCallResultData", "tool_call_result_data_json", "result"),
+        ),
     )
 }
 

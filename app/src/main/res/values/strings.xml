@@ -87,6 +87,15 @@
     <string name="step_other_done">Выполнил шаг</string>
     <string name="step_thought_present">Думаю над задачей…</string>
     <string name="step_thought_done">Подумал над задачей</string>
+    <string name="step_detail_none">Подробностей нет</string>
+    <string name="step_detail_expand">Показать подробнее</string>
+    <string name="step_detail_collapse">Свернуть</string>
+    <string name="icon_name_chevron_down">Стрелка вниз</string>
+    <string name="icon_check_demo_steps">Действия под ответом · пример раскрытия</string>
+    <string name="icon_check_demo_step_read">Прочитал правила проекта и список экранов.</string>
+    <string name="icon_check_demo_step_agent">Помощник проверил сборку и прислал короткий вывод.</string>
+    <string name="icon_check_demo_step_thought">Сначала посмотрел файлы проекта, затем проверил сборку.</string>
+    <string name="icon_check_demo_step_answer">Готовый ответ для проверки.</string>
 
     <string name="error_network">Нет связи. Проверьте интернет на телефоне и повторите попытку.</string>
     <string name="error_auth">Вход в аккаунт истёк. Войдите в аккаунт заново.</string>

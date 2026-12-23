@@ -5,6 +5,7 @@ data class ChatToolCall(
     val name: String,
     val status: String?,
     val args: String?,
+    val result: String? = null,
 )
 
 /** Чем закончился ответ Bunny: итог, понятный человеку. */
@@ -15,6 +16,7 @@ data class ChatMessage(
     val role: String,
     val content: String,
     val thinkingCount: Int = 0,
+    val thinkingContent: String = "",
     val toolCalls: List<ChatToolCall> = emptyList(),
     val timestampMs: Long? = null,
     val durationMs: Long? = null,

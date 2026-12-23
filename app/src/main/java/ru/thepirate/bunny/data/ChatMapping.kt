@@ -17,6 +17,7 @@ internal fun upsertToolCall(calls: List<ChatToolCall>, update: StreamToolCall): 
         name = update.name?.takeIf { it.isNotBlank() } ?: existing?.name.orEmpty(),
         status = update.status ?: existing?.status,
         args = args,
+        result = update.result ?: existing?.result,
     )
     return if (index >= 0) {
         calls.toMutableList().also { it[index] = merged }
@@ -34,6 +35,7 @@ internal fun toChatToolCall(call: StreamToolCall, fallbackId: String): ChatToolC
         name = call.name.orEmpty(),
         status = call.status,
         args = call.args,
+        result = call.result,
     )
 }
 
@@ -56,6 +58,7 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
             name = call.toolName,
             status = normalizeToolStatus(call.status),
             args = call.args,
+            result = call.result,
         )
     }
     if (content.isEmpty() && message.thinkingContent.isBlank() && calls.isEmpty()) return null
@@ -64,6 +67,7 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
         role = "assistant",
         content = content,
         thinkingCount = if (message.thinkingContent.isNotBlank()) 1 else 0,
+        thinkingContent = message.thinkingContent,
         toolCalls = calls,
         timestampMs = message.timestampMs,
         outcome = if (hasAnswerText(content)) MessageOutcome.DONE else null,

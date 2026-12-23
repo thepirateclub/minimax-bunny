@@ -57,6 +57,7 @@ private val menuIcons = listOf(
     IconEntry(R.string.icon_name_menu, ChatIcons.Menu),
     IconEntry(R.string.icon_name_back, ChatIcons.Back),
     IconEntry(R.string.icon_name_chevron, ChatIcons.ChevronRight),
+    IconEntry(R.string.icon_name_chevron_down, ChatIcons.ChevronDown),
     IconEntry(R.string.icon_name_tune, ChatIcons.Tune),
     IconEntry(R.string.icon_name_calendar, ChatIcons.Calendar),
     IconEntry(R.string.icon_name_link, ChatIcons.Link),
@@ -382,6 +383,48 @@ private fun StateShowcase() {
         OutcomeCard(
             outcome = MessageOutcome.NO_ANSWER,
             detail = stringResource(R.string.result_no_answer_detail),
+        )
+        Text(
+            text = stringResource(R.string.icon_check_demo_steps),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        ActivityLines(
+            steps = activitySteps(
+                ChatMessage(
+                    id = "demo-steps",
+                    role = "assistant",
+                    content = stringResource(R.string.icon_check_demo_step_answer),
+                    toolCalls = listOf(
+                        ChatToolCall(
+                            "demo-read",
+                            "read_file",
+                            "done",
+                            "{\"file_path\":\"AGENTS.md\"}",
+                            stringResource(R.string.icon_check_demo_step_read),
+                        ),
+                        ChatToolCall(
+                            "demo-agent",
+                            "task",
+                            "done",
+                            "{}",
+                            stringResource(R.string.icon_check_demo_step_agent),
+                        ),
+                        ChatToolCall(
+                            "demo-other",
+                            "custom_step",
+                            "done",
+                            "{}",
+                            null,
+                        ),
+                    ),
+                    outcome = MessageOutcome.DONE,
+                ),
+            ) + listOf(
+                ActivityStep(StepKind.THOUGHT, status = ActivityStatus.DONE, id = "demo-thought", detailText = stringResource(R.string.icon_check_demo_step_thought)),
+                ActivityStep(StepKind.OTHER, status = ActivityStatus.DONE, id = "demo-other-step", detailText = null),
+            ),
         )
     }
 }
