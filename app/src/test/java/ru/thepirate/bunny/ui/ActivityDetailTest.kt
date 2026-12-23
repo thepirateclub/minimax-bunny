@@ -48,12 +48,12 @@ class ActivityDetailTest {
     }
 
     @Test
-    fun detailEmptyWhenOnlyCountsOrTechnicalText() {
+    fun detailEmptyWhenNoRealDetail() {
         assertNull(cleanStepDetail(null))
-        assertNull(cleanStepDetail("  "))
-        assertNull(cleanStepDetail("ab"))
-        assertNull(cleanStepDetail("Результат mvs_0123456789abcdef0123456789abcdef"))
-        assertNull(cleanStepDetail("Вызов tools.bash выполнить"))
+        assertNull(cleanStepDetail(""))
+        assertNull(cleanStepDetail("   "))
+        assertNull(cleanStepDetail("null"))
+        assertNull(cleanStepDetail(" Null "))
         val noDetail = ActivityStep(StepKind.OTHER, detailText = cleanStepDetail(null))
         assertTrue(stepDetailLines(noDetail).isEmpty())
         val thoughtCountOnly = activitySteps(
@@ -63,6 +63,32 @@ class ActivityDetailTest {
         assertTrue(stepDetailLines(thoughtCountOnly[0]).isEmpty())
         assertEquals("tool-call-1", ChatToolCall("tool-call-1", "custom_step", "done", "{}", "Готово").id)
     }
+
+    @Test
+    fun detailKeepsTextAroundIdsAndDoesNotMistakeNumbersForIds() {
+        assertEquals("Длина файла 12345678901234567890 байт.", cleanStepDetail("Длина файла 12345678901234567890 байт."))
+        assertEquals(
+            "Собрал коммит 0123456789xyz. Подробнее: проверь лог.",
+            cleanStepDetail("Собрал коммит 0123456789xyz. Подробнее: проверь лог."),
+        )
+        assertEquals(
+            "Файл сохранён. Размер 13796530 байт. Время 1766400000000.",
+            cleanStepDetail("Файл сохранён. Размер 13796530 байт. Время 1766400000000."),
+        )
+        val surgical = cleanStepDetail("Собрал коммит abcdef0123456789abcdef0123 и проверил сборку.")
+        assertTrue(surgical != null && surgical.contains("Собрал коммит"))
+        assertTrue(surgical != null && surgical.contains("проверил сборку"))
+        assertFalse(surgical != null && surgical.contains("abcdef0123456789abcdef0123"))
+        val session = cleanStepDetail("Сессия mvs_0123456789abcdef0123456789abcdef завершена, проверь список задач.")
+        assertTrue(session != null && session.contains("завершена"))
+        assertTrue(session != null && session.contains("проверь список задач"))
+        assertFalse(session != null && session.contains("mvs_"))
+        assertEquals("Вызов tools.bash нужно заменить на обычную команду.", cleanStepDetail("Вызов tools.bash нужно заменить на обычную команду."))
+        assertEquals("OK", cleanStepDetail("OK"))
+        assertEquals("ab", cleanStepDetail("ab"))
+        assertEquals("Done.", cleanStepDetail("Done."))
+    }
+
 
     @Test
     fun expandableWiringAndHonestEmptyString() {

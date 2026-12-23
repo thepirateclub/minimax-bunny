@@ -90,6 +90,8 @@
     <string name="step_detail_none">Подробностей нет</string>
     <string name="step_detail_expand">Показать подробнее</string>
     <string name="step_detail_collapse">Свернуть</string>
+    <string name="step_detail_expanded">Развёрнуто</string>
+    <string name="step_detail_collapsed">Свёрнуто</string>
     <string name="icon_name_chevron_down">Стрелка вниз</string>
     <string name="icon_check_demo_steps">Действия под ответом · пример раскрытия</string>
     <string name="icon_check_demo_step_read">Прочитал правила проекта и список экранов.</string>

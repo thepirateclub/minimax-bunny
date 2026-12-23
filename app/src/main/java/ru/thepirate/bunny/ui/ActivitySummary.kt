@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +111,10 @@ private val PLAN_TOOLS = setOf("todo", "todowrite", "update_plan", "plan")
 private val FILE_PATH_KEYS = listOf("file_path", "filePath", "path", "location", "target_file", "filename", "file")
 private val DESCRIPTION_KEYS = listOf("description", "title", "summary", "caption")
 private val CODE_LIKE = Regex("(=>|==|!=|\\{|\\}|\\[|\\]|;|//|/\\*|\\w+\\(\\)|\\w+\\s*=)")
+/** Фрагмент, похожий на технический идентификатор: длинные шестнадцатеричные с буквами или mvs_. Обычные десятичные числа сюда не входят. */
+private val LONG_ID_FRAGMENT = Regex("(?i)(?<![0-9A-Za-z])(?:mvs_[0-9a-f]+|[0-9a-f]{32,}|(?:[0-9a-f]{10,}[a-f][0-9a-f]*|[a-f][0-9a-f]{15,}))(?![0-9A-Za-z])")
 private val LONG_ID = Regex("[0-9a-fA-F]{16,}|mvs_[0-9a-f]+")
+private val MULTI_LINE_SPACE = Regex("[ \\t]{2,}")
 
 /** Понятные шаги завершённого или идущего ответа: вместо «Thought N time(s)» и «Used N tool(s)». */
 fun activitySteps(message: ChatMessage): List<ActivityStep> {
@@ -220,14 +224,21 @@ fun ActivityLine(step: ActivityStep, key: String, modifier: Modifier = Modifier)
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
     val failed = step.status == ActivityStatus.FAILED
     val tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    val chevron = stringResource(if (expanded) R.string.step_detail_collapse else R.string.step_detail_expand)
+    val label = stepLabel(step)
+    val actionText = stringResource(if (expanded) R.string.step_detail_collapse else R.string.step_detail_expand)
+    val stateText = stringResource(if (expanded) R.string.step_detail_expanded else R.string.step_detail_collapsed)
+    val spoken = label + ". " + stateText + ". " + actionText
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { expanded = !expanded }
-                .semantics { contentDescription = chevron }
-                .padding(vertical = 2.dp),
+                .semantics {
+                    contentDescription = spoken
+                    stateDescription = stateText
+                }
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -238,7 +249,7 @@ fun ActivityLine(step: ActivityStep, key: String, modifier: Modifier = Modifier)
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = stepLabel(step),
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = tint,
                 maxLines = 1,
@@ -369,14 +380,11 @@ private fun cleanDescription(raw: String?): String? {
 
 /** Реально доступная подробность шага для раскрытия: результат инструмента или текст размышлений без служебных ID и разметки. */
 fun cleanStepDetail(raw: String?): String? {
-    if (raw.isNullOrBlank()) return null
-    val rawLower = raw.lowercase()
-    if (rawLower.contains("mvs_") || LONG_ID.containsMatchIn(raw)) return null
+    if (raw.isNullOrBlank() || raw.trim().equals("null", ignoreCase = true)) return null
     var text = displayMessageText(raw).trim()
-    if (text.length < 3) return null
-    if (LONG_ID.containsMatchIn(text)) return null
-    val lower = text.lowercase()
-    if (lower.contains("bunny_") || lower.contains("assignment_") || lower.contains("space_") || lower.contains("tools.") || lower.contains("mvs_")) return null
+    if (text.isEmpty() || text.equals("null", ignoreCase = true)) return null
+    text = LONG_ID_FRAGMENT.replace(text, " ").replace(MULTI_LINE_SPACE, " ").trim()
+    if (text.isEmpty() || text.equals("null", ignoreCase = true)) return null
     if (text.length > 2000) text = text.take(2000).trimEnd() + "…"
     return text.takeIf { it.isNotBlank() }
 }
