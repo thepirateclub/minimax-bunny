@@ -143,15 +143,12 @@ class ChatEasterEggTest {
         assertFalse("игра из бездействия не закрывается правилом ожидания", waitGameAutoClose(gameOpen = true, gameInWait = false, waiting = false))
         assertFalse(waitGameAutoClose(gameOpen = false, gameInWait = true, waiting = false))
 
-        var round = CarrotRules.start(best = 1)
-        repeat(4) { offset ->
-            val target = round.target
-            round = CarrotRules.catch(round, target, CarrotRules.nextTarget(target, offset))
-        }
-        val closedMidRound = CarrotRules.finish(round)
+        var round = GameRules.start(seed = 42L, best = 1)
+        val solution = GameSolver.shortestSolution(round.level).orEmpty()
+        solution.take(2).forEach { dir -> round = GameRules.move(round, dir) }
+        val closedMidRound = GameRules.finish(round)
         assertFalse(closedMidRound.playing)
-        assertEquals(4, closedMidRound.score)
-        assertEquals(4, closedMidRound.best)
+        assertEquals(maxOf(1, closedMidRound.carrotsGot), closedMidRound.best)
 
         val miniGame = File(uiDir, "MiniGame.kt").readText()
         assertTrue("закрытие посреди раунда сохраняет лучший счёт", miniGame.contains("stats.recordBest(finished.best)"))

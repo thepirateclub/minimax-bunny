@@ -47,66 +47,6 @@ fun finishWaitingGame(gameOpen: Boolean, outcome: MessageOutcome?): WaitGameStat
     return WaitGameState(gameOpen = false, answerArrived = outcome == MessageOutcome.DONE)
 }
 
-/** Правила мини-игры «Поймай морковку» без случайности: удобно проверять тестами. */
-data class CarrotRound(
-    val score: Int = 0,
-    val timeLeft: Int = CarrotRules.ROUND_SECONDS,
-    val target: Int = CarrotRules.START_TARGET,
-    val playing: Boolean = true,
-    val best: Int = 0,
-)
-
-object CarrotRules {
-    const val ROUND_SECONDS = 15
-    const val START_TARGET = 4
-    const val GRID_SIZE = 9
-    const val MOVE_INTERVAL_MS = 850L
-
-    fun start(best: Int): CarrotRound = CarrotRound(
-        score = 0,
-        timeLeft = ROUND_SECONDS,
-        target = START_TARGET,
-        playing = true,
-        best = best.coerceAtLeast(0),
-    )
-
-    fun catch(round: CarrotRound, index: Int, nextTarget: Int): CarrotRound {
-        if (!round.playing || index != round.target) return round
-        if (index !in 0 until GRID_SIZE) return round
-        return round.copy(
-            score = round.score + 1,
-            target = nextTarget.coerceIn(0, GRID_SIZE - 1),
-        )
-    }
-
-    fun tick(round: CarrotRound): CarrotRound {
-        if (!round.playing) return round
-        val left = (round.timeLeft - 1).coerceAtLeast(0)
-        if (left == 0) return finish(round.copy(timeLeft = 0))
-        return round.copy(timeLeft = left)
-    }
-
-    /** Конец раунда или досрочное закрытие: рекорд сохраняет лучший из уже бывших и новых. */
-    fun finish(round: CarrotRound): CarrotRound {
-        if (!round.playing) return round
-        return round.copy(playing = false, best = maxOf(round.best, round.score))
-    }
-
-    fun restart(round: CarrotRound): CarrotRound = CarrotRound(
-        score = 0,
-        timeLeft = ROUND_SECONDS,
-        target = START_TARGET,
-        playing = true,
-        best = round.best,
-    )
-
-    /** Следующая клетка всегда отличается от текущей. */
-    fun nextTarget(current: Int, offset: Int): Int {
-        val step = ((offset % (GRID_SIZE - 1)) + (GRID_SIZE - 1)) % (GRID_SIZE - 1) + 1
-        return ((current % GRID_SIZE) + step) % GRID_SIZE
-    }
-}
-
 /** Через сколько секунд ожидания предложить мини-игру. */
 const val WAIT_GAME_OFFER_SECONDS = 20
 
