@@ -234,7 +234,6 @@
     <string name="chat_game_hint_collect">Проведи пальцем или нажми стрелки. Собери все морковки, потом иди к мишени.</string>
     <string name="chat_game_hint_goal">Все морковки собраны. Иди к мишени.</string>
     <string name="chat_game_carrots">%1$d из %2$d</string>
-    <string name="chat_game_score">Счёт: %1$d</string>
     <string name="chat_game_time">%1$d с</string>
     <string name="chat_game_finished">Огород собран за %1$d с</string>
     <string name="chat_game_best">Рекорд: %1$d</string>
@@ -245,7 +244,6 @@
     <string name="chat_game_down">Вниз</string>
     <string name="chat_game_left">Влево</string>
     <string name="chat_game_right">Вправо</string>
-    <string name="chat_game_hero">Осьминог</string>
     <string name="chat_game_idle_title">Нечего делать?</string>
     <string name="chat_game_idle_text">Собери морковки осьминогом, пока смотришь чат. Ввод и переписка останутся на месте.</string>
 

@@ -221,7 +221,6 @@
     <string name="chat_game_hint_collect">Swipe or use the arrows. Collect every carrot, then reach the target.</string>
     <string name="chat_game_hint_goal">All carrots collected. Reach the target.</string>
     <string name="chat_game_carrots">%1$d of %2$d</string>
-    <string name="chat_game_score">Score: %1$d</string>
     <string name="chat_game_time">%1$d s</string>
     <string name="chat_game_finished">Garden cleared in %1$d s</string>
     <string name="chat_game_best">Best: %1$d</string>
@@ -232,7 +231,6 @@
     <string name="chat_game_down">Down</string>
     <string name="chat_game_left">Left</string>
     <string name="chat_game_right">Right</string>
-    <string name="chat_game_hero">Octopus</string>
     <string name="chat_game_idle_title">Nothing to do?</string>
     <string name="chat_game_idle_text">Collect carrots with the octopus while you look at the chat. Input and history stay in place.</string>
     <string name="clip_sign_in_link">Sign-in link</string>

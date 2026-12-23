@@ -249,7 +249,7 @@ object GameRules {
             level = level,
             x = level.startX,
             y = level.startY,
-            best = best.coerceAtLeast(0),
+            best = best.coerceIn(0, level.carrotTotal),
         )
     }
 

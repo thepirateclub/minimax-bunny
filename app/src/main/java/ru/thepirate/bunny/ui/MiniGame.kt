@@ -88,20 +88,6 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
     },
 )
 
-/** Уровень хранит свой seed для восстановления после поворота экрана. */
-private val GameLevelGenerator.Level.seed: Long
-    get() = seedOf(cells, startX, startY)
-
-private fun seedOf(cells: List<GameCell>, startX: Int, startY: Int): Long {
-    var hash = 1469598103934665603L
-    cells.forEach { cell ->
-        hash = hash xor cell.ordinal.toLong()
-        hash *= 1099511628211L
-    }
-    hash = hash xor (startX * 31 + startY).toLong()
-    return hash
-}
-
 /**
  * Мини-игра во время ожидания: клеточное поле, собрать морковки, дойти до выхода.
  * Точка запуска и рекорд те же, что у прежней игры: ReplyStats.bestScore/recordBest.

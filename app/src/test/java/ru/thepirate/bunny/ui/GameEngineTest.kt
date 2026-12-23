@@ -30,9 +30,30 @@ class GameEngineTest {
         for (seed in 1L..40L) {
             val level = GameLevelGenerator.generate(seed)
             assertEquals(GameLevelGenerator.COLS * GameLevelGenerator.ROWS, level.cells.size)
-            assertTrue("seed $seed cells must be non-null", level.cells.all { it != null })
+            assertEquals(GameLevelGenerator.STONE_COUNT, level.cells.count { it == GameCell.STONE })
+            assertEquals(GameLevelGenerator.FENCE_COUNT, level.cells.count { it == GameCell.FENCE })
+            assertEquals(GameLevelGenerator.GRASS_COUNT, level.cells.count { it == GameCell.GRASS })
+            assertEquals(GameLevelGenerator.PIT_COUNT, level.cells.count { it == GameCell.PIT })
+            assertEquals(GameLevelGenerator.ARROW_COUNT, level.cells.count { it == GameCell.ARROW_UP || it == GameCell.ARROW_DOWN || it == GameCell.ARROW_LEFT || it == GameCell.ARROW_RIGHT })
+            assertEquals(GameCell.EMPTY, level.cellAt(level.startX, level.startY))
             assertTrue(GameSolver.isSolvable(level))
         }
+    }
+
+    @Test
+    fun differentSeedsGiveDifferentLevels() {
+        val levels = (1L..20L).map { GameLevelGenerator.generate(it) }
+        val distinct = levels.map { it.cells to (it.startX to it.startY) }.distinct()
+        assertTrue("20 seeds must not collapse to one level, got " + distinct.size, distinct.size >= 8)
+        assertFalse("seed 1 and seed 2 must differ", GameLevelGenerator.generate(1L) == GameLevelGenerator.generate(2L))
+    }
+
+    @Test
+    fun oldBestAboveCarrotCountIsClamped() {
+        val round = GameRules.start(seed = 5L, best = 99)
+        assertEquals(round.level.carrotTotal, round.best)
+        val fresh = GameRules.start(seed = 5L, best = 0)
+        assertEquals(0, fresh.best)
     }
 
     @Test
@@ -145,7 +166,6 @@ class GameEngineTest {
             "chat_game_down",
             "chat_game_left",
             "chat_game_right",
-            "chat_game_hero",
             "icon_check_section_game",
         ).forEach { name ->
             assertTrue("$name must exist in English", en.contains("name=\"$name\""))
