@@ -150,6 +150,13 @@ object ChatIcons {
         "M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1",
     )
 
+    val OpenLink: ImageVector = stroke(
+        "OpenLink",
+        "M14 4h6v6",
+        "M20 4l-9 9",
+        "M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5",
+    )
+
     val Calendar: ImageVector = stroke(
         "Calendar",
         "M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",

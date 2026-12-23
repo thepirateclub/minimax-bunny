@@ -7,6 +7,9 @@ data class ChatToolCall(
     val args: String?,
 )
 
+/** Чем закончился ответ Bunny: итог, понятный человеку. */
+enum class MessageOutcome { DONE, FAILED, STOPPED }
+
 data class ChatMessage(
     val id: String,
     val role: String,
@@ -16,6 +19,7 @@ data class ChatMessage(
     val timestampMs: Long? = null,
     val durationMs: Long? = null,
     val streaming: Boolean = false,
+    val outcome: MessageOutcome? = null,
 )
 
 data class ConversationState(

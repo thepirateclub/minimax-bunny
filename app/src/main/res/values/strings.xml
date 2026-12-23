@@ -55,6 +55,13 @@
     <string name="chat_copied">Copied</string>
     <string name="chat_answer_time_seconds">Ответ за %1$d с</string>
     <string name="chat_answer_time_minutes">Ответ за %1$d мин %2$d с</string>
+    <string name="result_done">Готово</string>
+    <string name="result_failed">Не получилось</string>
+    <string name="result_stopped">Остановлено</string>
+    <string name="result_write_more">Написать ещё</string>
+    <string name="result_repeat">Повторить</string>
+    <string name="result_open">Открыть результат</string>
+    <string name="result_link_failed">Не удалось открыть ссылку</string>
 
     <string name="step_read_file_present">Читаю файл %1$s</string>
     <string name="step_read_file_done">Прочитал файл %1$s</string>
@@ -225,6 +232,7 @@
     <string name="icon_check_inline_error">Could not send the message. Check the connection.</string>
     <string name="icon_check_retry">Try again</string>
     <string name="icon_check_demo_wait">Waiting state · demo at 24 s</string>
+    <string name="icon_check_demo_results">Result states</string>
     <string name="icon_check_bg_surface">Surface</string>
     <string name="icon_check_bg_variant">Variant</string>
     <string name="icon_check_bg_primary">Primary</string>

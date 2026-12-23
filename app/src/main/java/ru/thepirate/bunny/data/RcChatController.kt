@@ -15,48 +15,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
-internal class NotBoundException : Exception("no_pc_binding")
-
-sealed interface RcSessionsUiState {
-    data object Idle : RcSessionsUiState
-    data object Loading : RcSessionsUiState
-    data class Ready(
-        val sessions: List<RcPcSession>,
-        val nextCursor: String?,
-        val hasMore: Boolean,
-        val loadingMore: Boolean = false,
-        val moreError: UiError? = null,
-    ) : RcSessionsUiState
-    data class Failed(val error: UiError) : RcSessionsUiState
-}
-
-/** Диалоги Bunny на привязанном ПК: список, история, отправка и потоковый ответ. */
+/** Диалоги Bunny на привязанном ПК: история, отправка и потоковый ответ. */
 class RcChatController internal constructor(
     context: Context,
     private val owner: BunnyController,
     private val api: RcApi = RcApi(),
 ) : ChatUiController {
-    private val appContext = context.applicationContext
-    private val catalog = RcSessionCatalog(api)
-    private val mainStore = RcMainDialogStore(appContext)
+    private val sessions = RcSessionsManager(context, owner, api)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
     private val sendJobs = mutableMapOf<String, Job>()
-    private var sessionsJob: Job? = null
     private var localCounter = 0L
 
-    @Volatile
-    private var bindingId: Long? = null
-
-    var sessionsState by mutableStateOf<RcSessionsUiState>(RcSessionsUiState.Idle)
-        private set
+    val sessionsState: RcSessionsUiState get() = sessions.state
     override val conversations = mutableStateMapOf<String, ConversationState>()
     override val supportsRegenerate: Boolean = false
 
     fun reset() {
-        sessionsJob?.cancel()
-        sessionsJob = null
+        sessions.reset()
         historyJobs.values.forEach { it.cancel() }
         historyJobs.clear()
         olderJobs.values.forEach { it.cancel() }
@@ -64,98 +41,17 @@ class RcChatController internal constructor(
         sendJobs.values.forEach { it.cancel() }
         sendJobs.clear()
         conversations.clear()
-        sessionsState = RcSessionsUiState.Idle
-        bindingId = null
         localCounter = 0L
     }
 
-    fun sessionTitle(sessionId: String?): String? {
-        if (sessionId == null) return null
-        val state = sessionsState as? RcSessionsUiState.Ready ?: return null
-        return state.sessions.firstOrNull { it.sessionId == sessionId }?.title?.takeIf { it.isNotBlank() }
-    }
+    fun sessionTitle(sessionId: String?): String? = sessions.sessionTitle(sessionId)
 
-    fun loadSessions() {
-        if (owner.authState !is AuthUiState.LoggedIn) return
-        sessionsJob?.cancel()
-        sessionsState = RcSessionsUiState.Loading
-        sessionsJob = scope.launch {
-            try {
-                val result = owner.authorized { token -> loadCatalog(token) }
-                sessionsState = RcSessionsUiState.Ready(result.sessions, null, false)
-                owner.rcCheck.onSessionsLoaded(result.sessions, result.assignerIds)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                sessionsState = RcSessionsUiState.Failed(owner.mapError(e))
-            }
-        }
-    }
+    fun loadSessions() = sessions.load()
 
-    fun loadMoreSessions() {
-        val current = sessionsState as? RcSessionsUiState.Ready ?: return
-        if (current.loadingMore || !current.hasMore || current.nextCursor == null) return
-        sessionsJob?.cancel()
-        sessionsState = current.copy(loadingMore = true, moreError = null)
-        sessionsJob = scope.launch {
-            try {
-                val page = owner.authorized { token -> loadSessionsPage(token, current.nextCursor) }
-                val merged = (current.sessions + page.items).distinctBy { it.sessionId }
-                val advanced = merged.size > current.sessions.size
-                sessionsState = current.copy(
-                    sessions = merged,
-                    nextCursor = if (advanced) page.nextCursor else null,
-                    hasMore = page.hasMore && advanced,
-                    loadingMore = false,
-                    moreError = null,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                sessionsState = current.copy(loadingMore = false, moreError = owner.mapError(e))
-            }
-        }
-    }
+    fun loadMoreSessions() = sessions.loadMore()
 
     /** Сохранение проверенного главного диалога: постоянное хранилище и метка в списке. */
-    fun adoptMainDialog(meta: RcPcSession) {
-        mainStore.save(meta.sessionId)
-        val current = sessionsState as? RcSessionsUiState.Ready
-        if (current == null) {
-            loadSessions()
-            return
-        }
-        val marked = meta.copy(isMain = true)
-        val merged = (current.sessions.filterNot { it.sessionId == marked.sessionId } + marked)
-            .map { if (it.sessionId == marked.sessionId) it.copy(isMain = true) else it.copy(isMain = false) }
-            .sortedWith(
-                compareByDescending<RcPcSession> { it.isMain }
-                    .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
-        sessionsState = current.copy(sessions = merged)
-    }
-
-    private suspend fun loadCatalog(token: String): RcCatalogResult {
-        val binding = resolveBinding(token)
-        return catalog.load(token, deviceId(), binding, mainStore.get())
-    }
-
-    private suspend fun loadSessionsPage(token: String, cursor: String?): CloudPage<RcPcSession> {
-        val binding = resolveBinding(token)
-        return api.listSessions(token, deviceId(), binding, cursor)
-    }
-
-    private suspend fun resolveBinding(token: String): Long {
-        bindingId?.let { return it }
-        val bindings = api.listConsumerBindings(token, deviceId(), RcController.CONSUMER_TYPE)
-        val chosen = bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull()
-        val id = chosen?.bindingId ?: throw NotBoundException()
-        bindingId = id
-        return id
-    }
-
-    private fun deviceId(): String = RcIdentity.deviceId(appContext)
+    fun adoptMainDialog(meta: RcPcSession) = sessions.adoptMainDialog(meta)
 
     override fun updateDraft(key: String, text: String) {
         update(key) { it.copy(draft = text) }
@@ -177,8 +73,8 @@ class RcChatController internal constructor(
         historyJobs[key] = scope.launch {
             try {
                 val page = owner.authorized { token ->
-                    val binding = resolveBinding(token)
-                    api.listMessages(token, deviceId(), binding, sessionId, null, HISTORY_PAGE_SIZE)
+                    val binding = sessions.resolveBinding(token)
+                    api.listMessages(token, sessions.deviceId(), binding, sessionId, null, HISTORY_PAGE_SIZE)
                 }
                 val mapped = page.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
                 update(key) {
@@ -209,8 +105,8 @@ class RcChatController internal constructor(
         olderJobs[key] = scope.launch {
             try {
                 val page = owner.authorized { token ->
-                    val binding = resolveBinding(token)
-                    api.listMessages(token, deviceId(), binding, sessionId, cursor, HISTORY_PAGE_SIZE)
+                    val binding = sessions.resolveBinding(token)
+                    api.listMessages(token, sessions.deviceId(), binding, sessionId, cursor, HISTORY_PAGE_SIZE)
                 }
                 val mapped = page.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
                 update(key) { base ->
@@ -253,15 +149,20 @@ class RcChatController internal constructor(
         sendJobs.remove(key)?.cancel()
         val fresh = conversations[key] ?: state
         val streaming = fresh.messages.lastOrNull { it.streaming }
-        val hasPartial = streaming != null && (
-            streaming.content.isNotBlank() || streaming.toolCalls.isNotEmpty() || streaming.thinkingCount > 0
-            )
-        val messages = when {
-            streaming == null -> fresh.messages
-            hasPartial -> fresh.messages.map {
-                if (it.id == streaming.id) it.copy(streaming = false, durationMs = elapsedSince(it)) else it
+        val messages = if (streaming == null) {
+            fresh.messages
+        } else {
+            fresh.messages.map {
+                if (it.id == streaming.id) {
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.STOPPED,
+                    )
+                } else {
+                    it
+                }
             }
-            else -> fresh.messages.filterNot { it.id == streaming.id }
         }
         conversations[key] = fresh.copy(
             messages = messages,
@@ -274,6 +175,19 @@ class RcChatController internal constructor(
     }
 
     override fun regenerate(key: String, assistantMessageId: String) = Unit
+
+    /** Повтор остановленного или сорвавшегося ответа: тот же вопрос без дубля сообщения. */
+    override fun repeat(key: String, assistantMessageId: String) {
+        val state = conversations[key] ?: return
+        if (state.sending) return
+        val index = state.messages.indexOfLast { it.id == assistantMessageId }
+        if (index <= 0) return
+        val target = state.messages[index]
+        if (target.role != "assistant" || target.streaming) return
+        if (target.outcome != MessageOutcome.FAILED && target.outcome != MessageOutcome.STOPPED) return
+        val user = state.messages.getOrNull(index - 1)?.takeIf { it.role == "user" } ?: return
+        startSend(key, user.content, user.id, assistantMessageId)
+    }
 
     override fun newChat(key: String) = Unit
 
@@ -332,8 +246,8 @@ class RcChatController internal constructor(
         try {
             withTimeout(STREAM_TIMEOUT_MS) {
                 owner.authorized { token ->
-                    val binding = resolveBinding(token)
-                    api.sendMessageStream(token, deviceId(), binding, key, text).collect { event ->
+                    val binding = sessions.resolveBinding(token)
+                    api.sendMessageStream(token, sessions.deviceId(), binding, key, text).collect { event ->
                         update(key) { state -> applier.applyDirect(state, assistantId, event) }
                     }
                 }
@@ -367,11 +281,11 @@ class RcChatController internal constructor(
                 owner.authorized { token ->
                     api.sendRemoteMessage(
                         accessToken = token,
-                        deviceId = deviceId(),
-                        bindingId = resolveBinding(token),
+                        deviceId = sessions.deviceId(),
+                        bindingId = sessions.resolveBinding(token),
                         sessionId = key,
                         content = text,
-                        senderSessionId = "rc-phone:" + deviceId(),
+                        senderSessionId = "rc-phone:" + sessions.deviceId(),
                         senderDeviceName = RcIdentity.deviceName(),
                     )
                 }
@@ -380,8 +294,8 @@ class RcChatController internal constructor(
                 while (attempt < RESUME_ATTEMPTS && !applier.answered) {
                     attempt++
                     owner.authorized { token ->
-                        val binding = resolveBinding(token)
-                        api.resumeSessionStream(token, deviceId(), binding, key).collect { event ->
+                        val binding = sessions.resolveBinding(token)
+                        api.resumeSessionStream(token, sessions.deviceId(), binding, key).collect { event ->
                             update(key) { state -> applier.applyResume(state, event) }
                         }
                     }
@@ -419,7 +333,11 @@ class RcChatController internal constructor(
         if (error == null && hasPartial) {
             val messages = state.messages.map {
                 if (it.id == assistantId) {
-                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.DONE,
+                    )
                 } else {
                     it
                 }
@@ -438,7 +356,11 @@ class RcChatController internal constructor(
         val messages = if (hasPartial) {
             state.messages.map {
                 if (it.id == assistantId) {
-                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.FAILED,
+                    )
                 } else {
                     it
                 }
@@ -458,8 +380,18 @@ class RcChatController internal constructor(
 
     private fun finishBusySend(key: String, text: String, error: UiError?, delivered: Boolean, sawOurUser: Boolean) {
         val state = conversations[key] ?: return
-        val messages = state.messages.map {
-            if (it.streaming) it.copy(streaming = false, durationMs = elapsedSince(it)) else it
+        val outcome = if (error == null) MessageOutcome.DONE else MessageOutcome.FAILED
+        val messages = state.messages.map { message ->
+            when {
+                message.streaming -> message.copy(
+                    streaming = false,
+                    durationMs = elapsedSince(message),
+                    outcome = outcome,
+                )
+
+                message.role == "assistant" && message.outcome == null -> message.copy(outcome = outcome)
+                else -> message
+            }
         }
         if (error == null) {
             conversations[key] = state.copy(

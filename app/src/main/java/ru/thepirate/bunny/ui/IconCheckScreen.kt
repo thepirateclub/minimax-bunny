@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatToolCall
+import ru.thepirate.bunny.data.MessageOutcome
 
 private data class IconEntry(
     val name: String,
@@ -68,6 +69,7 @@ private val actionIcons = listOf(
     IconEntry("Alert", ChatIcons.Alert),
     IconEntry("Inbox", ChatIcons.Inbox),
     IconEntry("Monitor", ChatIcons.Monitor),
+    IconEntry("OpenLink", ChatIcons.OpenLink),
 )
 
 private val activityIcons = listOf(
@@ -336,6 +338,31 @@ private fun StateShowcase() {
             message = demoWait,
             elapsedOverride = 24,
             averageOverride = 38_000L,
+        )
+        Text(
+            text = stringResource(R.string.icon_check_demo_results),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        OutcomeCard(
+            outcome = MessageOutcome.DONE,
+            timeText = stringResource(R.string.chat_answer_time_seconds, 8),
+            onCopy = {},
+            onWriteMore = {},
+            onOpenResult = {},
+        )
+        OutcomeCard(
+            outcome = MessageOutcome.FAILED,
+            detail = stringResource(R.string.icon_check_error_text),
+            onRepeat = {},
+            onWriteMore = {},
+        )
+        OutcomeCard(
+            outcome = MessageOutcome.STOPPED,
+            timeText = stringResource(R.string.chat_answer_time_seconds, 5),
+            onRepeat = {},
+            onWriteMore = {},
         )
     }
 }

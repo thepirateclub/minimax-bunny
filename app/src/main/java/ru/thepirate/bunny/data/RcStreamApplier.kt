@@ -256,6 +256,7 @@ internal class RcStreamApplier(private val sentText: String) {
                     toolCalls = calls ?: current.toolCalls,
                     streaming = false,
                     durationMs = elapsedSince(current),
+                    outcome = MessageOutcome.DONE,
                 )
             } else if (content.isNotBlank() && content != current.content && content.length >= current.content.length) {
                 messages[index] = current.copy(
@@ -278,6 +279,7 @@ internal class RcStreamApplier(private val sentText: String) {
                     thinkingCount = if (event.thinkingContent.isNotBlank()) 1 else 0,
                     toolCalls = calls.orEmpty(),
                     timestampMs = System.currentTimeMillis(),
+                    outcome = MessageOutcome.DONE,
                 )
             )
         }

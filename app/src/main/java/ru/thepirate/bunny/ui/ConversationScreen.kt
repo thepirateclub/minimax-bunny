@@ -1,9 +1,5 @@
 package ru.thepirate.bunny.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +43,7 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
+import ru.thepirate.bunny.data.MessageOutcome
 import ru.thepirate.bunny.data.ReplyStats
 import ru.thepirate.bunny.data.UiError
 
@@ -70,10 +71,14 @@ fun ConversationScreen(
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
     val context = LocalContext.current
+    var writeMoreRequests by remember { mutableStateOf(0) }
+    val askWriteMore: () -> Unit = { writeMoreRequests++ }
     LaunchedEffect(state.messages) {
         state.messages.forEach { message ->
             val duration = message.durationMs
-            if (message.role == "assistant" && !message.streaming && duration != null) {
+            if (message.role == "assistant" && !message.streaming &&
+                message.outcome == MessageOutcome.DONE && duration != null
+            ) {
                 ReplyStats.recordOnce(context, message.id, duration)
             }
         }
@@ -127,10 +132,12 @@ fun ConversationScreen(
                     }
                 }
 
-                else -> MessageList(chat, chatKey, sessionId, state)
+                else -> MessageList(chat, chatKey, sessionId, state, askWriteMore)
             }
         }
-        SendErrorBar(chat, chatKey, state)
+        val failureShown = state.failedAssistantMessageId != null &&
+            state.messages.any { it.id == state.failedAssistantMessageId && !it.streaming }
+        SendErrorBar(chat, chatKey, state, askWriteMore, hidden = failureShown)
         ChatInputBar(
             chat = chat,
             key = chatKey,
@@ -138,6 +145,7 @@ fun ConversationScreen(
             state = state,
             enabled = historyReady,
             onNewChat = onNewChat,
+            focusRequest = writeMoreRequests,
         )
     }
 }
@@ -148,10 +156,12 @@ private fun MessageList(
     key: String,
     sessionId: String?,
     state: ConversationState,
+    onWriteMore: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages.distinctBy { it.id }
     val reversed = messages.asReversed()
+    val latestId = messages.lastOrNull()?.id
     val showOlder = (state.hasMore || state.loadingOlder || state.olderError != null) && sessionId != null
     val lastMessage = messages.lastOrNull()
     LaunchedEffect(lastMessage?.id) {
@@ -182,14 +192,29 @@ private fun MessageList(
         itemsIndexed(reversed, key = { _, item -> item.id }) { revIndex, message ->
             val originalIndex = messages.lastIndex - revIndex
             val precedingUser = messages.getOrNull(originalIndex - 1)?.takeIf { it.role == "user" }
+            val isLatest = message.id == latestId
+            val canAct = isLatest && !state.sending
+            val outcome = message.outcome
+            val showOutcome = message.role == "assistant" && !message.streaming && outcome != null &&
+                (isLatest || outcome != MessageOutcome.DONE)
+            val failureText = if (message.id == state.failedAssistantMessageId) {
+                state.sendError?.let { errorText(it) }
+            } else {
+                null
+            }
             MessageItem(
                 message = message,
+                showOutcome = showOutcome,
+                failureText = failureText,
+                canAct = canAct,
                 canRegenerate = chat.supportsRegenerate &&
                     message.role == "assistant" &&
-                    revIndex == 0 &&
+                    isLatest &&
                     precedingUser != null &&
                     !state.sending,
                 onRegenerate = { chat.regenerate(key, message.id) },
+                onRepeat = { chat.repeat(key, message.id) },
+                onWriteMore = onWriteMore,
                 modifier = Modifier.animateItem(),
             )
         }
@@ -204,14 +229,29 @@ private fun MessageList(
 @Composable
 private fun MessageItem(
     message: ChatMessage,
+    showOutcome: Boolean,
+    failureText: String?,
+    canAct: Boolean,
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
+    onRepeat: () -> Unit,
+    onWriteMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (message.role == "user") {
         UserBubble(message, modifier)
     } else {
-        AssistantMessage(message, canRegenerate, onRegenerate, modifier)
+        AssistantMessage(
+            message = message,
+            showOutcome = showOutcome,
+            failureText = failureText,
+            canAct = canAct,
+            canRegenerate = canRegenerate,
+            onRegenerate = onRegenerate,
+            onRepeat = onRepeat,
+            onWriteMore = onWriteMore,
+            modifier = modifier,
+        )
     }
 }
 
@@ -241,15 +281,22 @@ private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
 @Composable
 private fun AssistantMessage(
     message: ChatMessage,
+    showOutcome: Boolean,
+    failureText: String?,
+    canAct: Boolean,
     canRegenerate: Boolean,
     onRegenerate: () -> Unit,
+    onRepeat: () -> Unit,
+    onWriteMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val steps = if (message.streaming && message.content.isBlank()) {
         emptyList()
     } else {
         activitySteps(message)
     }
+    val outcome = message.outcome
     Column(modifier = modifier.fillMaxWidth()) {
         if (steps.isNotEmpty()) {
             ActivityLines(steps = steps, modifier = Modifier.padding(bottom = 4.dp))
@@ -269,6 +316,27 @@ private fun AssistantMessage(
             } else {
                 BunnyTypingRow(message = message)
             }
+        } else if (showOutcome && outcome != null) {
+            val link = firstResultLink(message.content)
+            OutcomeCard(
+                outcome = outcome,
+                modifier = Modifier.padding(top = 8.dp),
+                timeText = message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) },
+                detail = failureText,
+                onCopy = if (message.content.isNotBlank()) {
+                    { copyAnswer(context, message.content) }
+                } else {
+                    null
+                },
+                onRegenerate = if (canRegenerate) onRegenerate else null,
+                onRepeat = if (canAct && outcome != MessageOutcome.DONE) onRepeat else null,
+                onWriteMore = if (canAct) onWriteMore else null,
+                onOpenResult = if (canAct && link != null) {
+                    { openResultLink(context, link) }
+                } else {
+                    null
+                },
+            )
         } else if (message.content.isNotBlank() || steps.isNotEmpty()) {
             AssistantActions(message, canRegenerate, onRegenerate)
         }
@@ -292,9 +360,7 @@ private fun AssistantActions(
             icon = ChatIcons.Copy,
             description = stringResource(R.string.chat_action_copy),
         ) {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("Bunny answer", message.content))
-            Toast.makeText(context, R.string.chat_copied, Toast.LENGTH_SHORT).show()
+            copyAnswer(context, message.content)
         }
         if (canRegenerate) {
             ActionIconButton(
@@ -361,18 +427,26 @@ private fun HistoryError(
 }
 
 @Composable
-private fun SendErrorBar(chat: ChatUiController, key: String, state: ConversationState) {
+private fun SendErrorBar(
+    chat: ChatUiController,
+    key: String,
+    state: ConversationState,
+    onWriteMore: () -> Unit,
+    hidden: Boolean,
+) {
     val error = state.sendError ?: return
+    if (hidden) return
     val canRetry = state.failedUserText != null && !state.sending
-    InlineError(
-        message = errorText(error),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        actionLabel = if (canRetry) stringResource(R.string.chat_retry) else null,
-        onAction = if (canRetry) {
+    OutcomeCard(
+        outcome = MessageOutcome.FAILED,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        detail = errorText(error),
+        onRepeat = if (canRetry) {
             { chat.retry(key) }
         } else {
             null
         },
+        onWriteMore = if (!state.sending) onWriteMore else null,
     )
 }
 

@@ -12,5 +12,6 @@ interface ChatUiController {
     fun retry(key: String)
     fun stop(key: String)
     fun regenerate(key: String, assistantMessageId: String)
+    fun repeat(key: String, assistantMessageId: String)
     fun newChat(key: String)
 }

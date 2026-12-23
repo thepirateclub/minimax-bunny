@@ -129,7 +129,7 @@ class ChatController internal constructor(
         )
     }
 
-    /** Останавливает ответ: частичный текст остаётся, пустой placeholder убирается. */
+    /** Останавливает ответ по просьбе пользователя: частичный текст и итог «Остановлено» остаются. */
     override fun stop(key: String) {
         val state = conversations[key] ?: return
         if (!state.sending) return
@@ -138,16 +138,18 @@ class ChatController internal constructor(
         val streaming = fresh.messages.lastOrNull { it.streaming }
         val messages = if (streaming == null) {
             fresh.messages
-        } else if (streaming.content.isNotBlank() || streaming.toolCalls.isNotEmpty() || streaming.thinkingCount > 0) {
+        } else {
             fresh.messages.map {
                 if (it.id == streaming.id) {
-                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.STOPPED,
+                    )
                 } else {
                     it
                 }
             }
-        } else {
-            fresh.messages.filterNot { it.id == streaming.id }
         }
         conversations[key] = fresh.copy(
             messages = messages,
@@ -174,6 +176,11 @@ class ChatController internal constructor(
             existingUserMessageId = user.id,
             dropAssistantId = assistantMessageId,
         )
+    }
+
+    /** Повтор остановленного или сорвавшегося ответа: тот же вопрос без дубля сообщения. */
+    override fun repeat(key: String, assistantMessageId: String) {
+        regenerate(key, assistantMessageId)
     }
 
     /** Новый общий чат: текущая переписка очищается, выбранная модель остаётся. */
@@ -349,7 +356,11 @@ class ChatController internal constructor(
         if (error == null && hasPartial) {
             val messages = state.messages.map {
                 if (it.id == assistantId) {
-                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.DONE,
+                    )
                 } else {
                     it
                 }
@@ -368,7 +379,11 @@ class ChatController internal constructor(
         val messages = if (hasPartial) {
             state.messages.map {
                 if (it.id == assistantId) {
-                    it.copy(streaming = false, durationMs = elapsedSince(it))
+                    it.copy(
+                        streaming = false,
+                        durationMs = elapsedSince(it),
+                        outcome = MessageOutcome.FAILED,
+                    )
                 } else {
                     it
                 }
