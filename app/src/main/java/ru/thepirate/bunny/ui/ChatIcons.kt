@@ -55,11 +55,18 @@ object ChatIcons {
         "M8 13h5",
     )
 
-    val Workbench: ImageVector = stroke(
-        "Workbench",
-        "M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z",
-        "M9 6V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1",
-        "M4 13h16",
+    /** Папка проекта для раздела «Проекты». */
+    val Projects: ImageVector = stroke(
+        "Projects",
+        "M20 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2z",
+    )
+
+    /** Часы со стрелкой назад для раздела «История». */
+    val History: ImageVector = stroke(
+        "History",
+        "M4.5 12a7.5 7.5 0 1 0 2.2-5.3",
+        "M9.8 6.1L6.7 6.7L7.3 3.6",
+        "M12 7.5V12l3.1 1.9",
     )
 
     val Tasks: ImageVector = stroke(

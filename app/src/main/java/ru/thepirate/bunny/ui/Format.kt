@@ -25,6 +25,23 @@ fun formatElapsed(seconds: Long): String {
     }
 }
 
+/** Понятное относительное время для карточек проектов и задач. */
+@Composable
+fun formatRelativeTime(epochMs: Long?, nowMs: Long = System.currentTimeMillis()): String {
+    if (epochMs == null) return ""
+    val diff = (nowMs - epochMs).coerceAtLeast(0L)
+    val minutes = diff / 60_000L
+    return when {
+        minutes < 1L -> stringResource(R.string.time_now)
+        minutes < 60L -> stringResource(R.string.time_minutes_ago, minutes.toInt())
+        minutes < 24L * 60L -> stringResource(R.string.time_hours_ago, (minutes / 60L).toInt())
+        diff < 7L * 24L * 60L * 60L * 1000L ->
+            stringResource(R.string.time_days_ago, (diff / (24L * 60L * 60L * 1000L)).toInt())
+        else ->
+            stringResource(R.string.time_weeks_ago, (diff / (7L * 24L * 60L * 60L * 1000L)).toInt())
+    }
+}
+
 /** Короткая запись средней длительности: 38 с, 1 мин 5 с. */
 @Composable
 fun formatDurationShort(durationMs: Long): String {
