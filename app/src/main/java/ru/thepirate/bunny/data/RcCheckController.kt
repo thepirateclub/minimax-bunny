@@ -24,6 +24,12 @@ sealed interface RcCheckUiState {
         val sessionTitle: String?,
     ) : RcCheckUiState
 
+    data class Verifying(
+        val code: String,
+        val sessionId: String,
+        val sessionTitle: String?,
+    ) : RcCheckUiState
+
     data class Confirmed(
         val code: String,
         val sessionId: String,
@@ -42,6 +48,7 @@ sealed interface RcCheckFailure {
     data class NotFound(val sessionId: String) : RcCheckFailure
     data class NotMain(val sessionId: String) : RcCheckFailure
     data class Ui(val error: UiError) : RcCheckFailure
+    data class Verify(val error: UiError) : RcCheckFailure
 }
 
 private data class DirectOutcome(val text: String?, val complete: Boolean)
@@ -68,6 +75,8 @@ class RcCheckController internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeBindingId: Long? = null
     private var job: Job? = null
+    private var pendingStart = false
+    private var sessionsLoaded = false
     private var sessions: List<RcPcSession> = emptyList()
     private var assignerIds: List<String> = emptyList()
 
@@ -78,6 +87,8 @@ class RcCheckController internal constructor(
         job?.cancel()
         job = null
         activeBindingId = null
+        pendingStart = false
+        sessionsLoaded = false
         sessions = emptyList()
         assignerIds = emptyList()
         store.clear()
@@ -89,6 +100,7 @@ class RcCheckController internal constructor(
         val binding = bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull()
         if (binding == null) {
             activeBindingId = null
+            pendingStart = false
             job?.cancel()
             job = null
             return
@@ -96,6 +108,10 @@ class RcCheckController internal constructor(
         val id = binding.bindingId
         if (activeBindingId != id) {
             activeBindingId = id
+            pendingStart = false
+            sessionsLoaded = false
+            sessions = emptyList()
+            assignerIds = emptyList()
             if (store.bindingId() != id) {
                 job?.cancel()
                 job = null
@@ -105,7 +121,7 @@ class RcCheckController internal constructor(
             }
             state = store.loadState()
         }
-        if (state is RcCheckUiState.Confirmed) return
+        if (state is RcCheckUiState.Confirmed || state is RcCheckUiState.Verifying) return
         maybeStartAutoCheck()
     }
 
@@ -113,7 +129,23 @@ class RcCheckController internal constructor(
     fun onSessionsLoaded(sessions: List<RcPcSession>, assignerIds: List<String>) {
         this.sessions = sessions
         this.assignerIds = assignerIds
+        sessionsLoaded = true
         if (state is RcCheckUiState.Confirmed || job?.isActive == true) return
+        if (pendingStart) {
+            pendingStart = false
+            val bindingId = activeBindingId ?: currentBindingId()
+            if (bindingId == null) {
+                state = RcCheckUiState.Failed(RcCheckFailure.Ui(UiError.NotBound))
+                return
+            }
+            val target = resolveTarget()
+            if (target == null) {
+                fail(bindingId, RcCheckFailure.NoTarget)
+                return
+            }
+            startCheck(bindingId, target, titleOf(target), newCode())
+            return
+        }
         maybeStartAutoCheck()
     }
 
@@ -134,6 +166,19 @@ class RcCheckController internal constructor(
             return
         }
         startCheck(bindingId, target, titleOf(target), newCode())
+    }
+
+    /** Повтор по кнопке: если список диалогов не загружен, сначала перезагружает его. */
+    fun retry() {
+        if (owner.authState !is AuthUiState.LoggedIn) return
+        if (job?.isActive == true) return
+        if (sessions.isEmpty()) {
+            pendingStart = true
+            state = RcCheckUiState.Idle
+            owner.rcChat.loadSessions()
+            return
+        }
+        checkNow()
     }
 
     /**
@@ -158,10 +203,15 @@ class RcCheckController internal constructor(
 
     private fun maybeStartAutoCheck() {
         if (job?.isActive == true) return
-        if (state is RcCheckUiState.Confirmed) return
+        if (state is RcCheckUiState.Confirmed || state is RcCheckUiState.Verifying) return
         val bindingId = activeBindingId ?: return
         if (store.status() != null || store.autoDone()) return
-        val target = resolveTarget() ?: return
+        if (!sessionsLoaded) return
+        val target = resolveTarget()
+        if (target == null) {
+            fail(bindingId, RcCheckFailure.NoTarget)
+            return
+        }
         startCheck(bindingId, target, titleOf(target), newCode())
     }
 
@@ -175,6 +225,7 @@ class RcCheckController internal constructor(
         val message = appContext.getString(R.string.rc_check_message, code)
         job?.cancel()
         activeBindingId = bindingId
+        pendingStart = false
         store.saveWaiting(bindingId, code, sessionId, title)
         state = RcCheckUiState.Waiting(code, sessionId, title)
         job = scope.launch {
@@ -187,7 +238,11 @@ class RcCheckController internal constructor(
                 when {
                     !parsed.hasCode -> fail(bindingId, RcCheckFailure.NoCode)
                     parsed.candidateIds.isEmpty() -> fail(bindingId, RcCheckFailure.NoId)
-                    else -> verifyAndSave(bindingId, code, parsed.candidateIds)
+                    else -> {
+                        val verifyingSince = System.currentTimeMillis()
+                        state = RcCheckUiState.Verifying(code, sessionId, title)
+                        verifyAndSave(bindingId, code, parsed.candidateIds, verifyingSince)
+                    }
                 }
             } catch (e: TimeoutCancellationException) {
                 fail(bindingId, timeoutFailure(lastAnswer, code))
@@ -304,16 +359,29 @@ class RcCheckController internal constructor(
         return text.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun verifyAndSave(bindingId: Long, code: String, ids: List<String>) {
-        when (val outcome = verifyCandidates(bindingId, ids)) {
-            is VerifyOutcome.Rejected -> fail(bindingId, outcome.failure)
-            is VerifyOutcome.Saved -> {
-                val meta = outcome.meta
-                val title = meta.title.takeIf { it.isNotBlank() } ?: titleOf(meta.sessionId)
-                owner.rcChat.adoptMainDialog(meta)
-                store.saveConfirmed(bindingId, code, meta.sessionId, title)
-                state = RcCheckUiState.Confirmed(code, meta.sessionId, title)
+    private suspend fun verifyAndSave(
+        bindingId: Long,
+        code: String,
+        ids: List<String>,
+        verifyingSince: Long,
+    ) {
+        try {
+            when (val outcome = verifyCandidates(bindingId, ids)) {
+                is VerifyOutcome.Rejected -> fail(bindingId, outcome.failure)
+                is VerifyOutcome.Saved -> {
+                    val meta = outcome.meta
+                    val title = meta.title.takeIf { it.isNotBlank() } ?: titleOf(meta.sessionId)
+                    owner.rcChat.adoptMainDialog(meta)
+                    store.saveConfirmed(bindingId, code, meta.sessionId, title)
+                    val remain = MIN_VERIFY_STEP_MS - (System.currentTimeMillis() - verifyingSince)
+                    if (remain > 0) delay(remain)
+                    state = RcCheckUiState.Confirmed(code, meta.sessionId, title)
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fail(bindingId, RcCheckFailure.Verify(owner.mapError(e)))
         }
     }
 
@@ -368,5 +436,21 @@ class RcCheckController internal constructor(
         const val BUSY_CODE = "local_session_busy"
         const val HISTORY_POLL_MS = 2_000L
         const val HISTORY_LIMIT = 50
+        const val MIN_VERIFY_STEP_MS = 700L
     }
+}
+
+/** Шаг мастера, к которому относится ошибка. */
+enum class RcCheckStage { Connection, SessionId }
+
+internal fun RcCheckFailure.stage(): RcCheckStage = when (this) {
+    RcCheckFailure.NoTarget,
+    RcCheckFailure.Timeout,
+    RcCheckFailure.NoCode,
+    is RcCheckFailure.Ui -> RcCheckStage.Connection
+
+    RcCheckFailure.NoId,
+    is RcCheckFailure.NotFound,
+    is RcCheckFailure.NotMain,
+    is RcCheckFailure.Verify -> RcCheckStage.SessionId
 }

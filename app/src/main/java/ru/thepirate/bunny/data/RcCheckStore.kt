@@ -78,6 +78,7 @@ internal class RcCheckStore(context: Context) {
             is RcCheckFailure.NotFound -> editor.putString(KEY_FAILURE_ID, failure.sessionId)
             is RcCheckFailure.NotMain -> editor.putString(KEY_FAILURE_ID, failure.sessionId)
             is RcCheckFailure.Ui -> editor.putString(KEY_FAILURE_UI, encodeUiError(failure.error))
+            is RcCheckFailure.Verify -> editor.putString(KEY_FAILURE_UI, encodeUiError(failure.error))
             else -> Unit
         }
         editor.apply()
@@ -91,6 +92,7 @@ internal class RcCheckStore(context: Context) {
         KIND_NOT_FOUND -> RcCheckFailure.NotFound(prefs.getString(KEY_FAILURE_ID, null).orEmpty())
         KIND_NOT_MAIN -> RcCheckFailure.NotMain(prefs.getString(KEY_FAILURE_ID, null).orEmpty())
         KIND_UI -> RcCheckFailure.Ui(decodeUiError(prefs.getString(KEY_FAILURE_UI, null)))
+        KIND_VERIFY_UI -> RcCheckFailure.Verify(decodeUiError(prefs.getString(KEY_FAILURE_UI, null)))
         else -> RcCheckFailure.Ui(UiError.Unknown)
     }
 
@@ -102,6 +104,7 @@ internal class RcCheckStore(context: Context) {
         is RcCheckFailure.NotFound -> KIND_NOT_FOUND
         is RcCheckFailure.NotMain -> KIND_NOT_MAIN
         is RcCheckFailure.Ui -> KIND_UI
+        is RcCheckFailure.Verify -> KIND_VERIFY_UI
     }
 
     private fun encodeUiError(error: UiError): String = when (error) {
@@ -160,5 +163,6 @@ internal class RcCheckStore(context: Context) {
         const val KIND_NOT_FOUND = "not_found"
         const val KIND_NOT_MAIN = "not_main"
         const val KIND_UI = "ui"
+        const val KIND_VERIFY_UI = "verify_ui"
     }
 }

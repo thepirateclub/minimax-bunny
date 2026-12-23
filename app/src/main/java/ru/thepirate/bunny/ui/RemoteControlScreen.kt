@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,12 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,11 +40,16 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.RcCheckController
 import ru.thepirate.bunny.data.RcCheckFailure
+import ru.thepirate.bunny.data.RcCheckStage
 import ru.thepirate.bunny.data.RcCheckUiState
 import ru.thepirate.bunny.data.RcController
+import ru.thepirate.bunny.data.RcDeviceBinding
+import ru.thepirate.bunny.data.RcSessionsUiState
 import ru.thepirate.bunny.data.RcUiState
+import ru.thepirate.bunny.data.UiError
+import ru.thepirate.bunny.data.stage
 
-/** Связь телефона с ПК по 4-значному коду Remote Control и поиск главного диалога ПК. */
+/** Связь телефона с ПК по 4-значному коду Remote Control и мастер подключения главного чата. */
 @Composable
 fun RemoteControlScreen(controller: BunnyController) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
@@ -56,26 +61,44 @@ fun RemoteControlScreen(controller: BunnyController) {
     val rcChat = controller.rcChat
     val rcCheck = controller.rcCheck
     val state = rc.state
+    val confirmed = rcCheck.state is RcCheckUiState.Confirmed
     var code by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { rc.loadBindings() }
-    LaunchedEffect(state.bindings.size) {
+    LaunchedEffect(confirmed, state.bindings.size) {
         if (state.bindings.isNotEmpty()) {
             code = ""
-            // Список диалогов ПК нужен проверке главного диалога, но в разделе не показывается.
-            rcChat.loadSessions()
+            // Диалоги ПК нужны мастеру до успеха; после успеха экран показывает только ПК.
+            if (!confirmed) rcChat.loadSessions()
         }
     }
+    val pc = selectedBinding(state.bindings)
+    val loadError = state.error
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        if (state.bindings.isEmpty()) {
-            item(key = "pairing") {
-                PairingSection(rc, state, code) { value -> code = value }
+        when {
+            confirmed && pc != null -> {
+                item(key = "wizard-done") { ConnectedPcScreen(pc) }
             }
-        } else {
-            item(key = "bound") { BoundSection(controller) }
-            item(key = "main") { MainChatSection(rcCheck) }
+            confirmed && loadError != null -> {
+                item(key = "pc-error") { PcLoadError(loadError) { rc.loadBindings() } }
+            }
+            confirmed && (state.loading || !state.loaded) -> {
+                item(key = "pc-loading") {
+                    LoadingRow(stringResource(R.string.rc_wizard_pc_loading))
+                }
+            }
+            state.bindings.isEmpty() -> {
+                item(key = "pairing") {
+                    PairingSection(rc, state, code) { value -> code = value }
+                }
+            }
+            else -> {
+                item(key = "wizard") {
+                    MainChatWizard(check = rcCheck, sessionsState = rcChat.sessionsState, pc = pc)
+                }
+            }
         }
     }
 }
@@ -150,123 +173,290 @@ private fun PairingSection(
     }
 }
 
+/** Мастер подключения главного чата: проверка связи кодом, затем автоматическая проверка ID. */
 @Composable
-private fun BoundSection(controller: BunnyController) {
-    val rc = controller.rc
-    val state = rc.state
+private fun MainChatWizard(
+    check: RcCheckController,
+    sessionsState: RcSessionsUiState,
+    pc: RcDeviceBinding?,
+) {
+    val state = check.state
+    val connectionStep = connectionStep(state, sessionsState)
+    val sessionStep = sessionStep(state)
     Column {
-        Text(stringResource(R.string.rc_bound_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.rc_wizard_title), style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = stringResource(R.string.rc_bound_hint),
+            text = stringResource(R.string.rc_wizard_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(12.dp))
-        state.bindings.forEachIndexed { index, binding ->
-            val details = listOfNotNull(
-                binding.platform,
-                when (binding.online) {
-                    true -> stringResource(R.string.rc_device_online)
-                    false -> stringResource(R.string.rc_device_offline)
-                    null -> null
-                },
-            ).joinToString(" · ")
-            ListItem(
-                headlineContent = {
-                    Text(binding.deviceName ?: stringResource(R.string.rc_unknown_device))
-                },
-                supportingContent = if (details.isNotBlank()) {
-                    { Text(details) }
-                } else {
-                    null
-                },
-            )
-            if (index < state.bindings.lastIndex) HorizontalDivider()
-        }
-        Spacer(Modifier.height(8.dp))
-        TextButton(
-            onClick = { rc.loadBindings() },
-            enabled = !state.loading,
-        ) {
-            if (state.loading) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.rc_checking))
-                }
-            } else {
-                Text(stringResource(R.string.rc_refresh))
-            }
-        }
-        val error = state.error
-        if (error != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = errorText(error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-/** Единая секция поиска главного диалога ПК: одна кнопка и одна строка состояния. */
-@Composable
-private fun MainChatSection(check: RcCheckController) {
-    val state = check.state
-    val waiting = state is RcCheckUiState.Waiting
-    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-        Text(stringResource(R.string.rc_main_title), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        when (state) {
-            RcCheckUiState.Idle -> StatusLine(stringResource(R.string.rc_main_idle))
-            is RcCheckUiState.Waiting -> StatusLine(
-                stringResource(
-                    R.string.rc_check_waiting,
-                    state.code,
-                    state.sessionTitle ?: state.sessionId,
+        if (pc != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
+                    style = MaterialTheme.typography.titleMedium,
                 )
-            )
-            is RcCheckUiState.Confirmed -> StatusLine(
-                stringResource(
-                    R.string.rc_main_confirmed,
-                    state.sessionTitle ?: state.sessionId,
-                    state.sessionId,
-                    state.code,
-                ),
-                MaterialTheme.colorScheme.primary,
-            )
-            is RcCheckUiState.Failed -> StatusLine(
-                failureText(state.failure),
-                MaterialTheme.colorScheme.error,
-            )
+                Spacer(Modifier.width(12.dp))
+                PcStatusLine(pc)
+            }
+            if (pc.online == false) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.rc_wizard_pc_offline_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { check.checkNow() },
-            enabled = !waiting,
-        ) {
-            if (waiting) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.rc_checking))
+        Spacer(Modifier.height(16.dp))
+        StepRow(1, stringResource(R.string.rc_wizard_step_connection_title), connectionStep)
+        Spacer(Modifier.height(12.dp))
+        StepRow(2, stringResource(R.string.rc_wizard_step_session_title), sessionStep)
+        Spacer(Modifier.height(16.dp))
+        when {
+            state is RcCheckUiState.Failed -> {
+                Button(onClick = { check.retry() }) {
+                    Text(stringResource(R.string.rc_wizard_retry))
                 }
-            } else {
-                Text(stringResource(R.string.rc_main_find))
+            }
+            state is RcCheckUiState.Idle && sessionsState is RcSessionsUiState.Failed -> {
+                Button(onClick = { check.retry() }) {
+                    Text(stringResource(R.string.rc_wizard_retry))
+                }
+            }
+            state is RcCheckUiState.Idle && sessionsState is RcSessionsUiState.Ready -> {
+                if (sessionsState.sessions.isEmpty()) {
+                    Button(onClick = { check.retry() }) {
+                        Text(stringResource(R.string.rc_wizard_retry))
+                    }
+                } else {
+                    Button(onClick = { check.checkNow() }) {
+                        Text(stringResource(R.string.rc_wizard_start))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatusLine(text: String, color: Color? = null) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+private fun ConnectedPcScreen(pc: RcDeviceBinding) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.rc_wizard_success_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.rc_wizard_success_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = pc.deviceName ?: stringResource(R.string.rc_unknown_device),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                PcStatusLine(pc)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = when (pc.online) {
+                        false -> stringResource(R.string.rc_wizard_pc_caption_offline)
+                        else -> stringResource(R.string.rc_wizard_pc_caption_online)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PcStatusLine(pc: RcDeviceBinding) {
+    val online = pc.online
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(
+                    color = when (online) {
+                        true -> MaterialTheme.colorScheme.primary
+                        false -> MaterialTheme.colorScheme.error
+                        null -> MaterialTheme.colorScheme.outline
+                    },
+                    shape = CircleShape,
+                ),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = when (online) {
+                true -> stringResource(R.string.rc_device_online)
+                false -> stringResource(R.string.rc_device_offline)
+                null -> stringResource(R.string.rc_status_unknown)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun PcLoadError(error: UiError, onRetry: () -> Unit) {
+    Column(modifier = Modifier.padding(top = 12.dp)) {
+        Text(
+            text = stringResource(R.string.rc_wizard_pc_load_failed, errorText(error)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onRetry) {
+            Text(stringResource(R.string.rc_wizard_retry))
+        }
+    }
+}
+
+private enum class StepStatus { Pending, Active, Done, Failed }
+
+private data class StepInfo(
+    val status: StepStatus,
+    val text: String,
+    val hint: String? = null,
+)
+
+@Composable
+private fun connectionStep(state: RcCheckUiState, sessionsState: RcSessionsUiState): StepInfo = when (state) {
+    RcCheckUiState.Idle -> when (sessionsState) {
+        RcSessionsUiState.Idle, RcSessionsUiState.Loading -> StepInfo(
+            StepStatus.Active,
+            stringResource(R.string.rc_wizard_step_connection_preparing),
+        )
+        is RcSessionsUiState.Failed -> StepInfo(
+            StepStatus.Failed,
+            stringResource(R.string.rc_wizard_sessions_failed, errorText(sessionsState.error)),
+        )
+        is RcSessionsUiState.Ready -> if (sessionsState.sessions.isEmpty()) {
+            StepInfo(StepStatus.Failed, stringResource(R.string.rc_main_error_notarget))
+        } else {
+            StepInfo(
+                StepStatus.Pending,
+                stringResource(R.string.rc_wizard_step_connection_ready),
+            )
+        }
+    }
+    is RcCheckUiState.Waiting -> StepInfo(
+        status = StepStatus.Active,
+        text = stringResource(
+            R.string.rc_wizard_step_connection_waiting,
+            state.code,
+            state.sessionTitle ?: stringResource(R.string.rc_wizard_target_chat),
+        ),
+        hint = stringResource(R.string.rc_wizard_step_connection_hint),
     )
+    is RcCheckUiState.Verifying, is RcCheckUiState.Confirmed -> StepInfo(
+        StepStatus.Done,
+        stringResource(R.string.rc_wizard_step_connection_done),
+    )
+    is RcCheckUiState.Failed -> if (state.failure.stage() == RcCheckStage.Connection) {
+        StepInfo(StepStatus.Failed, failureText(state.failure))
+    } else {
+        StepInfo(StepStatus.Done, stringResource(R.string.rc_wizard_step_connection_done))
+    }
+}
+
+@Composable
+private fun sessionStep(state: RcCheckUiState): StepInfo = when (state) {
+    RcCheckUiState.Idle, is RcCheckUiState.Waiting -> StepInfo(
+        StepStatus.Pending,
+        stringResource(R.string.rc_wizard_step_session_pending),
+    )
+    is RcCheckUiState.Verifying -> StepInfo(
+        StepStatus.Active,
+        stringResource(R.string.rc_wizard_step_session_active),
+    )
+    is RcCheckUiState.Confirmed -> StepInfo(
+        StepStatus.Done,
+        stringResource(R.string.rc_wizard_step_session_done),
+    )
+    is RcCheckUiState.Failed -> if (state.failure.stage() == RcCheckStage.SessionId) {
+        StepInfo(StepStatus.Failed, failureText(state.failure))
+    } else {
+        StepInfo(StepStatus.Pending, stringResource(R.string.rc_wizard_step_session_pending))
+    }
+}
+
+@Composable
+private fun StepRow(number: Int, title: String, step: StepInfo) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        StepMarker(number, step.status)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = step.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = when (step.status) {
+                    StepStatus.Failed -> MaterialTheme.colorScheme.error
+                    StepStatus.Done -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (step.hint != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = step.hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepMarker(number: Int, status: StepStatus) {
+    if (status == StepStatus.Active) {
+        CircularProgressIndicator(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(20.dp),
+            strokeWidth = 2.dp,
+        )
+        return
+    }
+    val background = when (status) {
+        StepStatus.Done -> MaterialTheme.colorScheme.primary
+        StepStatus.Failed -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val foreground = when (status) {
+        StepStatus.Done -> MaterialTheme.colorScheme.onPrimary
+        StepStatus.Failed -> MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .background(background, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = when (status) {
+                StepStatus.Done -> "\u2713"
+                StepStatus.Failed -> "!"
+                else -> number.toString()
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = foreground,
+        )
+    }
 }
 
 @Composable
@@ -275,19 +465,23 @@ private fun failureText(failure: RcCheckFailure): String = when (failure) {
     RcCheckFailure.Timeout -> stringResource(R.string.rc_main_error_timeout)
     RcCheckFailure.NoCode -> stringResource(R.string.rc_main_error_nocode)
     RcCheckFailure.NoId -> stringResource(R.string.rc_main_error_noid)
-    is RcCheckFailure.NotFound -> stringResource(R.string.rc_main_error_notfound, failure.sessionId)
-    is RcCheckFailure.NotMain -> stringResource(R.string.rc_main_error_notmain, failure.sessionId)
+    is RcCheckFailure.NotFound -> stringResource(R.string.rc_main_error_notfound)
+    is RcCheckFailure.NotMain -> stringResource(R.string.rc_main_error_notmain)
     is RcCheckFailure.Ui -> stringResource(R.string.rc_main_error_failed, errorText(failure.error))
+    is RcCheckFailure.Verify -> stringResource(R.string.rc_main_error_verify, errorText(failure.error))
 }
 
+private fun selectedBinding(bindings: List<RcDeviceBinding>): RcDeviceBinding? =
+    bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull()
+
 @Composable
-private fun LoadingRow() {
+private fun LoadingRow(text: String = stringResource(R.string.rc_checking)) {
     Row(
         modifier = Modifier.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.rc_checking), style = MaterialTheme.typography.bodySmall)
+        Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }

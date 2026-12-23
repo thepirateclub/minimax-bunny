@@ -22,6 +22,7 @@ data class RcUiState(
     val loading: Boolean = false,
     val confirming: Boolean = false,
     val bindings: List<RcDeviceBinding> = emptyList(),
+    val loaded: Boolean = false,
     val error: UiError? = null,
 )
 
@@ -57,12 +58,12 @@ class RcController internal constructor(
                 val bindings = owner.authorized { token ->
                     api.listConsumerBindings(token, deviceId, CONSUMER_TYPE)
                 }
-                state = state.copy(loading = false, bindings = bindings, error = null)
+                state = state.copy(loading = false, bindings = bindings, error = null, loaded = true)
                 owner.rcCheck.onBindings(bindings)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = state.copy(loading = false, error = owner.mapError(e))
+                state = state.copy(loading = false, error = owner.mapError(e), loaded = true)
             }
         }
     }
