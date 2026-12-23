@@ -2,21 +2,27 @@ package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.CancellationException
 
+/** Итог загрузки каталога: диалоги ПК и ID из ссылок на назначения задач. */
+internal data class RcCatalogResult(
+    val sessions: List<RcPcSession>,
+    val assignerIds: List<String>,
+)
+
 /**
  * Полный каталог диалогов привязанного ПК.
  * Основной источник - /remote-control/projects с догрузкой страниц каждого проекта через
  * /remote-control/project/sessions (пока has_more не станет false).
  * Главный диалог отмечается по строгим признакам (session_type == 1, agent_name == bunny,
  * visibility == hidden). Если под правило подходит больше одного диалога, метка не ставится
- * никому и остаётся ручной выбор. Явно сохранённый пользователем ID имеет приоритет.
+ * никому. Сохранённый ранее проверенный ID имеет приоритет.
  */
 internal class RcSessionCatalog(private val api: RcApi) {
     suspend fun load(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
-        manualMainId: String?,
-    ): List<RcPcSession> {
+        storedMainId: String?,
+    ): RcCatalogResult {
         val loaded = try {
             loadFromProjects(accessToken, deviceId, bindingId)
         } catch (e: CloudApiException) {
@@ -24,17 +30,17 @@ internal class RcSessionCatalog(private val api: RcApi) {
             loadFromSidebar(accessToken, deviceId, bindingId)
         }
         val map = LinkedHashMap<String, RcPcSession>()
-        loaded.forEach { map.putIfAbsent(it.sessionId, it) }
-        val manualApplied = applyManualMain(accessToken, deviceId, bindingId, map, manualMainId)
-        if (!manualApplied) clearAmbiguousMain(map)
-        return sort(map.values.toList())
+        loaded.sessions.forEach { map.putIfAbsent(it.sessionId, it) }
+        val storedApplied = applyStoredMain(accessToken, deviceId, bindingId, map, storedMainId)
+        if (!storedApplied) clearAmbiguousMain(map)
+        return RcCatalogResult(sort(map.values.toList()), loaded.assignerIds)
     }
 
     private suspend fun loadFromProjects(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
-    ): List<RcPcSession> {
+    ): RcCatalogResult {
         val page = api.listProjects(accessToken, deviceId, bindingId)
         val seen = LinkedHashMap<String, RcPcSession>()
         page.sessions.forEach { seen.putIfAbsent(it.sessionId, it) }
@@ -67,14 +73,14 @@ internal class RcSessionCatalog(private val api: RcApi) {
             val meta = fetchSessionSafe(accessToken, deviceId, bindingId, assigner) ?: continue
             if (meta.isMain) seen[assigner] = meta
         }
-        return seen.values.toList()
+        return RcCatalogResult(seen.values.toList(), assigners.toList())
     }
 
     private suspend fun loadFromSidebar(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
-    ): List<RcPcSession> {
+    ): RcCatalogResult {
         val result = LinkedHashMap<String, RcPcSession>()
         var cursor: String? = null
         var pages = 0
@@ -86,7 +92,7 @@ internal class RcSessionCatalog(private val api: RcApi) {
             if (!page.hasMore || next.isNullOrBlank() || next == cursor) break
             cursor = next
         }
-        return result.values.toList()
+        return RcCatalogResult(result.values.toList(), emptyList())
     }
 
     /** Ошибка проверки одного кандидата не должна ломать весь список. */
@@ -106,20 +112,20 @@ internal class RcSessionCatalog(private val api: RcApi) {
         null
     }
 
-    /** Ручной ID главного диалога: проверяем, что он существует и подходит под строгие признаки. */
-    private suspend fun applyManualMain(
+    /** Сохранённый ID главного диалога: проверяем, что он существует и подходит под строгие признаки. */
+    private suspend fun applyStoredMain(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
         sessions: LinkedHashMap<String, RcPcSession>,
-        manualMainId: String?,
+        storedMainId: String?,
     ): Boolean {
-        val manual = manualMainId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-        val meta = sessions[manual]?.takeIf { it.isMain }
-            ?: fetchSessionSafe(accessToken, deviceId, bindingId, manual)
+        val stored = storedMainId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val meta = sessions[stored]?.takeIf { it.isMain }
+            ?: fetchSessionSafe(accessToken, deviceId, bindingId, stored)
         if (meta == null || !meta.isMain) return false
         val id = meta.sessionId
-        if (manual != id) sessions.remove(manual)
+        if (stored != id) sessions.remove(stored)
         sessions[id] = meta.copy(isMain = true)
         for (key in sessions.keys.toList()) {
             if (key != id) sessions[key] = sessions[key]!!.copy(isMain = false)

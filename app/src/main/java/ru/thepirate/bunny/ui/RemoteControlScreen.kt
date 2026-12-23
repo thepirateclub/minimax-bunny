@@ -20,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,6 +41,7 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.RcCheckController
+import ru.thepirate.bunny.data.RcCheckFailure
 import ru.thepirate.bunny.data.RcCheckUiState
 import ru.thepirate.bunny.data.RcChatController
 import ru.thepirate.bunny.data.RcController
@@ -73,7 +74,6 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
         ?.sessions
         ?.distinctBy { it.sessionId }
         .orEmpty()
-    val mainSession = sessions.firstOrNull { it.isMain }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -84,8 +84,7 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
             }
         } else {
             item(key = "bound") { BoundSection(controller) }
-            item(key = "main-dialog") { MainDialogSection(rcChat, mainSession) }
-            item(key = "check") { ConnectionCheckSection(rcCheck) }
+            item(key = "main") { MainChatSection(rcCheck) }
             item(key = "sessions-header") {
                 SessionsHeader(
                     rcChat = rcChat,
@@ -127,11 +126,7 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
                     items(sessions, key = { it.sessionId }) { session ->
                         SessionRow(
                             session = session,
-                            selected = rcCheck.selectedSessionId == session.sessionId,
                             onClick = { onOpenSession(session.sessionId) },
-                            onSelectForCheck = {
-                                rcCheck.selectSession(session.sessionId, session.title)
-                            },
                         )
                         HorizontalDivider()
                     }
@@ -300,78 +295,73 @@ private fun BoundSection(controller: BunnyController) {
     }
 }
 
+/** Единая секция поиска главного диалога ПК: одна кнопка и одна строка состояния. */
 @Composable
-private fun ConnectionCheckSection(check: RcCheckController) {
+private fun MainChatSection(check: RcCheckController) {
     val state = check.state
-    val selectedTitle = check.selectedSessionTitle ?: check.selectedSessionId
-    val checkTarget = check.checkSessionTitle ?: check.checkSessionId
-        ?: stringResource(R.string.rc_check_target_unknown)
+    val waiting = state is RcCheckUiState.Waiting
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
-        Text(stringResource(R.string.rc_check_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.rc_main_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Text(
-            text = if (selectedTitle != null) {
-                stringResource(R.string.rc_check_selected, selectedTitle)
-            } else {
-                stringResource(R.string.rc_check_no_dialog)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         when (state) {
-            RcCheckUiState.Idle, RcCheckUiState.NeedsDialog -> Unit
-
-            is RcCheckUiState.Waiting -> {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.rc_check_waiting, state.code, checkTarget),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-
-            is RcCheckUiState.Confirmed -> {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.rc_check_confirmed, checkTarget, state.code),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+            RcCheckUiState.Idle -> StatusLine(stringResource(R.string.rc_main_idle))
+            is RcCheckUiState.Waiting -> StatusLine(
+                stringResource(
+                    R.string.rc_check_waiting,
+                    state.code,
+                    state.sessionTitle ?: state.sessionId,
                 )
-            }
-
-            is RcCheckUiState.Failed -> {
-                Spacer(Modifier.height(8.dp))
-                val code = state.code
-                Text(
-                    text = if (code != null) {
-                        stringResource(R.string.rc_check_failed, checkTarget, code)
-                    } else {
-                        stringResource(R.string.rc_check_failed_nocode)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                val error = state.error
-                if (error != null) {
-                    Text(
-                        text = errorText(error),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
+            )
+            is RcCheckUiState.Confirmed -> StatusLine(
+                stringResource(
+                    R.string.rc_main_confirmed,
+                    state.sessionTitle ?: state.sessionId,
+                    state.sessionId,
+                    state.code,
+                ),
+                MaterialTheme.colorScheme.primary,
+            )
+            is RcCheckUiState.Failed -> StatusLine(
+                failureText(state.failure),
+                MaterialTheme.colorScheme.error,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { check.checkNow() },
-            enabled = state !is RcCheckUiState.Waiting,
+            enabled = !waiting,
         ) {
-            Text(stringResource(R.string.rc_check_button))
+            if (waiting) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.rc_checking))
+                }
+            } else {
+                Text(stringResource(R.string.rc_main_find))
+            }
         }
     }
+}
+
+@Composable
+private fun StatusLine(text: String, color: Color? = null) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun failureText(failure: RcCheckFailure): String = when (failure) {
+    RcCheckFailure.NoTarget -> stringResource(R.string.rc_main_error_notarget)
+    RcCheckFailure.Timeout -> stringResource(R.string.rc_main_error_timeout)
+    RcCheckFailure.NoCode -> stringResource(R.string.rc_main_error_nocode)
+    RcCheckFailure.NoId -> stringResource(R.string.rc_main_error_noid)
+    is RcCheckFailure.NotFound -> stringResource(R.string.rc_main_error_notfound, failure.sessionId)
+    is RcCheckFailure.NotMain -> stringResource(R.string.rc_main_error_notmain, failure.sessionId)
+    is RcCheckFailure.Ui -> stringResource(R.string.rc_main_error_failed, errorText(failure.error))
 }
 
 @Composable
@@ -411,9 +401,7 @@ private fun SessionsHeader(rcChat: RcChatController, state: RcSessionsUiState, c
 @Composable
 private fun SessionRow(
     session: RcPcSession,
-    selected: Boolean,
     onClick: () -> Unit,
-    onSelectForCheck: () -> Unit,
 ) {
     val details = buildList {
         if (session.isMain) add(stringResource(R.string.rc_sessions_main_badge))
@@ -428,23 +416,6 @@ private fun SessionRow(
             { Text(details) }
         } else {
             null
-        },
-        trailingContent = if (selected) {
-            { Text(stringResource(R.string.rc_sessions_selected)) }
-        } else {
-            {
-                TextButton(
-                    onClick = onSelectForCheck,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text(stringResource(R.string.rc_sessions_use_for_check))
-                }
-            }
-        },
-        colors = if (selected) {
-            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        } else {
-            ListItemDefaults.colors()
         },
         modifier = Modifier.clickable(onClick = onClick),
     )

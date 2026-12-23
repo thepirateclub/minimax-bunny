@@ -38,9 +38,7 @@ class RcChatController internal constructor(
 ) : ChatUiController {
     private val appContext = context.applicationContext
     private val catalog = RcSessionCatalog(api)
-
-    /** Ручной выбор ID главного диалога ПК (запасной путь без ссылок на назначения). */
-    val mainDialog = RcMainDialogController(appContext, owner, api)
+    private val mainStore = RcMainDialogStore(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
@@ -69,7 +67,6 @@ class RcChatController internal constructor(
         sessionsState = RcSessionsUiState.Idle
         bindingId = null
         localCounter = 0L
-        mainDialog.reset()
     }
 
     fun sessionTitle(sessionId: String?): String? {
@@ -84,9 +81,9 @@ class RcChatController internal constructor(
         sessionsState = RcSessionsUiState.Loading
         sessionsJob = scope.launch {
             try {
-                val page = owner.authorized { token -> fetchSessions(token, null) }
-                sessionsState = RcSessionsUiState.Ready(page.items, page.nextCursor, page.hasMore)
-                owner.rcCheck.onSessionsLoaded(page.items)
+                val result = owner.authorized { token -> loadCatalog(token) }
+                sessionsState = RcSessionsUiState.Ready(result.sessions, null, false)
+                owner.rcCheck.onSessionsLoaded(result.sessions, result.assignerIds)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -102,7 +99,7 @@ class RcChatController internal constructor(
         sessionsState = current.copy(loadingMore = true, moreError = null)
         sessionsJob = scope.launch {
             try {
-                val page = owner.authorized { token -> fetchSessions(token, current.nextCursor) }
+                val page = owner.authorized { token -> loadSessionsPage(token, current.nextCursor) }
                 val merged = (current.sessions + page.items).distinctBy { it.sessionId }
                 val advanced = merged.size > current.sessions.size
                 sessionsState = current.copy(
@@ -120,33 +117,33 @@ class RcChatController internal constructor(
         }
     }
 
-    /** Проверка и сохранение ID главного диалога из ручного ввода. */
-    fun checkManualMainId(rawId: String) {
-        mainDialog.check(rawId) { meta -> adoptMainDialog(meta) }
-    }
-
-    private fun adoptMainDialog(meta: RcPcSession) {
+    /** Сохранение проверенного главного диалога: постоянное хранилище и метка в списке. */
+    fun adoptMainDialog(meta: RcPcSession) {
+        mainStore.save(meta.sessionId)
         val current = sessionsState as? RcSessionsUiState.Ready
         if (current == null) {
             loadSessions()
             return
         }
-        val merged = (current.sessions.filterNot { it.sessionId == meta.sessionId } + meta)
-            .map { if (it.sessionId == meta.sessionId) it.copy(isMain = true) else it.copy(isMain = false) }
+        val marked = meta.copy(isMain = true)
+        val merged = (current.sessions.filterNot { it.sessionId == marked.sessionId } + marked)
+            .map { if (it.sessionId == marked.sessionId) it.copy(isMain = true) else it.copy(isMain = false) }
             .sortedWith(
                 compareByDescending<RcPcSession> { it.isMain }
                     .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
                     .thenBy { it.title.lowercase() },
             )
         sessionsState = current.copy(sessions = merged)
-        owner.rcCheck.onSessionsLoaded(merged)
     }
 
-    private suspend fun fetchSessions(token: String, cursor: String?): CloudPage<RcPcSession> {
+    private suspend fun loadCatalog(token: String): RcCatalogResult {
         val binding = resolveBinding(token)
-        if (cursor != null) return api.listSessions(token, deviceId(), binding, cursor)
-        val sessions = catalog.load(token, deviceId(), binding, mainDialog.manualMainId)
-        return CloudPage(sessions, null, false)
+        return catalog.load(token, deviceId(), binding, mainStore.get())
+    }
+
+    private suspend fun loadSessionsPage(token: String, cursor: String?): CloudPage<RcPcSession> {
+        val binding = resolveBinding(token)
+        return api.listSessions(token, deviceId(), binding, cursor)
     }
 
     private suspend fun resolveBinding(token: String): Long {

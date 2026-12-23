@@ -18,19 +18,44 @@ import kotlin.random.Random
 
 sealed interface RcCheckUiState {
     data object Idle : RcCheckUiState
-    data object NeedsDialog : RcCheckUiState
-    data class Waiting(val code: String, val sessionId: String) : RcCheckUiState
-    data class Confirmed(val code: String, val sessionId: String) : RcCheckUiState
-    data class Failed(val code: String?, val sessionId: String?, val error: UiError?) : RcCheckUiState
+    data class Waiting(
+        val code: String,
+        val sessionId: String,
+        val sessionTitle: String?,
+    ) : RcCheckUiState
+
+    data class Confirmed(
+        val code: String,
+        val sessionId: String,
+        val sessionTitle: String?,
+    ) : RcCheckUiState
+
+    data class Failed(val failure: RcCheckFailure) : RcCheckUiState
 }
 
-private class CheckConfirmed : Exception()
+/** Понятная причина, по которой главный диалог не найден и не сохранён. */
+sealed interface RcCheckFailure {
+    data object NoTarget : RcCheckFailure
+    data object Timeout : RcCheckFailure
+    data object NoCode : RcCheckFailure
+    data object NoId : RcCheckFailure
+    data class NotFound(val sessionId: String) : RcCheckFailure
+    data class NotMain(val sessionId: String) : RcCheckFailure
+    data class Ui(val error: UiError) : RcCheckFailure
+}
+
+private data class DirectOutcome(val text: String?, val complete: Boolean)
+
+private sealed interface VerifyOutcome {
+    data class Saved(val meta: RcPcSession) : VerifyOutcome
+    data class Rejected(val failure: RcCheckFailure) : VerifyOutcome
+}
 
 /**
- * Проверка связи с привязанным ПК кодом из 9 цифр.
- * Автозапуск один раз на привязку после выбора диалога в списке; повтор - кнопкой.
- * Сообщение уходит только в выбранный диалог тем же путём, что и обычная отправка,
- * включая занятый диалог (409 -> remote-message -> resume).
+ * Поиск главного диалога ПК одним сценарием: отправляет в целевой диалог промпт с кодом,
+ * дожидается ответа Bunny, находит в ответе код и ID вида mvs_, проверяет ID через
+ * GET /session/{id} и строгий признак главного диалога, затем сохраняет его.
+ * Автозапуск один раз на привязку, дальше по кнопке.
  */
 class RcCheckController internal constructor(
     context: Context,
@@ -38,37 +63,24 @@ class RcCheckController internal constructor(
     private val api: RcApi = RcApi(),
 ) {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = RcCheckStore(appContext)
+    private val mainStore = RcMainDialogStore(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeBindingId: Long? = null
     private var job: Job? = null
+    private var sessions: List<RcPcSession> = emptyList()
+    private var assignerIds: List<String> = emptyList()
 
-    var selectedSessionId by mutableStateOf(prefs.getString(KEY_SELECTED_ID, null))
-        private set
-    var selectedSessionTitle by mutableStateOf(
-        prefs.getString(KEY_SELECTED_TITLE, null)?.takeIf { it.isNotBlank() }
-    )
-        private set
-    var checkSessionId by mutableStateOf(
-        prefs.getString(KEY_CHECK_SESSION, null)?.takeIf { it.isNotBlank() }
-    )
-        private set
-    var checkSessionTitle by mutableStateOf(
-        prefs.getString(KEY_CHECK_TITLE, null)?.takeIf { it.isNotBlank() }
-    )
-        private set
-    var state by mutableStateOf<RcCheckUiState>(initialState(prefs))
+    var state by mutableStateOf<RcCheckUiState>(store.loadState())
         private set
 
     fun reset() {
         job?.cancel()
         job = null
         activeBindingId = null
-        prefs.edit().clear().apply()
-        selectedSessionId = null
-        selectedSessionTitle = null
-        checkSessionId = null
-        checkSessionTitle = null
+        sessions = emptyList()
+        assignerIds = emptyList()
+        store.clear()
         state = RcCheckUiState.Idle
     }
 
@@ -79,134 +91,78 @@ class RcCheckController internal constructor(
             activeBindingId = null
             job?.cancel()
             job = null
-            state = if (selectedSessionId == null) RcCheckUiState.NeedsDialog else RcCheckUiState.Idle
             return
         }
         val id = binding.bindingId
         if (activeBindingId != id) {
             activeBindingId = id
-            if (prefs.getLong(KEY_BINDING_ID, 0L) != id) {
+            if (store.bindingId() != id) {
                 job?.cancel()
                 job = null
-                prefs.edit().clear().putLong(KEY_BINDING_ID, id).apply()
-                selectedSessionId = null
-                selectedSessionTitle = null
-                state = RcCheckUiState.NeedsDialog
+                store.resetForBinding(id)
+                state = RcCheckUiState.Idle
                 return
             }
-            state = restoreState()
+            state = store.loadState()
         }
         if (state is RcCheckUiState.Confirmed) return
         maybeStartAutoCheck()
     }
 
-    /**
-     * Список диалогов ПК загружен. Если пользователь ещё не выбирал диалог вручную,
-     * главный диалог (isMain по полям шлюза) подставляется автоматически.
-     */
-    fun onSessionsLoaded(sessions: List<RcPcSession>) {
-        if (!prefs.getBoolean(KEY_SELECTED_MANUAL, false)) {
-            val main = sessions.firstOrNull { it.isMain }
-            if (main != null) storeSelection(main.sessionId, main.title, manual = false)
-        }
+    /** Полный список диалогов ПК загружен: запоминаем кандидатов и запускаем автопроверку. */
+    fun onSessionsLoaded(sessions: List<RcPcSession>, assignerIds: List<String>) {
+        this.sessions = sessions
+        this.assignerIds = assignerIds
         if (state is RcCheckUiState.Confirmed || job?.isActive == true) return
         maybeStartAutoCheck()
     }
 
-    /**
-     * Явный выбор диалога для проверки (кнопка "Use for check") запоминается
-     * и имеет приоритет над автоопределением главного диалога.
-     */
-    fun selectSession(sessionId: String, title: String) {
-        val id = sessionId.trim()
-        if (id.isEmpty()) return
-        val targetChanged = selectedSessionId != id
-        storeSelection(id, title, manual = true)
-        if (targetChanged) {
-            // Статус прошлой проверки относится к другому диалогу; повтор не шлём, только по кнопке.
-            job?.cancel()
-            job = null
-            clearCheckResult()
-            state = RcCheckUiState.Idle
-            prefs.edit().putBoolean(KEY_AUTO_DONE, true).apply()
-            return
-        }
-        if (state is RcCheckUiState.Confirmed || job?.isActive == true) return
-        maybeStartAutoCheck()
-    }
-
-    private fun clearCheckResult() {
-        prefs.edit()
-            .remove(KEY_STATUS)
-            .remove(KEY_CODE)
-            .remove(KEY_CHECK_SESSION)
-            .remove(KEY_CHECK_TITLE)
-            .apply()
-        checkSessionId = null
-        checkSessionTitle = null
-    }
-
-    private fun storeSelection(sessionId: String, title: String, manual: Boolean) {
-        val cleanTitle = title.trim().takeIf { it.isNotEmpty() }
-        val same = selectedSessionId == sessionId
-        val manualAlready = prefs.getBoolean(KEY_SELECTED_MANUAL, false)
-        if (same && cleanTitle == selectedSessionTitle && (!manual || manualAlready)) return
-        selectedSessionId = sessionId
-        selectedSessionTitle = cleanTitle ?: if (same) selectedSessionTitle else null
-        val editor = prefs.edit()
-            .putString(KEY_SELECTED_ID, sessionId)
-            .putString(KEY_SELECTED_TITLE, selectedSessionTitle.orEmpty())
-        if (manual) editor.putBoolean(KEY_SELECTED_MANUAL, true)
-        editor.apply()
-    }
-
-    private fun maybeStartAutoCheck() {
-        if (state is RcCheckUiState.Confirmed || job?.isActive == true) return
-        val selected = selectedSessionId
-        if (selected.isNullOrBlank()) {
-            if (activeBindingId != null &&
-                state !is RcCheckUiState.Waiting &&
-                state !is RcCheckUiState.Failed
-            ) {
-                state = RcCheckUiState.NeedsDialog
-            }
-            return
-        }
-        val bindingId = activeBindingId ?: return
-        val status = prefs.getString(KEY_STATUS, null)
-        if (status == null) {
-            // Автопроверка один раз на привязку; дальше только кнопка "Check connection".
-            if (!prefs.getBoolean(KEY_AUTO_DONE, false)) {
-                startCheck(bindingId, selected, newCode())
-            } else if (state is RcCheckUiState.NeedsDialog) {
-                state = RcCheckUiState.Idle
-            }
-        } else if (status == STATUS_WAITING) {
-            // Ожидание прервано перезапуском: не дублируем отправку, нужен ручной повтор.
-            val code = prefs.getString(KEY_CODE, null)
-            markFailed(code, prefs.getString(KEY_CHECK_SESSION, null) ?: selected, UiError.Timeout)
-        }
-    }
-
-    /** Ручной повтор проверки кнопкой. Без выбранного диалога ничего не отправляет. */
+    /** Ручной запуск кнопкой. */
     fun checkNow() {
         if (owner.authState !is AuthUiState.LoggedIn) return
         if (job?.isActive == true) return
         val bindingId = currentBindingId()
         if (bindingId == null) {
-            state = RcCheckUiState.Failed(null, null, UiError.NotBound)
-            return
-        }
-        val sessionId = selectedSessionId
-        if (sessionId.isNullOrBlank()) {
-            state = RcCheckUiState.NeedsDialog
+            state = RcCheckUiState.Failed(RcCheckFailure.Ui(UiError.NotBound))
             return
         }
         activeBindingId = bindingId
-        if (prefs.getLong(KEY_BINDING_ID, 0L) == 0L) {
-            prefs.edit().putLong(KEY_BINDING_ID, bindingId).apply()
+        if (store.bindingId() != bindingId) store.resetForBinding(bindingId)
+        val target = resolveTarget()
+        if (target == null) {
+            state = RcCheckUiState.Failed(RcCheckFailure.NoTarget)
+            return
         }
-        startCheck(bindingId, sessionId, newCode())
+        startCheck(bindingId, target, titleOf(target), newCode())
+    }
+
+    /**
+     * Куда отправлять промпт: 1) кандидат из назначений задач ПК (assignment.assigner_session_id
+     * или purpose bunny-assignment:<id>), 2) сохранённый ранее и подтверждённый каталогом ID,
+     * 3) диалог, помеченный строгим признаком, 4) самый свежий диалог списка ПК.
+     */
+    private fun resolveTarget(): String? {
+        val list = sessions
+        val assigned = assignerIds.firstOrNull { id -> list.any { it.isMain && it.sessionId == id } }
+            ?: assignerIds.firstOrNull { id -> list.any { it.sessionId == id } }
+            ?: assignerIds.firstOrNull()
+        if (!assigned.isNullOrBlank()) return assigned
+        val stored = mainStore.get()
+        if (!stored.isNullOrBlank() && list.any { it.sessionId == stored && it.isMain }) return stored
+        list.firstOrNull { it.isMain }?.let { return it.sessionId }
+        return list.maxByOrNull { it.updatedAtMs ?: Long.MIN_VALUE }?.sessionId
+    }
+
+    private fun titleOf(sessionId: String): String? =
+        sessions.firstOrNull { it.sessionId == sessionId }?.title?.takeIf { it.isNotBlank() }
+
+    private fun maybeStartAutoCheck() {
+        if (job?.isActive == true) return
+        if (state is RcCheckUiState.Confirmed) return
+        val bindingId = activeBindingId ?: return
+        if (store.status() != null || store.autoDone()) return
+        val target = resolveTarget() ?: return
+        startCheck(bindingId, target, titleOf(target), newCode())
     }
 
     private fun currentBindingId(): Long? {
@@ -215,120 +171,174 @@ class RcCheckController internal constructor(
         return (bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull())?.bindingId
     }
 
-    private fun startCheck(bindingId: Long, sessionId: String, code: String) {
+    private fun startCheck(bindingId: Long, sessionId: String, title: String?, code: String) {
         val message = appContext.getString(R.string.rc_check_message, code)
         job?.cancel()
-        persist(STATUS_WAITING, code, sessionId, bindingId)
-        state = RcCheckUiState.Waiting(code, sessionId)
+        activeBindingId = bindingId
+        store.saveWaiting(bindingId, code, sessionId, title)
+        state = RcCheckUiState.Waiting(code, sessionId, title)
         job = scope.launch {
+            var lastAnswer: String? = null
             try {
-                val confirmed = withTimeout(CHECK_TIMEOUT_MS) {
-                    sendAndWait(bindingId, sessionId, message)
+                val answer = withTimeout(CHECK_TIMEOUT_MS) {
+                    awaitAnswer(bindingId, sessionId, message, code) { text -> lastAnswer = text }
                 }
-                if (confirmed) {
-                    persist(STATUS_CONFIRMED, code, sessionId, bindingId)
-                    state = RcCheckUiState.Confirmed(code, sessionId)
-                } else {
-                    markFailed(code, sessionId, UiError.Timeout)
+                val parsed = parseCheckAnswer(answer, code)
+                when {
+                    !parsed.hasCode -> fail(bindingId, RcCheckFailure.NoCode)
+                    parsed.candidateIds.isEmpty() -> fail(bindingId, RcCheckFailure.NoId)
+                    else -> verifyAndSave(bindingId, code, parsed.candidateIds)
                 }
             } catch (e: TimeoutCancellationException) {
-                markFailed(code, sessionId, UiError.Timeout)
+                fail(bindingId, timeoutFailure(lastAnswer, code))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamFailure) {
-                markFailed(code, sessionId, streamError(e.upstreamMessage, e.code))
+                fail(bindingId, RcCheckFailure.Ui(streamError(e.upstreamMessage, e.code)))
             } catch (e: Exception) {
-                markFailed(code, sessionId, owner.mapError(e))
+                fail(bindingId, RcCheckFailure.Ui(owner.mapError(e)))
             }
         }
     }
 
-    private suspend fun sendAndWait(bindingId: Long, sessionId: String, message: String): Boolean {
-        val answeredDirect = try {
-            owner.authorized { token ->
-                val deviceId = RcIdentity.deviceId(appContext)
-                try {
-                    val answered = waitDirect(token, deviceId, bindingId, sessionId, message)
-                    answered
-                } catch (e: CloudApiException) {
-                    if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
-                        // Занятый диалог: доставляем через remote-message.
-                        api.sendRemoteMessage(
-                            accessToken = token,
-                            deviceId = deviceId,
-                            bindingId = bindingId,
-                            sessionId = sessionId,
-                            content = message,
-                            senderSessionId = "rc-phone:" + deviceId,
-                            senderDeviceName = RcIdentity.deviceName(),
-                        )
-                        false
-                    } else {
-                        throw e
-                    }
-                } catch (e: StreamFailure) {
-                    // Событие ошибки в потоке не отменяет доставку; подтверждаем по истории.
-                    false
-                }
-            }
-        } catch (e: CheckConfirmed) {
-            true
+    private fun timeoutFailure(answer: String?, code: String): RcCheckFailure {
+        val parsed = answer?.let { parseCheckAnswer(it, code) } ?: return RcCheckFailure.Timeout
+        return when {
+            !parsed.hasCode -> RcCheckFailure.NoCode
+            parsed.candidateIds.isEmpty() -> RcCheckFailure.NoId
+            else -> RcCheckFailure.Timeout
         }
-        if (answeredDirect) return true
-        while (true) {
-            val confirmed = owner.authorized { token ->
-                historyHasAnswer(
-                    token = token,
-                    deviceId = RcIdentity.deviceId(appContext),
-                    bindingId = bindingId,
-                    sessionId = sessionId,
-                    message = message,
-                )
+    }
+
+    /**
+     * Отправка и ожидание ответа. Свободный диалог отвечает потоком POST /message; занятый
+     * (409) получает сообщение через remote-message, а ответ дочитывается опросом истории.
+     */
+    private suspend fun awaitAnswer(
+        bindingId: Long,
+        sessionId: String,
+        message: String,
+        code: String,
+        onAnswer: (String) -> Unit,
+    ): String {
+        val direct = try {
+            sendDirect(bindingId, sessionId, message)
+        } catch (e: CloudApiException) {
+            if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
+                sendRemote(bindingId, sessionId, message)
+                DirectOutcome(null, complete = false)
+            } else {
+                throw e
             }
-            if (confirmed) return true
+        }
+        val directText = direct.text
+        if (directText != null) {
+            onAnswer(directText)
+            if (direct.complete) return directText
+            val parsed = parseCheckAnswer(directText, code)
+            if (parsed.hasCode && parsed.candidateIds.isNotEmpty()) return directText
+        }
+        while (true) {
+            val text = historyAnswer(bindingId, sessionId, message)
+            if (text != null) {
+                onAnswer(text)
+                val parsed = parseCheckAnswer(text, code)
+                if (parsed.hasCode && parsed.candidateIds.isNotEmpty()) return text
+            }
             delay(HISTORY_POLL_MS)
         }
     }
 
-    private suspend fun waitDirect(
-        token: String,
-        deviceId: String,
-        bindingId: Long,
-        sessionId: String,
-        message: String,
-    ): Boolean {
+    private suspend fun sendDirect(bindingId: Long, sessionId: String, message: String): DirectOutcome {
         val applier = RcStreamApplier(message)
         var conversation = checkConversation()
-        api.sendMessageStream(token, deviceId, bindingId, sessionId, message).collect { event ->
-            conversation = applier.applyDirect(conversation, CHECK_ASSISTANT_ID, event)
-            if (hasAnswer(conversation)) throw CheckConfirmed()
+        var complete = true
+        try {
+            owner.authorized { token ->
+                api.sendMessageStream(token, deviceId(), bindingId, sessionId, message).collect { event ->
+                    conversation = applier.applyDirect(conversation, CHECK_ASSISTANT_ID, event)
+                }
+            }
+        } catch (e: StreamFailure) {
+            // Событие ошибки в потоке: сообщение могло дойти, ответ дочитываем из истории.
+            complete = false
         }
-        return hasAnswer(conversation)
+        val text = conversation.messages.firstOrNull { it.id == CHECK_ASSISTANT_ID }
+            ?.content
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return DirectOutcome(text, complete)
     }
 
-    /** Ответ ассистента после нашего сообщения с кодом в истории диалога. */
-    private suspend fun historyHasAnswer(
-        token: String,
-        deviceId: String,
-        bindingId: Long,
-        sessionId: String,
-        message: String,
-    ): Boolean {
-        val page = api.listMessages(
-            accessToken = token,
-            deviceId = deviceId,
-            bindingId = bindingId,
-            sessionId = sessionId,
-            before = null,
-            limit = HISTORY_LIMIT,
-        )
+    private suspend fun sendRemote(bindingId: Long, sessionId: String, message: String) {
+        val deviceId = deviceId()
+        owner.authorized { token ->
+            api.sendRemoteMessage(
+                accessToken = token,
+                deviceId = deviceId,
+                bindingId = bindingId,
+                sessionId = sessionId,
+                content = message,
+                senderSessionId = "rc-phone:" + deviceId,
+                senderDeviceName = RcIdentity.deviceName(),
+            )
+        }
+    }
+
+    /** Текст ответа ассистента после нашего сообщения с кодом в истории диалога. */
+    private suspend fun historyAnswer(bindingId: Long, sessionId: String, message: String): String? {
+        val page = owner.authorized { token ->
+            api.listMessages(token, deviceId(), bindingId, sessionId, null, HISTORY_LIMIT)
+        }
         val messages = page.items
         val sent = message.trim()
-        val index = messages.indexOfFirst { it.role.equals("user", ignoreCase = true) && it.content.trim() == sent }
-        if (index < 0) return false
-        return messages.drop(index + 1).any {
-            it.role.equals("assistant", ignoreCase = true) && it.content.trim().isNotEmpty()
+        val index = messages.indexOfLast {
+            it.role.equals("user", ignoreCase = true) && it.content.trim() == sent
         }
+        if (index < 0) return null
+        val text = messages.drop(index + 1)
+            .filter { it.role.equals("assistant", ignoreCase = true) }
+            .map { stripFinalTags(it.content).trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+        return text.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun verifyAndSave(bindingId: Long, code: String, ids: List<String>) {
+        when (val outcome = verifyCandidates(bindingId, ids)) {
+            is VerifyOutcome.Rejected -> fail(bindingId, outcome.failure)
+            is VerifyOutcome.Saved -> {
+                val meta = outcome.meta
+                val title = meta.title.takeIf { it.isNotBlank() } ?: titleOf(meta.sessionId)
+                owner.rcChat.adoptMainDialog(meta)
+                store.saveConfirmed(bindingId, code, meta.sessionId, title)
+                state = RcCheckUiState.Confirmed(code, meta.sessionId, title)
+            }
+        }
+    }
+
+    private suspend fun verifyCandidates(bindingId: Long, ids: List<String>): VerifyOutcome {
+        var firstFailure: RcCheckFailure? = null
+        for (id in ids) {
+            val meta = fetchCandidate(bindingId, id)
+            if (meta == null) {
+                if (firstFailure == null) firstFailure = RcCheckFailure.NotFound(id)
+                continue
+            }
+            if (!isMainDialog(meta.sessionType, meta.visibility, meta.agentName)) {
+                if (firstFailure == null) firstFailure = RcCheckFailure.NotMain(meta.sessionId)
+                continue
+            }
+            return VerifyOutcome.Saved(meta)
+        }
+        return VerifyOutcome.Rejected(firstFailure ?: RcCheckFailure.NotFound(ids.first()))
+    }
+
+    /** GET /remote-control/session/{id}; 404 означает, что такого диалога на ПК нет. */
+    private suspend fun fetchCandidate(bindingId: Long, id: String): RcPcSession? = try {
+        owner.authorized { token -> api.getSession(token, deviceId(), bindingId, id) }
+    } catch (e: CloudApiException) {
+        if (e.status == 404) null else throw e
     }
 
     private fun checkConversation(): ConversationState = ConversationState(
@@ -343,76 +353,20 @@ class RcCheckController internal constructor(
         )
     )
 
-    private fun hasAnswer(conversation: ConversationState): Boolean =
-        conversation.messages.any { it.role == "assistant" && it.content.isNotBlank() }
-
-    private fun markFailed(code: String?, sessionId: String?, error: UiError?) {
-        persist(STATUS_FAILED, code, sessionId, activeBindingId ?: prefs.getLong(KEY_BINDING_ID, 0L))
-        state = RcCheckUiState.Failed(code, sessionId, error)
+    private fun fail(bindingId: Long, failure: RcCheckFailure) {
+        store.saveFailed(bindingId, failure)
+        state = RcCheckUiState.Failed(failure)
     }
 
-    private fun persist(status: String, code: String?, sessionId: String?, bindingId: Long) {
-        val previousTitle = prefs.getString(KEY_CHECK_TITLE, null)
-        val title = if (sessionId != null && sessionId == selectedSessionId) {
-            selectedSessionTitle ?: previousTitle
-        } else {
-            previousTitle
-        }
-        checkSessionId = sessionId?.takeIf { it.isNotBlank() }
-        checkSessionTitle = title?.takeIf { it.isNotBlank() }
-        prefs.edit()
-            .putLong(KEY_BINDING_ID, bindingId)
-            .putString(KEY_STATUS, status)
-            .putString(KEY_CODE, code)
-            .putString(KEY_CHECK_SESSION, sessionId)
-            .putString(KEY_CHECK_TITLE, title.orEmpty())
-            .putBoolean(KEY_AUTO_DONE, true)
-            .apply()
-    }
-
-    private fun restoreState(): RcCheckUiState {
-        val status = prefs.getString(KEY_STATUS, null)
-        val code = prefs.getString(KEY_CODE, null)
-        val session = prefs.getString(KEY_CHECK_SESSION, null)
-        return when (status) {
-            STATUS_CONFIRMED -> RcCheckUiState.Confirmed(code.orEmpty(), session.orEmpty())
-            STATUS_WAITING -> {
-                prefs.edit().putString(KEY_STATUS, STATUS_FAILED).apply()
-                RcCheckUiState.Failed(code, session, UiError.Timeout)
-            }
-            STATUS_FAILED -> RcCheckUiState.Failed(code, session, null)
-            else -> if (selectedSessionId == null) RcCheckUiState.NeedsDialog else RcCheckUiState.Idle
-        }
-    }
+    private fun deviceId(): String = RcIdentity.deviceId(appContext)
 
     private fun newCode(): String = (100_000_000 + Random.nextInt(900_000_000)).toString()
 
     private companion object {
-        const val PREFS_NAME = "bunny_rc_check"
-        const val KEY_BINDING_ID = "binding_id"
-        const val KEY_SELECTED_ID = "selected_session_id"
-        const val KEY_SELECTED_TITLE = "selected_session_title"
-        const val KEY_SELECTED_MANUAL = "selected_manual"
-        const val KEY_AUTO_DONE = "auto_done"
-        const val KEY_STATUS = "status"
-        const val KEY_CODE = "code"
-        const val KEY_CHECK_SESSION = "check_session_id"
-        const val KEY_CHECK_TITLE = "check_session_title"
-        const val STATUS_WAITING = "waiting"
-        const val STATUS_CONFIRMED = "confirmed"
-        const val STATUS_FAILED = "failed"
         const val CHECK_ASSISTANT_ID = "check-a"
         const val CHECK_TIMEOUT_MS = 300_000L
         const val BUSY_CODE = "local_session_busy"
         const val HISTORY_POLL_MS = 2_000L
         const val HISTORY_LIMIT = 50
-
-        fun initialState(prefs: android.content.SharedPreferences): RcCheckUiState {
-            if (prefs.getString(KEY_STATUS, null) != STATUS_CONFIRMED) return RcCheckUiState.Idle
-            return RcCheckUiState.Confirmed(
-                code = prefs.getString(KEY_CODE, "").orEmpty(),
-                sessionId = prefs.getString(KEY_CHECK_SESSION, "").orEmpty(),
-            )
-        }
     }
 }

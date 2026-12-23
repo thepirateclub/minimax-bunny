@@ -2,7 +2,7 @@ package ru.thepirate.bunny.data
 
 import android.content.Context
 
-/** Сохранённый вручную ID главного диалога ПК (запасной путь без ссылок на назначения). */
+/** Сохранённый проверенный ID главного диалога ПК (переживает перезапуск приложения). */
 internal class RcMainDialogStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

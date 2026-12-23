@@ -1,6 +1,6 @@
 package ru.thepirate.bunny.data
 
-/** Диалог Bunny на привязанном ПК (из списка sidebar, projects или ручного ввода ID). */
+/** Диалог Bunny на привязанном ПК (из списка sidebar, projects или проверенного главного ID). */
 data class RcPcSession(
     val sessionId: String,
     val title: String,
