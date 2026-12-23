@@ -221,8 +221,17 @@ class RcCheckController internal constructor(
         return (bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull())?.bindingId
     }
 
+    /** Сообщение проверки связи берётся из ресурсов с текущим языком интерфейса. */
+    private fun localizedCheckMessage(code: String): String {
+        val language = LanguageSettingsController.get(appContext).language
+        val config = android.content.res.Configuration(appContext.resources.configuration)
+        config.setLocale(language.locale)
+        val localized = appContext.createConfigurationContext(config)
+        return localized.getString(R.string.rc_check_message, code)
+    }
+
     private fun startCheck(bindingId: Long, sessionId: String, title: String?, code: String) {
-        val message = appContext.getString(R.string.rc_check_message, code)
+        val message = localizedCheckMessage(code)
         job?.cancel()
         activeBindingId = bindingId
         pendingStart = false
@@ -454,3 +463,6 @@ internal fun RcCheckFailure.stage(): RcCheckStage = when (this) {
     is RcCheckFailure.NotMain,
     is RcCheckFailure.Verify -> RcCheckStage.SessionId
 }
+
+
+

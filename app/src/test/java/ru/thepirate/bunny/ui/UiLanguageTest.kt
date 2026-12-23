@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.thepirate.bunny.data.UiLanguage
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -16,18 +17,20 @@ class UiLanguageTest {
     private val moduleDir = listOf(File("."), File("app"))
         .firstOrNull { File(it, "src/main/res/values/strings.xml").isFile }
         ?: error("module directory with strings.xml not found")
-    private val stringsFile = File(moduleDir, "src/main/res/values/strings.xml")
+    private val enFile = File(moduleDir, "src/main/res/values/strings.xml")
+    private val ruFile = File(moduleDir, "src/main/res/values-ru/strings.xml")
+    private val stringsFile = enFile
     private val uiDir = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui")
     private val srcDir = File(moduleDir, "src/main/java")
 
     private val allowedLatin = setOf("Bunny", "MiniMax", "dp")
-    private val allowedWithoutCyrillic = setOf("app_name", "nav_bunny", "title_bunny", "chat_wait_separator")
+    private val allowedWithoutCyrillic = setOf("app_name", "nav_bunny", "title_bunny", "chat_wait_separator", "settings_language_english")
     private val formatSpec = Regex("%(\\d+\\$)?[sd]")
     private val indexedSpec = Regex("%(\\d+)\\$[sd]")
     private val stringLiteral = Regex("\"((?:\\\\.|[^\"\\\\])*)\"")
 
-    private fun entries(): Map<String, String> {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(stringsFile)
+    private fun entries(file: File = stringsFile): Map<String, String> {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val nodes = document.getElementsByTagName("string")
         val result = linkedMapOf<String, String>()
         for (i in 0 until nodes.length) {
@@ -39,16 +42,39 @@ class UiLanguageTest {
     }
 
     @Test
-    fun resourcesAreWellFormedAndRussian() {
-        val all = entries()
-        assertTrue("expected many strings, got " + all.size, all.size > 150)
-        all.forEach { (name, value) ->
-            assertTrue("empty string " + name, value.isNotBlank())
-            assertFalse("apostrophe needs escaping in " + name, value.contains("'"))
-            val withoutSpec = value.replace(formatSpec, " ")
-            val latin = Regex("[A-Za-z]+").findAll(withoutSpec).map { it.value }.toList()
-            latin.forEach { word ->
-                assertTrue("Latin word in " + name + ": " + value, word in allowedLatin)
+    fun resourcesAreWellFormedInBothLanguages() {
+        val en = entries(enFile)
+        val ru = entries(ruFile)
+        assertTrue("expected many English strings, got " + en.size, en.size > 150)
+        assertEquals("English and Russian must have the same keys", en.keys, ru.keys)
+        assertEquals(setOf("en", "ru"), setOf(UiLanguage.ENGLISH.tag, UiLanguage.RUSSIAN.tag))
+        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromTag(null))
+        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromTag("en"))
+        assertEquals(UiLanguage.RUSSIAN, UiLanguage.fromTag("ru"))
+        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromTag("de"))
+        en.forEach { (name, value) -> checkEntry(name, value, english = true) }
+        ru.forEach { (name, value) -> checkEntry(name, value, english = false) }
+        assertEquals("English", en["settings_language_english"])
+        assertEquals("Русский", en["settings_language_russian"])
+        assertEquals("English", ru["settings_language_english"])
+        assertEquals("Русский", ru["settings_language_russian"])
+    }
+
+    private fun checkEntry(name: String, value: String, english: Boolean) {
+        assertTrue("empty string " + name, value.isNotBlank())
+        assertFalse("apostrophe needs escaping in " + name, value.contains("'"))
+        val withoutSpec = value.replace(formatSpec, " ")
+        if (english) {
+            if (name != "settings_language_russian") {
+                assertFalse("Cyrillic in English " + name + ": " + value, Regex("[А-Яа-яЁё]").containsMatchIn(value))
+            }
+            assertFalse("bad format specifier in " + name + ": " + value, withoutSpec.contains('%'))
+        } else {
+            if (name != "settings_language_english") {
+                val latin = Regex("[A-Za-z]+").findAll(withoutSpec).map { it.value }.toList()
+                latin.forEach { word ->
+                    assertTrue("Latin word in " + name + ": " + value, word in allowedLatin)
+                }
             }
             if (name !in allowedWithoutCyrillic) {
                 assertTrue(
@@ -57,12 +83,23 @@ class UiLanguageTest {
                 )
             }
             assertFalse("bad format specifier in " + name + ": " + value, withoutSpec.contains('%'))
-            val indices = indexedSpec.findAll(value).map { it.groupValues[1].toInt() }.toSet()
-            if (indices.isNotEmpty()) {
-                assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
-            }
+        }
+        val indices = indexedSpec.findAll(value).map { it.groupValues[1].toInt() }.toSet()
+        if (indices.isNotEmpty()) {
+            assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
+        }
+        val other = if (english) ruOrNull(name) else enOrNull(name)
+        if (other != null) {
+            val myIndices = indexedSpec.findAll(value).map { it.groupValues[1] }.toSet()
+            val otherIndices = indexedSpec.findAll(other).map { it.groupValues[1] }.toSet()
+            assertEquals("format placeholders differ for " + name, myIndices, otherIndices)
         }
     }
+
+    private fun ruOrNull(name: String): String? = entriesRuCache[name]
+    private fun enOrNull(name: String): String? = entriesEnCache[name]
+    private val entriesEnCache: Map<String, String> by lazy { entries(enFile) }
+    private val entriesRuCache: Map<String, String> by lazy { entries(ruFile) }
 
     @Test
     fun kotlinUiHasNoHardcodedUserText() {
@@ -91,7 +128,7 @@ class UiLanguageTest {
 
     @Test
     fun everyRStringReferenceExists() {
-        val all = entries().keys
+        val all = entries(enFile).keys + entries(ruFile).keys
         val files = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         val used = mutableSetOf<String>()
         files.forEach { file ->

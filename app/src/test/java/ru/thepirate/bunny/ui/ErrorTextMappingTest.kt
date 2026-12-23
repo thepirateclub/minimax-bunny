@@ -59,7 +59,7 @@ class ErrorTextMappingTest {
 
     @Test
     fun errorStringsHaveNoTechnicalCodesOrIdentifiers() {
-        val file = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml"))
+        val file = listOf(File("src/main/res/values-ru/strings.xml"), File("app/src/main/res/values-ru/strings.xml"))
             .firstOrNull { it.isFile }
             ?: error("strings.xml not found")
         val xml = file.readText()

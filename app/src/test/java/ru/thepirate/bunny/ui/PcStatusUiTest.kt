@@ -85,7 +85,7 @@ class PcStatusUiTest {
     }
 
     private fun stringsXml(): String {
-        val file = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml"))
+        val file = listOf(File("src/main/res/values-ru/strings.xml"), File("app/src/main/res/values-ru/strings.xml"))
             .firstOrNull { it.isFile }
             ?: error("strings.xml not found")
         return file.readText()

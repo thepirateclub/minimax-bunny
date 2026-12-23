@@ -8,10 +8,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val RU_LOCALE: Locale = Locale.forLanguageTag("ru")
-
 fun formatTimestamp(epochMs: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", RU_LOCALE)
+    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault())
     return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
 }
 

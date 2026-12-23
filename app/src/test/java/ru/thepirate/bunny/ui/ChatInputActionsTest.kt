@@ -9,9 +9,9 @@ import java.io.File
 
 class ChatInputActionsTest {
     private val moduleDir = listOf(File("."), File("app"))
-        .firstOrNull { File(it, "src/main/res/values/strings.xml").isFile }
+        .firstOrNull { File(it, "src/main/res/values-ru/strings.xml").isFile }
         ?: error("strings.xml not found")
-    private val stringsFile = File(moduleDir, "src/main/res/values/strings.xml")
+    private val stringsFile = File(moduleDir, "src/main/res/values-ru/strings.xml")
     private val uiDir = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui")
 
     private fun entries(): Map<String, String> {

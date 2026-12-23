@@ -9,8 +9,8 @@ import java.io.File
 
 class OnboardingUiTest {
     private val stringsFile = listOf(
-        File("src/main/res/values/strings.xml"),
-        File("app/src/main/res/values/strings.xml"),
+        File("src/main/res/values-ru/strings.xml"),
+        File("app/src/main/res/values-ru/strings.xml"),
     ).firstOrNull { it.isFile } ?: error("strings.xml not found")
 
     private fun entries(): Map<String, String> {

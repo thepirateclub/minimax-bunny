@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ModelTarget
@@ -123,7 +124,7 @@ private fun titleFor(route: String): Int = when (route) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BunnyApp() {
+fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.CHAT
@@ -388,6 +389,7 @@ fun BunnyApp() {
                     SettingsScreen(
                         controller = controller,
                         onOpen = { route -> navController.navigate(route) },
+                        onLanguageSelected = onLanguageSelected,
                     )
                 }
                 composable(Routes.MODEL_MODE) {

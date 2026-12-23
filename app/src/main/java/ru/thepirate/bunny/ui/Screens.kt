@@ -16,12 +16,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.LanguageSettingsController
+import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.PcStatus
 
 private data class SettingsItem(
@@ -55,7 +59,11 @@ fun EmptyScreen(icon: ImageVector, titleRes: Int, messageRes: Int) {
 }
 
 @Composable
-fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
+fun SettingsScreen(
+    controller: BunnyController,
+    onOpen: (String) -> Unit,
+    onLanguageSelected: (UiLanguage) -> Unit = {},
+) {
     LaunchedEffect(Unit) {
         if (controller.authState is AuthUiState.LoggedIn) {
             controller.models.ensureLoaded()
@@ -99,6 +107,8 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
         ),
     )
 
+    val languageController = LanguageSettingsController.get(LocalContext.current)
+    val currentLanguage = languageController.language
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -120,6 +130,15 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
+        SectionTitle(stringResource(R.string.settings_section_interface))
+        BunnyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
+            LanguageRow(
+                titleRes = R.string.settings_language,
+                current = currentLanguage,
+                onSelect = onLanguageSelected,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -170,5 +189,85 @@ private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+
+@Composable
+private fun LanguageRow(
+    titleRes: Int,
+    current: UiLanguage,
+    onSelect: (UiLanguage) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                icon = ChatIcons.Globe,
+                size = 40.dp,
+                iconSize = 20.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        LanguageOption(
+            labelRes = R.string.settings_language_english,
+            descRes = R.string.settings_language_english_desc,
+            selected = current == UiLanguage.ENGLISH,
+            onClick = { onSelect(UiLanguage.ENGLISH) },
+        )
+        LanguageOption(
+            labelRes = R.string.settings_language_russian,
+            descRes = R.string.settings_language_russian_desc,
+            selected = current == UiLanguage.RUSSIAN,
+            onClick = { onSelect(UiLanguage.RUSSIAN) },
+        )
+    }
+}
+
+@Composable
+private fun LanguageOption(
+    labelRes: Int,
+    descRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(
+                text = stringResource(descRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = ChatIcons.Check,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
