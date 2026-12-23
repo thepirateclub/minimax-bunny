@@ -43,7 +43,6 @@
     <string name="chat_ai_caption">Bunny can make mistakes — double-check important things</string>
     <string name="chat_new_chat">New chat</string>
     <string name="chat_action_copy">Copy</string>
-    <string name="chat_action_regenerate">Again</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_answer_time_seconds">Answered in %1$d s</string>
     <string name="chat_answer_time_minutes">Answered in %1$d min %2$d s</string>
@@ -52,8 +51,6 @@
     <string name="result_no_answer">No answer</string>
     <string name="result_no_answer_detail">Bunny did not send a reply text. You can ask the question again in the input field.</string>
     <string name="result_repeat">Retry</string>
-    <string name="result_open">Open result</string>
-    <string name="result_link_failed">Could not open the link. Install a browser and try again.</string>
     <string name="step_read_file_present">Reading %1$s</string>
     <string name="step_read_file_done">Read %1$s</string>
     <string name="step_read_present">Looking through files</string>

@@ -168,7 +168,7 @@ class ChatController internal constructor(
     }
 
     /** Перезапрос ответа: последний ответ Bunny заменяется новым на тот же вопрос. */
-    override fun regenerate(key: String, assistantMessageId: String) {
+    fun regenerate(key: String, assistantMessageId: String) {
         val state = conversations[key] ?: return
         if (state.sending) return
         val index = state.messages.indexOfLast { it.id == assistantMessageId }

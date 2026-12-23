@@ -42,9 +42,12 @@ fun gameVisibleWhileWaiting(streaming: Boolean, gameOpen: Boolean): Boolean = st
  * Поток закончился. Открытая игра закрывается сама; если ответ готов, показываем,
  * что он пришёл, чтобы человек не продолжал играть и не ждал дальше.
  */
-fun finishWaitingGame(gameOpen: Boolean, outcome: MessageOutcome?): WaitGameState {
+fun finishWaitingGame(gameOpen: Boolean, outcome: MessageOutcome?, hasText: Boolean = true): WaitGameState {
     if (!gameOpen) return WaitGameState(gameOpen = false, answerArrived = false)
-    return WaitGameState(gameOpen = false, answerArrived = outcome == MessageOutcome.DONE)
+    return WaitGameState(
+        gameOpen = false,
+        answerArrived = outcome == MessageOutcome.DONE && hasText,
+    )
 }
 
 /** Через сколько секунд ожидания предложить мини-игру. */

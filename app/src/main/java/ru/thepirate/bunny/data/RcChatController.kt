@@ -74,7 +74,6 @@ class RcChatController internal constructor(
 
     val sessionsState: RcSessionsUiState get() = sessions.state
     override val conversations = mutableStateMapOf<String, ConversationState>()
-    override val supportsRegenerate: Boolean = false
 
     fun reset() {
         sessions.reset()
@@ -221,8 +220,6 @@ class RcChatController internal constructor(
             pendingBusy = null,
         )
     }
-
-    override fun regenerate(key: String, assistantMessageId: String) = Unit
 
     /** Повтор остановленного или сорвавшегося ответа: тот же вопрос без дубля сообщения. */
     override fun repeat(key: String, assistantMessageId: String) {

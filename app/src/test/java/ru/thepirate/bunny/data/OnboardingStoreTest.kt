@@ -41,9 +41,6 @@ class OnboardingStoreTest {
         override fun stop(key: String) {
             otherCalls++
         }
-        override fun regenerate(key: String, assistantMessageId: String) {
-            otherCalls++
-        }
         override fun repeat(key: String, assistantMessageId: String) {
             otherCalls++
         }

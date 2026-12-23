@@ -108,7 +108,8 @@ fun ChatGameEasterEgg(
             gameOpen = false
             gameInWait = false
             val outcome = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }?.outcome
-            if (outcome == MessageOutcome.DONE) arrivedNotice = true
+            val lastText = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }?.content
+            if (outcome == MessageOutcome.DONE && !lastText.isNullOrBlank()) arrivedNotice = true
         }
     }
     LaunchedEffect(arrivedNotice) {

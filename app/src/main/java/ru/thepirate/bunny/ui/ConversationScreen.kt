@@ -205,14 +205,16 @@ private fun MessageList(
             val hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank()
             val preparingLatest = preparing && isLatest && message.role == "assistant" &&
                 !message.streaming && !hasText
-            val displayOutcome = shownOutcome(
+            val presentation = answerPresentation(
                 role = message.role,
                 streaming = message.streaming,
                 outcome = message.outcome,
                 hasText = hasText,
                 isLatest = isLatest,
+                durationMs = message.durationMs,
                 preparing = preparingLatest,
             )
+            val displayOutcome = presentation.shownOutcome
             val failureText = if (message.id == state.failedAssistantMessageId) {
                 state.sendError?.let { errorText(it) }
             } else {
@@ -225,9 +227,6 @@ private fun MessageList(
                 outcome = displayOutcome,
                 isLatest = isLatest,
                 sending = state.sending,
-                hasPrecedingUser = precedingUser != null,
-                supportsRegenerate = chat.supportsRegenerate,
-                hasLink = firstResultLink(message.content) != null,
                 preparing = preparingLatest,
             )
             MessageItem(
@@ -237,7 +236,7 @@ private fun MessageList(
                 failureText = failureText,
                 actions = actions,
                 preparing = preparingLatest,
-                onRegenerate = { chat.regenerate(key, message.id) },
+                presentation = presentation,
                 onRepeat = { chat.repeat(key, message.id) },
                 modifier = Modifier.animateItem(),
             )
@@ -257,8 +256,8 @@ private fun MessageItem(
     displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
+    presentation: AnswerPresentation,
     preparing: Boolean,
-    onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -271,8 +270,8 @@ private fun MessageItem(
             displayOutcome = displayOutcome,
             failureText = failureText,
             actions = actions,
+            presentation = presentation,
             preparing = preparing,
-            onRegenerate = onRegenerate,
             onRepeat = onRepeat,
             modifier = modifier,
         )
@@ -311,8 +310,8 @@ private fun AssistantMessage(
     displayOutcome: MessageOutcome?,
     failureText: String?,
     actions: AnswerActions,
+    presentation: AnswerPresentation,
     preparing: Boolean,
-    onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -325,11 +324,11 @@ private fun AssistantMessage(
     }
     var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
     var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
-    LaunchedEffect(message.streaming, message.outcome) {
+    LaunchedEffect(message.streaming, message.outcome, text.isNotBlank()) {
         if (!message.streaming) {
-            val next = finishWaitingGame(gameOpen, message.outcome)
+            val next = finishWaitingGame(gameOpen, message.outcome, text.isNotBlank())
             gameOpen = next.gameOpen
-            if (next.answerArrived) answerArrived = true
+            if (next.answerArrived || presentation.answerArrived) answerArrived = true
         }
     }
     Column(modifier = modifier.fillMaxWidth()) {
@@ -359,10 +358,6 @@ private fun AssistantMessage(
         } else if (preparing) {
             AnswerPreparingRow(modifier = Modifier.padding(top = 8.dp))
         } else if (showOutcome && displayOutcome != null) {
-            if (answerArrived) {
-                AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))
-            }
-            val link = firstResultLink(message.content)
             val detail = failureText ?: if (displayOutcome == MessageOutcome.NO_ANSWER) {
                 stringResource(R.string.result_no_answer_detail)
             } else {
@@ -371,27 +366,23 @@ private fun AssistantMessage(
             OutcomeCard(
                 outcome = displayOutcome,
                 modifier = Modifier.padding(top = 8.dp),
+                timeText = presentation.cardTimeMs?.let { formatAnswerTime(it) },
                 detail = detail,
                 onCopy = if (actions.canCopy) {
                     { copyAnswer(context, text) }
                 } else {
                     null
                 },
-                onRegenerate = if (actions.canAgain) onRegenerate else null,
                 onRepeat = if (actions.canRetry) onRepeat else null,
-                onOpenResult = if (actions.canOpenResult && link != null) {
-                    { openResultLink(context, link) }
-                } else {
-                    null
-                },
             )
         } else if (text.isNotBlank() || steps.isNotEmpty()) {
+            if (answerArrived) {
+                AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))
+            }
             AssistantActions(
                 content = text,
                 canCopy = actions.canCopy,
-                canAgain = actions.canAgain,
                 durationMs = message.durationMs,
-                onRegenerate = onRegenerate,
             )
         }
     }

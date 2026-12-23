@@ -45,7 +45,6 @@
     <string name="chat_ai_caption">Bunny может ошибаться, проверяйте важное</string>
     <string name="chat_new_chat">Новый чат</string>
     <string name="chat_action_copy">Копировать</string>
-    <string name="chat_action_regenerate">Ещё раз</string>
     <string name="chat_copied">Скопировано</string>
     <string name="chat_answer_time_seconds">Ответ за %1$d с</string>
     <string name="chat_answer_time_minutes">Ответ за %1$d мин %2$d с</string>
@@ -54,8 +53,6 @@
     <string name="result_no_answer">Ответа нет</string>
     <string name="result_no_answer_detail">Bunny не прислал текст ответа. Можно повторить вопрос в поле ввода.</string>
     <string name="result_repeat">Повторить</string>
-    <string name="result_open">Открыть результат</string>
-    <string name="result_link_failed">Не удалось открыть ссылку. Установите браузер и повторите.</string>
 
     <string name="step_read_file_present">Читаю файл %1$s</string>
     <string name="step_read_file_done">Прочитал файл %1$s</string>

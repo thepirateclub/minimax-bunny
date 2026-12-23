@@ -29,9 +29,6 @@ class AnswerOutcomeTest {
         outcome = outcome,
         isLatest = isLatest,
         sending = false,
-        hasPrecedingUser = true,
-        supportsRegenerate = true,
-        hasLink = false,
     )
 
     @Test
@@ -151,9 +148,7 @@ class AnswerOutcomeTest {
         assertEquals(MessageOutcome.NO_ANSWER, shown)
         val available = actions(hasAnswerText(step.content), shown)
         assertFalse("no copy without text", available.canCopy)
-        assertFalse("no regenerate on missing answer", available.canAgain)
         assertFalse("no retry on missing answer", available.canRetry)
-        assertFalse("no result link without text", available.canOpenResult)
     }
 
     @Test
@@ -165,7 +160,6 @@ class AnswerOutcomeTest {
         assertEquals("done without text becomes honest no answer", MessageOutcome.NO_ANSWER, shown)
         val available = actions(false, shown)
         assertFalse(available.canCopy)
-        assertFalse(available.canAgain)
         assertFalse(available.canRetry)
         assertNull(
             "old empty done is hidden",
@@ -198,6 +192,56 @@ class AnswerOutcomeTest {
     }
 
     @Test
+    fun presentationChainKeepsNoticeTimeAndOnlyCopyAfterSuccess() {
+        val success = answerPresentation(
+            role = "assistant", streaming = false, outcome = MessageOutcome.DONE,
+            hasText = true, isLatest = true, durationMs = 8000L,
+        )
+        assertNull("no done plaque after success", success.shownOutcome)
+        assertTrue("recorded success counts as real answer", success.hasRealAnswer)
+        assertTrue("arrival notice still fires for real success", success.answerArrived)
+        assertNull("no card time without a failure card", success.cardTimeMs)
+        assertTrue("only copy remains under success", actions(true, MessageOutcome.DONE).canCopy)
+        assertFalse(actions(true, MessageOutcome.DONE).canRetry)
+
+        val emptySuccess = answerPresentation(
+            role = "assistant", streaming = false, outcome = MessageOutcome.DONE,
+            hasText = false, isLatest = true, durationMs = 3000L,
+        )
+        assertEquals(MessageOutcome.NO_ANSWER, emptySuccess.shownOutcome)
+        assertFalse("no real answer for empty success", emptySuccess.hasRealAnswer)
+        assertFalse("no arrival notice above no-answer card", emptySuccess.answerArrived)
+        assertNull("no card time for no-answer card", emptySuccess.cardTimeMs)
+        assertFalse("no copy without text", actions(false, MessageOutcome.DONE).canCopy)
+
+        val failed = answerPresentation(
+            role = "assistant", streaming = false, outcome = MessageOutcome.FAILED,
+            hasText = false, isLatest = true, durationMs = 12000L,
+        )
+        assertEquals(MessageOutcome.FAILED, failed.shownOutcome)
+        assertEquals(12000L, failed.cardTimeMs)
+        assertFalse(failed.answerArrived)
+        assertTrue(actions(false, MessageOutcome.FAILED).canRetry)
+
+        val stopped = answerPresentation(
+            role = "assistant", streaming = false, outcome = MessageOutcome.STOPPED,
+            hasText = true, isLatest = true, durationMs = 5000L,
+        )
+        assertEquals(MessageOutcome.STOPPED, stopped.shownOutcome)
+        assertEquals(5000L, stopped.cardTimeMs)
+        assertTrue(actions(true, MessageOutcome.STOPPED).canRetry)
+        assertTrue(actions(true, MessageOutcome.STOPPED).canCopy)
+
+        val streaming = answerPresentation(
+            role = "assistant", streaming = true, outcome = MessageOutcome.DONE,
+            hasText = true, isLatest = true, durationMs = 1000L,
+        )
+        assertNull(streaming.shownOutcome)
+        assertFalse("no arrival notice while streaming", streaming.answerArrived)
+        assertNull(streaming.cardTimeMs)
+    }
+
+    @Test
     fun preparingAnswerHidesEmptyCardAndAllActions() {
         assertNull(
             "preparing row replaces the no-answer card",
@@ -210,15 +254,10 @@ class AnswerOutcomeTest {
             outcome = null,
             isLatest = true,
             sending = false,
-            hasPrecedingUser = true,
-            supportsRegenerate = true,
-            hasLink = false,
             preparing = true,
         )
         assertFalse(available.canCopy)
-        assertFalse(available.canAgain)
         assertFalse(available.canRetry)
-        assertFalse(available.canOpenResult)
     }
 
     @Test

@@ -24,17 +24,13 @@ import ru.thepirate.bunny.data.MessageOutcome
 /** Какие действия под ответом реально доступны в текущем состоянии переписки. */
 data class AnswerActions(
     val canCopy: Boolean,
-    val canAgain: Boolean,
     val canRetry: Boolean,
-    val canOpenResult: Boolean,
 )
 
 /**
  * Правила доступности действий под сообщением:
  * копирование - только у готового текста ответа;
- * «Ещё раз» - только у последнего ответа, когда перезапрос поддерживается и не дублирует
- * «Повторить» после ошибки или остановки;
- * «Повторить» и «Открыть результат» - только у последнего ответа, пока идёт ответ.
+ * «Повторить» - только у последнего ответа после ошибки или остановки, пока идёт ответ.
  */
 fun answerActions(
     role: String,
@@ -43,22 +39,15 @@ fun answerActions(
     outcome: MessageOutcome?,
     isLatest: Boolean,
     sending: Boolean,
-    hasPrecedingUser: Boolean,
-    supportsRegenerate: Boolean,
-    hasLink: Boolean,
     preparing: Boolean = false,
 ): AnswerActions {
     val settled = role == "assistant" && !streaming && !preparing
     val canAct = isLatest && !sending
     val outcomeFailed = outcome == MessageOutcome.FAILED || outcome == MessageOutcome.STOPPED
     val outcomeEmpty = outcome == MessageOutcome.NO_ANSWER
-    val blocksActions = outcomeFailed || outcomeEmpty
     return AnswerActions(
         canCopy = settled && hasText,
-        canAgain = settled && !blocksActions && supportsRegenerate &&
-            canAct && hasPrecedingUser,
         canRetry = settled && outcomeFailed && canAct,
-        canOpenResult = settled && outcome != null && !outcomeEmpty && canAct && hasLink,
     )
 }
 
@@ -86,6 +75,37 @@ fun shownOutcome(
         normalized == MessageOutcome.DONE || normalized == MessageOutcome.NO_ANSWER -> null
         else -> normalized
     }
+}
+
+/**
+ * Единая цепочка показа под сообщением: какой итог виден, есть ли честный ответ,
+ * нужно ли уведомление о приходе ответа и какое время ставить в плашку неуспеха.
+ * Успешный ответ с текстом плашки не получает, но уведомление о приходе даёт.
+ */
+data class AnswerPresentation(
+    val shownOutcome: MessageOutcome?,
+    val hasRealAnswer: Boolean,
+    val answerArrived: Boolean,
+    val cardTimeMs: Long?,
+)
+
+fun answerPresentation(
+    role: String,
+    streaming: Boolean,
+    outcome: MessageOutcome?,
+    hasText: Boolean,
+    isLatest: Boolean,
+    durationMs: Long?,
+    preparing: Boolean = false,
+): AnswerPresentation {
+    val shown = shownOutcome(role, streaming, outcome, hasText, isLatest, preparing)
+    val shownFailed = shown == MessageOutcome.FAILED || shown == MessageOutcome.STOPPED
+    return AnswerPresentation(
+        shownOutcome = shown,
+        hasRealAnswer = outcome == MessageOutcome.DONE && hasText,
+        answerArrived = outcome == MessageOutcome.DONE && hasText && !streaming,
+        cardTimeMs = if (shownFailed) durationMs?.takeIf { it >= 0 } else null,
+    )
 }
 
 /** Состояние поля ввода: что можно нажать прямо сейчас. */
@@ -123,13 +143,11 @@ internal fun AnswerPreparingRow(modifier: Modifier = Modifier) {
 internal fun AssistantActions(
     content: String,
     canCopy: Boolean,
-    canAgain: Boolean,
     durationMs: Long?,
-    onRegenerate: () -> Unit,
 ) {
     val context = LocalContext.current
     val duration = durationMs?.takeIf { it >= 0 }
-    if (!canCopy && !canAgain && duration == null) return
+    if (!canCopy && duration == null) return
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -144,15 +162,6 @@ internal fun AssistantActions(
                 container = MaterialTheme.colorScheme.surfaceVariant,
                 content = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = { copyAnswer(context, content) },
-            )
-        }
-        if (canAgain) {
-            ActionChip(
-                text = stringResource(R.string.chat_action_regenerate),
-                icon = ChatIcons.Refresh,
-                container = MaterialTheme.colorScheme.surfaceVariant,
-                content = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = onRegenerate,
             )
         }
         if (duration != null) {

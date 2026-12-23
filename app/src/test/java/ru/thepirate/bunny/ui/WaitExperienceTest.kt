@@ -115,8 +115,13 @@ class WaitExperienceTest {
         assertFalse(notPlaying.gameOpen)
         assertFalse(notPlaying.answerArrived)
 
+        val emptyDone = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false)
+        assertFalse(emptyDone.gameOpen)
+        assertFalse("empty success must not fire arrival notice", emptyDone.answerArrived)
+
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         assertTrue(conversation.contains("finishWaitingGame"))
+        assertTrue(conversation.contains("presentation.answerArrived"))
         assertTrue(conversation.contains("AnswerArrivedNotice"))
     }
 

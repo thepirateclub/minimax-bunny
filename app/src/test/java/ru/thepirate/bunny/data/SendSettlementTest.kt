@@ -17,9 +17,6 @@ class SendSettlementTest {
         outcome = shown,
         isLatest = isLatest,
         sending = false,
-        hasPrecedingUser = true,
-        supportsRegenerate = false,
-        hasLink = false,
     )
 
     @Test

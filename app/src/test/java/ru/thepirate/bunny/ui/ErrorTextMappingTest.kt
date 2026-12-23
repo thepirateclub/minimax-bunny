@@ -65,7 +65,7 @@ class ErrorTextMappingTest {
         val xml = file.readText()
         val prefixes = listOf(
             "error_", "login_denied", "login_expired", "rc_main_error_",
-            "rc_wizard_pc_load_failed", "rc_wizard_sessions_failed", "chat_off_pc_", "result_link_failed",
+            "rc_wizard_pc_load_failed", "rc_wizard_sessions_failed", "chat_off_pc_",
         )
         val entries = Regex("<string name=\"([^\"]+)\">([^<]*)</string>")
             .findAll(xml)

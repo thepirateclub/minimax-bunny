@@ -1,11 +1,8 @@
 package ru.thepirate.bunny.ui
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,18 +37,16 @@ import ru.thepirate.bunny.data.MessageOutcome
 
 private data class OutcomePalette(val container: Color, val content: Color)
 
-/** Плашка неуспеха: ошибка, остановка или честное «Ответа нет». */
+/** Плашка неуспеха: ошибка, остановка или честное «Ответа нет». Успешный ответ сюда не попадает. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OutcomeCard(
+internal fun OutcomeCard(
     outcome: MessageOutcome,
     modifier: Modifier = Modifier,
     timeText: String? = null,
     detail: String? = null,
     onCopy: (() -> Unit)? = null,
-    onRegenerate: (() -> Unit)? = null,
     onRepeat: (() -> Unit)? = null,
-    onOpenResult: (() -> Unit)? = null,
 ) {
     val palette = outcomePalette(outcome)
     val title = stringResource(outcomeTitleRes(outcome))
@@ -103,9 +98,7 @@ fun OutcomeCard(
                     modifier = Modifier.padding(start = 34.dp),
                 )
             }
-            if (onRepeat != null || onOpenResult != null ||
-                onCopy != null || onRegenerate != null
-            ) {
+            if (onRepeat != null || onCopy != null) {
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -121,15 +114,6 @@ fun OutcomeCard(
                             onClick = onRepeat,
                         )
                     }
-                    if (onOpenResult != null) {
-                        ResultChip(
-                            text = stringResource(R.string.result_open),
-                            icon = ChatIcons.OpenLink,
-                            primary = true,
-                            palette = palette,
-                            onClick = onOpenResult,
-                        )
-                    }
                     if (onCopy != null) {
                         ResultChip(
                             text = stringResource(R.string.chat_action_copy),
@@ -137,15 +121,6 @@ fun OutcomeCard(
                             primary = false,
                             palette = palette,
                             onClick = onCopy,
-                        )
-                    }
-                    if (onRegenerate != null) {
-                        ResultChip(
-                            text = stringResource(R.string.chat_action_regenerate),
-                            icon = ChatIcons.Refresh,
-                            primary = false,
-                            palette = palette,
-                            onClick = onRegenerate,
                         )
                     }
                 }
@@ -176,10 +151,7 @@ private fun ResultChip(
 
 @Composable
 private fun outcomePalette(outcome: MessageOutcome): OutcomePalette = when (outcome) {
-    MessageOutcome.DONE -> OutcomePalette(
-        MaterialTheme.colorScheme.surfaceVariant,
-        MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    MessageOutcome.DONE -> error("outcome_card_failed_only")
 
     MessageOutcome.FAILED -> OutcomePalette(
         MaterialTheme.colorScheme.errorContainer,
@@ -198,35 +170,21 @@ private fun outcomePalette(outcome: MessageOutcome): OutcomePalette = when (outc
 }
 
 private fun outcomeTitleRes(outcome: MessageOutcome): Int = when (outcome) {
-    MessageOutcome.DONE -> R.string.result_no_answer
+    MessageOutcome.DONE -> error("outcome_card_failed_only")
     MessageOutcome.FAILED -> R.string.result_failed
     MessageOutcome.STOPPED -> R.string.result_stopped
     MessageOutcome.NO_ANSWER -> R.string.result_no_answer
 }
 
 private fun outcomeIcon(outcome: MessageOutcome): ImageVector = when (outcome) {
-    MessageOutcome.DONE -> ChatIcons.Alert
+    MessageOutcome.DONE -> error("outcome_card_failed_only")
     MessageOutcome.FAILED -> ChatIcons.Alert
     MessageOutcome.STOPPED -> ChatIcons.Stop
     MessageOutcome.NO_ANSWER -> ChatIcons.Alert
 }
 
-private val URL_REGEX = Regex("https?://[^\\s<>\"')\\]]+")
-
-/** Первая доступная ссылка в ответе для кнопки «Открыть результат». */
-fun firstResultLink(content: String): String? =
-    URL_REGEX.find(content)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
-
 fun copyAnswer(context: Context, content: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.clip_answer_label), content))
     Toast.makeText(context, R.string.chat_copied, Toast.LENGTH_SHORT).show()
-}
-
-fun openResultLink(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.result_link_failed, Toast.LENGTH_LONG).show()
-    }
 }
