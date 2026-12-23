@@ -14,7 +14,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -360,7 +359,7 @@ class RcApi {
             "Authorization" to "Bearer $accessToken",
             "token" to accessToken,
             "x-timestamp" to nowSec,
-            "x-signature" to md5(nowSec + SIGNATURE_SALT + body.orEmpty()),
+            "x-signature" to rcMd5(nowSec + SIGNATURE_SALT + body.orEmpty()),
         )
         if (body != null) headers["Content-Type"] = "application/json"
         headers.putAll(extraHeaders)
@@ -379,7 +378,7 @@ class RcApi {
         response.use { res ->
             val raw = res.body?.string().orEmpty()
             if (res.code !in 200..299) {
-                throw CloudApiException(res.code, parseErrorCode(raw), parseBaseCode(raw), parseErrorMessage(raw))
+                throw CloudApiException(res.code, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw))
             }
             val json = try {
                 JSONObject(raw)
@@ -415,7 +414,7 @@ class RcApi {
             "Authorization" to "Bearer $accessToken",
             "token" to accessToken,
             "x-timestamp" to nowSec,
-            "x-signature" to md5(nowSec + SIGNATURE_SALT + payload),
+            "x-signature" to rcMd5(nowSec + SIGNATURE_SALT + payload),
         )
         headers.putAll(bindingHeaders(deviceId, bindingId))
         return headers
@@ -426,7 +425,7 @@ class RcApi {
         if (handle.status !in 200..299) {
             val raw = handle.errorBody.orEmpty()
             handle.close()
-            close(CloudApiException(handle.status, parseErrorCode(raw), parseBaseCode(raw), parseErrorMessage(raw)))
+            close(CloudApiException(handle.status, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw)))
             return@channelFlow
         }
         launch(Dispatchers.IO) {
@@ -446,54 +445,6 @@ class RcApi {
             }
         }
         awaitClose { handle.close() }
-    }
-
-    private fun parseErrorCode(raw: String): String? {
-        val body = try {
-            JSONObject(raw)
-        } catch (e: Exception) {
-            return null
-        }
-        val nested = body.optJSONObject("error")
-        return body.str("code") ?: body.str("key") ?: nested?.str("code")
-    }
-
-    private fun parseBaseCode(raw: String): Int? {
-        val body = try {
-            JSONObject(raw)
-        } catch (e: Exception) {
-            return null
-        }
-        val code = body.optJSONObject("base_resp")?.optInt("status_code", 0)
-            ?: body.optJSONObject("baseResp")?.optInt("status_code", 0)
-            ?: 0
-        return code.takeIf { it != 0 }
-    }
-
-    private fun parseErrorMessage(raw: String): String? {
-        val body = try {
-            JSONObject(raw)
-        } catch (e: Exception) {
-            return null
-        }
-        val error = body.opt("error")
-        val errorText = when (error) {
-            is String -> error
-            is JSONObject -> error.str("message") ?: error.str("code")
-            else -> null
-        }
-        return listOf(
-            errorText,
-            body.str("message"),
-            body.str("msg"),
-            body.optJSONObject("base_resp")?.str("status_msg"),
-            body.str("code"),
-        ).firstOrNull { !it.isNullOrBlank() }?.trim()
-    }
-
-    private fun md5(value: String): String {
-        val bytes = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { byte -> (byte.toInt() and 0xFF).toString(16).padStart(2, '0') }
     }
 
     private companion object {
