@@ -134,6 +134,14 @@ fun suppressGameAfterFinishUntil(nowMs: Long): Long = nowMs + GAME_SUPPRESS_AFTE
 /** Активна ли пауза после завершённого ответа. */
 fun finishedSuppressionActive(nowMs: Long, untilMs: Long): Boolean = nowMs < untilMs
 
+/** Видима ли панель игры в карточке ожидания: только когда внешняя панель хоста её не дублирует. */
+fun gamePanelVisible(gameOpen: Boolean, suppressGamePanel: Boolean): Boolean =
+    gameOpen && !suppressGamePanel
+
+/** Карточка ожидания подавляет предложение, пока живёт пауза после завершения по тикающему времени. */
+fun waitOfferSuppressedAt(nowMs: Long, pauseUntilMs: Long, externalSuppressed: Boolean): Boolean =
+    externalSuppressed || finishedSuppressionActive(nowMs, pauseUntilMs)
+
 /** Шаг продолжает работу: он не завершён либо ещё в пути. */
 fun stepIsLive(status: ActivityStatus): Boolean =
     status == ActivityStatus.PENDING || status == ActivityStatus.RUNNING
@@ -218,3 +226,104 @@ fun stepsVisibleOnSync(
     live: Boolean,
     collapsedByDefault: Boolean,
 ): Boolean = if (live) true else !collapsedByDefault
+
+/** Сколько висит временное уведомление «Ответ пришёл» (мс). */
+const val ARRIVED_NOTICE_MS = 5000L
+
+/** Снимок входа для владельца хода: то, на что реагирует единственный экранный владелец. */
+data class TurnInput(
+    val snapshots: List<AnswerSnapshot>,
+    val sending: Boolean,
+    val historySeedReady: Boolean,
+    val latestId: String,
+    val preparing: Boolean,
+    val nowMs: Long,
+)
+
+/** Результат одного хода владельца: что показать и что не показывать одновременно. */
+data class TurnUi(
+    val closedGame: Boolean,
+    val noticeVisible: Boolean,
+    val noticeUntilMs: Long,
+    val pauseUntilMs: Long,
+    val finishedKey: String,
+    val gamePanelInHost: Boolean,
+    val gamePanelInWaitCard: Boolean,
+    val permanentNoticeUnderAnswer: Boolean,
+)
+
+/** Состояние владельца хода между эффектами одного экрана. */
+data class TurnState(
+    val gameOpen: Boolean = false,
+    val gameInWait: Boolean = false,
+    val finishedKey: String = "",
+    val seeded: Boolean = false,
+    val pauseUntilMs: Long = 0L,
+    val noticeUntilMs: Long = 0L,
+)
+
+/** Единственный владелец хода чата. Отвечает за закрытие игры, уведомление, паузу и панели игры. */
+object TurnOwner {
+    fun initial(tracking: FinishTracking): TurnState =
+        TurnState(
+            finishedKey = tracking.handledKey,
+            seeded = tracking.seeded,
+        )
+
+    fun effectKey(input: TurnInput): Pair<List<AnswerSnapshot>, Pair<Boolean, Boolean>> =
+        input.snapshots to (input.sending to input.historySeedReady)
+
+    private fun seed(state: TurnState, input: TurnInput): TurnState {
+        if (state.seeded || !input.historySeedReady) return state
+        val tracking = seedFinishTracking(input.snapshots, input.sending)
+        val hadUnfinishedWork = input.sending || input.snapshots.any { it.role == "assistant" && it.streaming }
+        val handledKey = if (hadUnfinishedWork) "" else tracking.handledKey
+        return state.copy(finishedKey = handledKey, seeded = true)
+    }
+
+    private fun finishStep(state: TurnState, input: TurnInput): TurnState {
+        val tracking = FinishTracking(handledKey = state.finishedKey, seeded = state.seeded)
+        if (!isNewFinish(tracking, input.snapshots, input.sending)) return state
+        val candidate = input.snapshots.lastOrNull { it.role == "assistant" }
+        val showNotice = arrivalNoticeVisible(
+            state.gameOpen && state.gameInWait,
+            candidate?.outcome,
+            candidate?.hasText ?: false,
+            candidate?.streaming ?: true,
+            candidate != null && candidate.id == input.latestId,
+            input.preparing,
+        )
+        return state.copy(
+            gameOpen = false,
+            gameInWait = false,
+            finishedKey = candidate?.id.orEmpty(),
+            pauseUntilMs = suppressGameAfterFinishUntil(input.nowMs),
+            noticeUntilMs = if (showNotice) input.nowMs + ARRIVED_NOTICE_MS else 0L,
+        )
+    }
+
+    fun reduce(state: TurnState, input: TurnInput): TurnState {
+        val seeded = seed(state, input)
+        return finishStep(seeded, input)
+    }
+
+    fun openGame(state: TurnState, inWait: Boolean): TurnState =
+        state.copy(gameOpen = true, gameInWait = inWait)
+
+    fun closeGame(state: TurnState): TurnState =
+        state.copy(gameOpen = false, gameInWait = false)
+
+    fun ui(state: TurnState, input: TurnInput): TurnUi {
+        val noticeVisible = input.nowMs < state.noticeUntilMs
+        return TurnUi(
+            closedGame = !state.gameOpen,
+            noticeVisible = noticeVisible,
+            noticeUntilMs = state.noticeUntilMs,
+            pauseUntilMs = state.pauseUntilMs,
+            finishedKey = state.finishedKey,
+            gamePanelInHost = state.gameOpen,
+            gamePanelInWaitCard = false,
+            permanentNoticeUnderAnswer = false,
+        )
+    }
+}

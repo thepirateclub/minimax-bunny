@@ -211,9 +211,8 @@ class ChatEasterEggTest {
         val host = File(uiDir, "GameOffer.kt").readText()
         assertFalse("хост не закрывает игру ожидания вторым эффектом", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
         val owner = File(uiDir, "ConversationScreen.kt").readText()
-        assertTrue("владелец экрана решает завершение ответа через чистую функцию состояния", owner.contains("isNewFinish(finishTracking, snapshots, state.sending)"))
-        assertTrue("ключ эффекта включает sending", owner.contains("LaunchedEffect(chatKey, snapshots, state.sending, historySeedReady)"))
-        assertTrue("владелец экрана взводит паузу после завершения", owner.contains("finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())"))
+        assertTrue("владелец экрана делегирует завершение TurnOwner", owner.contains("TurnOwner.reduce(turnState, turnInput)"))
+        assertTrue("ключ эффекта берётся из TurnOwner.effectKey", owner.contains("TurnOwner.effectKey(turnInput)"))
     }
 
     @Test
@@ -240,14 +239,11 @@ class ChatEasterEggTest {
         assertFalse("хост больше не закрывает игру вторым эффектом", host.contains("waitGameAutoClose(gameOpen, gameInWait, waiting)"))
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         assertTrue(
-            "плашку решает единственная функция по исходному флагу в ConversationScreen",
-            conversation.contains("arrivalNoticeVisible(wasGameOpen && wasGameInWait, candidate?.outcome, candidate?.hasText ?: false, candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
+            "TurnOwner решает плашку через единственную arrivalNoticeVisible по захваченному флагу игры",
+            File(uiDir, "WaitLogic.kt").readText().contains("arrivalNoticeVisible("),
         )
-        assertEquals("одно решение о плашке в ConversationScreen", 1, countOccurrences(conversation, "arrivalNoticeVisible("))
-        val goCaptureAt = conversation.indexOf("val wasGameOpen = gameOpen")
-        val goDecideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen && wasGameInWait,")
-        val goLatchAt = conversation.indexOf("arrivedNotice = true")
-        assertTrue("владелец захватывает открытый флаг до закрытия игры", goCaptureAt >= 0 && goDecideAt > goCaptureAt && goLatchAt > goDecideAt)
+        assertEquals("определение и один вызов решения о плашке в чистом владельце", 2, countOccurrences(File(uiDir, "WaitLogic.kt").readText(), "arrivalNoticeVisible("))
+        assertTrue("экран делегирует решение плашки владельцу", conversation.contains("TurnOwner.reduce(turnState, turnInput)"))
         assertTrue("ожидание считается по времени сообщения", host.contains("streamingAssistant?.timestampMs"))
         assertTrue("бездействие сбрасывается по активности", host.contains("activitySignature"))
         assertFalse("никаких эмодзи", host.contains("\uD83E\uDD52"))

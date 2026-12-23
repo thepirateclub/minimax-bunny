@@ -34,11 +34,8 @@ fun ActivityLine(
     step: ActivityStep,
     key: String,
     modifier: Modifier = Modifier,
-    expanded: Boolean? = null,
-    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    var localExpanded by rememberSaveable(key) { mutableStateOf(false) }
-    val expanded = expanded ?: localExpanded
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
     val failed = step.status == ActivityStatus.FAILED
     val tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     val label = stepLabel(step)
@@ -50,10 +47,7 @@ fun ActivityLine(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) {
-                    val next = !expanded
-                    if (onExpandedChange != null) onExpandedChange(next) else localExpanded = next
-                }
+                .clickable(role = Role.Button) { expanded = !expanded }
                 .semantics {
                     contentDescription = spoken
                     stateDescription = stateText

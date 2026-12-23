@@ -61,7 +61,9 @@ fun BunnyWaitCard(
     gameOpen: Boolean = false,
     onGameOpenChange: (Boolean) -> Unit = {},
     offerSuppressed: Boolean = false,
-    suppressGamePanel: Boolean = false,
+    suppressGamePanel: Boolean = true,
+    pauseUntilOverrideMs: Long? = null,
+    nowOverrideMs: Long? = null,
 ) {
     val context = LocalContext.current
     val elapsedSec = elapsedOverride ?: rememberElapsedSeconds(message.timestampMs)
@@ -80,7 +82,10 @@ fun BunnyWaitCard(
         null
     }
     val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
-    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen) && !offerSuppressed
+    val liveNowMs = nowOverrideMs ?: rememberTickingNowMs()
+    val livePauseUntil = pauseUntilOverrideMs ?: 0L
+    val liveOfferSuppressed = waitOfferSuppressedAt(liveNowMs, livePauseUntil, offerSuppressed)
+    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen) && !liveOfferSuppressed
 
     BunnyCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +161,7 @@ fun BunnyWaitCard(
             }
         }
         AnimatedVisibility(
-            visible = gameOpen && !suppressGamePanel,
+            visible = gamePanelVisible(gameOpen, suppressGamePanel),
             enter = fadeIn(tween(220)) + expandVertically(tween(280)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
         ) {
@@ -264,6 +269,19 @@ fun BunnyTypingRow(message: ChatMessage, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Тикающее текущее время карточки ожидания: пауза пересчитывается без обновления родителя. */
+@Composable
+private fun rememberTickingNowMs(): Long {
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+    return nowMs
 }
 
 @Composable

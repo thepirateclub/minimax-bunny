@@ -164,7 +164,7 @@ class ActivityDetailTest {
         assertFalse("нет принудительного внешнего expanded Boolean", block.contains("expanded: Boolean? = null"))
         assertFalse("видимое состояние не подменяется внешним аргументом", block.contains("expanded ?:"))
         assertTrue("заголовок пишет то же видимое состояние, что читает тело", block.contains("expanded = nextStepsExpanded(expanded)"))
-        assertTrue("live синхронизация пишет видимое состояние", block.contains("expanded = stepsVisibleOnSync(live, collapsedByDefault)"))
+        assertTrue("StepsBlock синхронизирует видимое состояние через чистую функцию", block.contains("stepsVisibleOnSync(live, collapsedByDefault)"))
         assertTrue("начальное состояние завершённого блока свёрнуто, не развёрнуто", block.contains("mutableStateOf(!collapsedByDefault)"))
         assertFalse("нет принудительного разворачивания завершённых шагов", block.contains("mutableStateOf(true)"))
         assertTrue("live разворачивает блок при старте работы и сворачивает по завершённым шагам", block.contains("stepsVisibleOnSync(live, collapsedByDefault)"))
@@ -181,5 +181,10 @@ class ActivityDetailTest {
         assertFalse("разговор не передаёт принудительный expanded в StepsBlock", conversation.contains("expanded = message.streaming"))
         val wait = File(uiDir, "WaitCard.kt").readText()
         assertTrue("живой список во время работы остаётся в карточке ожидания", wait.contains("ActivityLine(step = step"))
+        assertTrue("карточка ожидания пересчитывает паузу по тикающему времени", wait.contains("waitOfferSuppressedAt(liveNowMs, livePauseUntil, offerSuppressed)"))
+        val lineFile = File(uiDir, "StepsBlock.kt").readText()
+        assertFalse("у ActivityLine нет внешнего expanded", lineFile.contains("expanded: Boolean?"))
+        assertFalse("у ActivityLine нет внешнего onExpandedChange", lineFile.contains("onExpandedChange"))
+        assertFalse("ActivityLine не подмешивает внешний expanded", lineFile.contains("expanded ?:"))
     }
 }

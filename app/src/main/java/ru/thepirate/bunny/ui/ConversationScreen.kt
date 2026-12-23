@@ -80,36 +80,21 @@ fun ConversationScreen(
     val state = chat.conversations[chatKey] ?: ConversationState()
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
-    var gameOpen by rememberSaveable(chatKey) { mutableStateOf(false) }
-    var gameInWait by rememberSaveable(chatKey) { mutableStateOf(false) }
-    var arrivedNotice by rememberSaveable(chatKey) { mutableStateOf(false) }
-    var finishedSuppressUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
+    var turnState by rememberSaveable(chatKey) { mutableStateOf(TurnState()) }
     val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank()) }
     val historySeedReady = sessionId == null || state.historyLoaded
-    var finishTracking by remember(chatKey) { mutableStateOf(FinishTracking()) }
-    LaunchedEffect(chatKey, snapshots, state.sending, historySeedReady) {
-        val candidate = snapshots.lastOrNull { it.role == "assistant" }
-        if (!finishTracking.seeded) {
-            if (historySeedReady) finishTracking = seedFinishTracking(snapshots, state.sending)
-        } else if (isNewFinish(finishTracking, snapshots, state.sending)) {
-            finishTracking = handledAfterFinish(finishTracking, snapshots, state.sending)
-            val wasGameOpen = gameOpen
-            val wasGameInWait = gameInWait
-            gameOpen = false
-            gameInWait = false
-            finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())
-            val candPreparing = state.refreshingAnswer || state.needsAnswerRefresh()
-            if (arrivalNoticeVisible(wasGameOpen && wasGameInWait, candidate?.outcome, candidate?.hasText ?: false, candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)) {
-                arrivedNotice = true
-            }
-        }
+    val turnInput = TurnInput(
+        snapshots = snapshots,
+        sending = state.sending,
+        historySeedReady = historySeedReady,
+        latestId = state.messages.lastOrNull()?.id.orEmpty(),
+        preparing = state.refreshingAnswer || state.needsAnswerRefresh(),
+        nowMs = System.currentTimeMillis(),
+    )
+    LaunchedEffect(chatKey, TurnOwner.effectKey(turnInput)) {
+        turnState = TurnOwner.reduce(turnState, turnInput)
     }
-    LaunchedEffect(arrivedNotice) {
-        if (arrivedNotice) {
-            delay(ARRIVED_NOTICE_MS)
-            arrivedNotice = false
-        }
-    }
+    val turnUi = TurnOwner.ui(turnState, turnInput)
     LaunchedEffect(chatKey, sessionId, needsRefresh) {
         if (needsRefresh) chat.refreshMissingAnswer(chatKey, sessionId ?: state.sessionId.orEmpty())
     }
@@ -175,12 +160,12 @@ fun ConversationScreen(
 
                 else -> MessageList(
                     chat, chatKey, sessionId, state, preparing,
-                    gameOpen = gameOpen,
+                    gameOpen = turnState.gameOpen,
                     onGameOpenChange = { open ->
-                        gameOpen = open
-                        gameInWait = open
+                        turnState = if (open) TurnOwner.openGame(turnState, inWait = true) else TurnOwner.closeGame(turnState)
                     },
-                    suppressGameOffer = arrivedNotice || finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil),
+                    pauseUntilMs = turnUi.pauseUntilMs,
+                    noticeVisible = turnUi.noticeVisible,
                 )
             }
         }
@@ -194,13 +179,12 @@ fun ConversationScreen(
             state = state,
             enabled = historyReady,
             onNewChat = onNewChat,
-            gameOpen = gameOpen,
-            gameInWait = gameInWait,
-            noticeVisible = arrivedNotice,
-            finishedSuppressUntil = finishedSuppressUntil,
+            gameOpen = turnState.gameOpen,
+            gameInWait = turnState.gameInWait,
+            noticeVisible = turnUi.noticeVisible,
+            finishedSuppressUntil = turnUi.pauseUntilMs,
             onGameOpenChange = { open, inWait ->
-                gameOpen = open
-                gameInWait = inWait
+                turnState = if (open) TurnOwner.openGame(turnState, inWait) else TurnOwner.closeGame(turnState)
             },
         )
     }
@@ -215,7 +199,8 @@ private fun MessageList(
     preparing: Boolean,
     gameOpen: Boolean = false,
     onGameOpenChange: (Boolean) -> Unit = {},
-    suppressGameOffer: Boolean = false,
+    pauseUntilMs: Long = 0L,
+    noticeVisible: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages.distinctBy { it.id }
@@ -285,7 +270,8 @@ private fun MessageList(
                 actions = actions,
                 gameOpen = gameOpen,
                 onGameOpenChange = onGameOpenChange,
-                suppressGameOffer = suppressGameOffer,
+                pauseUntilMs = pauseUntilMs,
+                noticeVisible = noticeVisible,
                 isLatest = isLatest,
                 preparing = preparingLatest,
                 presentation = presentation,
@@ -311,7 +297,8 @@ private fun MessageItem(
     presentation: AnswerPresentation,
     gameOpen: Boolean,
     onGameOpenChange: (Boolean) -> Unit,
-    suppressGameOffer: Boolean,
+    pauseUntilMs: Long,
+    noticeVisible: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -329,7 +316,8 @@ private fun MessageItem(
             presentation = presentation,
             gameOpen = gameOpen,
             onGameOpenChange = onGameOpenChange,
-            suppressGameOffer = suppressGameOffer,
+            pauseUntilMs = pauseUntilMs,
+            noticeVisible = noticeVisible,
             isLatest = isLatest,
             preparing = preparing,
             onRepeat = onRepeat,
@@ -373,7 +361,8 @@ private fun AssistantMessage(
     presentation: AnswerPresentation,
     gameOpen: Boolean,
     onGameOpenChange: (Boolean) -> Unit,
-    suppressGameOffer: Boolean,
+    pauseUntilMs: Long,
+    noticeVisible: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -407,8 +396,9 @@ private fun AssistantMessage(
                     modifier = Modifier.padding(top = 4.dp),
                     gameOpen = gameVisibleWhileWaiting(message.streaming, gameOpen),
                     onGameOpenChange = onGameOpenChange,
-                    offerSuppressed = suppressGameOffer,
+                    offerSuppressed = noticeVisible,
                     suppressGamePanel = gameOpen,
+                    pauseUntilOverrideMs = pauseUntilMs,
                 )
             } else {
                 BunnyTypingRow(message = message)
@@ -443,5 +433,3 @@ private fun AssistantMessage(
     }
 }
 
-/** Сколько висит временное уведомление «Ответ пришёл» (мс). */
-private const val ARRIVED_NOTICE_MS = 5000L
