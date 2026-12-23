@@ -107,20 +107,20 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(4.dp))
-            }
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .bouncyClickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ChatIcons.Close,
-                    contentDescription = stringResource(R.string.chat_game_close),
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .bouncyClickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ChatIcons.Close,
+                        contentDescription = stringResource(R.string.chat_game_close),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (playing) {
