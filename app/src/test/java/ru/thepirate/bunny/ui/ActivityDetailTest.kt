@@ -110,7 +110,7 @@ class ActivityDetailTest {
         assertTrue(all.containsKey("step_detail_collapse"))
         assertTrue(all.containsKey("icon_name_chevron_down"))
 
-        val summary = File(uiDir, "ActivitySummary.kt").readText()
+        val summary = File(uiDir, "ActivitySummary.kt").readText() + File(uiDir, "StepsBlock.kt").readText() + File(uiDir, "StepLogic.kt").readText()
         assertTrue(summary.contains("fun ActivityLine"))
         assertTrue(summary.contains("rememberSaveable(key)"))
         assertTrue(summary.contains("R.string.step_detail_none"))
@@ -118,7 +118,8 @@ class ActivityDetailTest {
         assertTrue(summary.contains("ChatIcons.ChevronRight"))
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
-        assertTrue(conversation.contains("ActivityLines"))
+        assertTrue("разговор использует общий сворачиваемый блок шагов", conversation.contains("StepsBlock"))
+        assertFalse("разговор не показывает завершённые шаги постоянным списком", conversation.contains("ActivityLines(steps = steps"))
         val wait = File(uiDir, "WaitCard.kt").readText()
         assertTrue(wait.contains("ActivityLine"))
         val icons = File(uiDir, "ChatIcons.kt").readText()
@@ -126,5 +127,41 @@ class ActivityDetailTest {
         val check = File(uiDir, "IconCheckScreen.kt").readText()
         assertTrue(check.contains("ActivityLines"))
         assertTrue(check.contains("ChevronDown"))
+    }
+
+    @Test
+    fun completedStepsCollapseToOneToggleRowAndExpandOnTap() {
+        val done = listOf(ActivityStatus.DONE, ActivityStatus.DONE, ActivityStatus.DONE)
+        assertTrue("все шаги завершены — блок свёрнут по умолчанию", stepsCollapsedByDefault(done))
+        assertTrue(stepsAllCompleted(done))
+        assertFalse("есть живой шаг — блок развёрнут живо", stepsCollapsedByDefault(listOf(ActivityStatus.DONE, ActivityStatus.RUNNING)))
+        assertFalse(stepsCollapsedByDefault(listOf(ActivityStatus.PENDING)))
+        assertTrue(stepIsLive(ActivityStatus.PENDING))
+        assertTrue(stepIsLive(ActivityStatus.RUNNING))
+        assertFalse(stepIsLive(ActivityStatus.DONE))
+        assertFalse(stepIsLive(ActivityStatus.FAILED))
+        assertTrue("FAILED тоже завершён для сворачивания", stepsCollapsedByDefault(listOf(ActivityStatus.FAILED)))
+        assertTrue(nextStepsExpanded(false))
+        assertFalse("повторное нажатие сворачивает", nextStepsExpanded(true))
+        assertFalse(stepsBlockVisible(0))
+        assertTrue(stepsBlockVisible(3))
+
+        val summary = File(uiDir, "ActivitySummary.kt").readText() + File(uiDir, "StepsBlock.kt").readText() + File(uiDir, "StepLogic.kt").readText()
+        assertTrue(summary.contains("fun StepsBlock("))
+        assertTrue(summary.contains("stepsCollapsedByDefault"))
+        assertTrue(summary.contains("nextStepsExpanded(expanded)"))
+        assertTrue(summary.contains("R.string.steps_block_expand"))
+        assertTrue(summary.contains("R.string.steps_block_collapse"))
+        val blockStart = summary.indexOf("fun StepsBlock(")
+        val blockEnd = summary.indexOf("fun ActivityLine(", blockStart)
+        val block = summary.substring(blockStart, blockEnd)
+        assertTrue("блок показывает детали только когда развёрнут", block.contains("if (shownExpanded)"))
+        assertTrue("внутри блока те же строки ActivityLine в управляемом раскрытии", block.contains("ActivityLine(step = step") && block.contains("expanded = true"))
+        assertTrue("заголовок блока кликабелен", block.contains("clickable(role = Role.Button)"))
+
+        val conversation = File(uiDir, "ConversationScreen.kt").readText()
+        assertTrue(conversation.contains("StepsBlock(steps = steps"))
+        val wait = File(uiDir, "WaitCard.kt").readText()
+        assertTrue("живой список во время работы остаётся в карточке ожидания", wait.contains("ActivityLine(step = step"))
     }
 }

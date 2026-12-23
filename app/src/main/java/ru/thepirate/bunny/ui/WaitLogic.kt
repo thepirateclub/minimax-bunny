@@ -91,8 +91,11 @@ fun hostWaitGameOfferVisible(
     elapsedSeconds: Int,
     dismissed: Boolean,
     gameOpen: Boolean,
+    noticeVisible: Boolean = false,
+    recentlyFinished: Boolean = false,
 ): Boolean = enabled && waiting && streamingTextStarted &&
-    elapsedSeconds >= WAIT_GAME_OFFER_SECONDS && !dismissed && !gameOpen
+    elapsedSeconds >= WAIT_GAME_OFFER_SECONDS && !dismissed && !gameOpen &&
+    !noticeVisible && !recentlyFinished
 
 /** Подсказка над полем ввода при долгом бездействии в чате с перепиской. */
 fun idleGameOfferVisible(
@@ -103,8 +106,10 @@ fun idleGameOfferVisible(
     hasDraft: Boolean,
     suppressed: Boolean,
     gameOpen: Boolean,
+    noticeVisible: Boolean = false,
+    recentlyFinished: Boolean = false,
 ): Boolean = enabled && hasMessages && !waiting && !hasDraft && !suppressed && !gameOpen &&
-    idleSeconds >= IDLE_GAME_OFFER_SECONDS
+    !noticeVisible && !recentlyFinished && idleSeconds >= IDLE_GAME_OFFER_SECONDS
 
 /** Активна ли пауза после отказа от игры. */
 fun cooldownActive(nowMs: Long, suppressedUntilMs: Long): Boolean = nowMs < suppressedUntilMs
@@ -115,3 +120,35 @@ fun suppressGameUntil(nowMs: Long): Long = nowMs + GAME_COOLDOWN_MS
 /** Открытая во время ожидания игра закрывается сама, как только ожидание закончилось. */
 fun waitGameAutoClose(gameOpen: Boolean, gameInWait: Boolean, waiting: Boolean): Boolean =
     gameOpen && gameInWait && !waiting
+
+/** Сколько после завершения ответа не предлагать игру (мс). */
+const val GAME_SUPPRESS_AFTER_FINISH_MS = 60_000L
+
+/** Предложение игры подавлено: идёт уведомление, ответ только что завершён или иная пауза. */
+fun gameOfferSuppressed(noticeVisible: Boolean, recentlyFinished: Boolean): Boolean =
+    noticeVisible || recentlyFinished
+
+/** До какого момента не показывать предложение игры после завершения ответа. */
+fun suppressGameAfterFinishUntil(nowMs: Long): Long = nowMs + GAME_SUPPRESS_AFTER_FINISH_MS
+
+/** Активна ли пауза после завершённого ответа. */
+fun finishedSuppressionActive(nowMs: Long, untilMs: Long): Boolean = nowMs < untilMs
+
+/** Шаг продолжает работу: он не завершён либо ещё в пути. */
+fun stepIsLive(status: ActivityStatus): Boolean =
+    status == ActivityStatus.PENDING || status == ActivityStatus.RUNNING
+
+/** Все переданные шаги завершены (нет ни PENDING, ни RUNNING). Пустой список завершён вакуумно. */
+fun stepsAllCompleted(statuses: List<ActivityStatus>): Boolean = statuses.all { !stepIsLive(it) }
+
+/**
+ * Свёрнуты ли завершённые шаги по умолчанию: да, когда задача завершена
+ * (нет живых шагов). Во время работы (есть PENDING/RUNNING) блок развёрнут живо.
+ */
+fun stepsCollapsedByDefault(statuses: List<ActivityStatus>): Boolean = stepsAllCompleted(statuses)
+
+/** Следующее состояние раскрытия завершённых шагов: повторное нажатие сворачивает. */
+fun nextStepsExpanded(currentlyExpanded: Boolean): Boolean = !currentlyExpanded
+
+/** Показывать ли блок шагов: только когда есть хотя бы один реальный шаг. */
+fun stepsBlockVisible(stepCount: Int): Boolean = stepCount > 0

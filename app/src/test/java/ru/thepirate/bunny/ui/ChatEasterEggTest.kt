@@ -101,6 +101,22 @@ class ChatEasterEggTest {
                 gameOpen = false,
             ),
         )
+        assertFalse(
+            "плашка не соседствует с предложением игры",
+            hostWaitGameOfferVisible(
+                enabled = true, waiting = true, streamingTextStarted = true,
+                elapsedSeconds = 60, dismissed = false, gameOpen = false,
+                noticeVisible = true, recentlyFinished = false,
+            ),
+        )
+        assertFalse(
+            "сразу после завершённого ответа предложение игры не показывается",
+            hostWaitGameOfferVisible(
+                enabled = true, waiting = true, streamingTextStarted = true,
+                elapsedSeconds = 60, dismissed = false, gameOpen = false,
+                noticeVisible = false, recentlyFinished = true,
+            ),
+        )
     }
 
     @Test
@@ -132,6 +148,20 @@ class ChatEasterEggTest {
         assertFalse("пока история недоступна, игра не предлагается", idle(enabled = false))
         assertFalse("после отказа идёт пауза", idle(suppressed = true))
         assertFalse("уже открытая игра не дублируется", idle(gameOpen = true))
+        assertFalse(
+            "idle-предложение не показывается вместе с плашкой",
+            idleGameOfferVisible(
+                enabled = true, idleSeconds = 120, hasMessages = true, waiting = false,
+                hasDraft = false, suppressed = false, gameOpen = false, noticeVisible = true,
+            ),
+        )
+        assertFalse(
+            "idle-предложение не показывается сразу после ответа",
+            idleGameOfferVisible(
+                enabled = true, idleSeconds = 120, hasMessages = true, waiting = false,
+                hasDraft = false, suppressed = false, gameOpen = false, recentlyFinished = true,
+            ),
+        )
     }
 
     @Test
@@ -145,6 +175,15 @@ class ChatEasterEggTest {
 
         assertEquals(0, elapsedSecondsSince(nowMs = 500, startMs = 1_000))
         assertEquals(45, elapsedSecondsSince(nowMs = 46_000, startMs = 1_000))
+        assertEquals(60_000L, GAME_SUPPRESS_AFTER_FINISH_MS)
+        val until = suppressGameAfterFinishUntil(now)
+        assertEquals(now + 60_000L, until)
+        assertTrue(finishedSuppressionActive(now, until))
+        assertTrue(finishedSuppressionActive(until - 1, until))
+        assertFalse(finishedSuppressionActive(until, until))
+        assertTrue(gameOfferSuppressed(noticeVisible = true, recentlyFinished = false))
+        assertTrue(gameOfferSuppressed(noticeVisible = false, recentlyFinished = true))
+        assertFalse(gameOfferSuppressed(noticeVisible = false, recentlyFinished = false))
     }
 
     @Test
@@ -177,17 +216,27 @@ class ChatEasterEggTest {
         val host = File(uiDir, "GameOffer.kt").readText()
         assertTrue("используется существующая мини-игра", host.contains("CarrotCatchGame("))
         assertTrue("используется заметная плашка прихода ответа", host.contains("AnswerArrivedNotice("))
-        assertTrue(
-            "плашку решает единственная функция по исходному флагу",
-            host.contains("arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, preparing)"),
+        assertFalse("хост больше не решает плашку сам", host.contains("arrivalNoticeVisible("))
+        assertFalse(
+            "хост показывает плашку только по внешнему флагу noticeVisible",
+            host.contains("arrivedNotice = true"),
         )
-        assertFalse("в хосте нет второго условия показа плашки", host.contains("MessageOutcome.DONE"))
-        assertEquals("одно решение о плашке в хосте", 1, countOccurrences(host, "arrivalNoticeVisible("))
-        val goCaptureAt = host.indexOf("val wasGameOpen = gameOpen")
-        val goDecideAt = host.indexOf("arrivalNoticeVisible(wasGameOpen,")
-        val goLatchAt = host.indexOf("arrivedNotice = true")
-        assertTrue("хост захватывает открытый флаг до закрытия игры", goCaptureAt >= 0 && goDecideAt > goCaptureAt)
-        assertTrue("хост показывает плашку только после решения", goLatchAt > goDecideAt)
+        assertTrue("хост получает плашку снаружи", host.contains("noticeVisible: Boolean"))
+        assertTrue("хост прокидывает флаг плашки в правила предложений", host.contains("noticeVisible = noticeVisible"))
+        assertTrue("хост прокидывает флаг свежего ответа в правила предложений", host.contains("recentlyFinished = recentlyFinished"))
+        assertTrue("хост подавляет предложения через общее правило", host.contains("gameOfferSuppressed(noticeVisible, recentlyFinished)"))
+        assertTrue("хост показывает временную плашку владельца", host.contains("noticeVisible -> {"))
+        assertTrue("хост закрывает игру ожидания по правилу через владельца", host.contains("onGameOpenChange(false, false)"))
+        val conversation = File(uiDir, "ConversationScreen.kt").readText()
+        assertTrue(
+            "плашку решает единственная функция по исходному флагу в ConversationScreen",
+            conversation.contains("arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
+        )
+        assertEquals("одно решение о плашке в ConversationScreen", 1, countOccurrences(conversation, "arrivalNoticeVisible("))
+        val goCaptureAt = conversation.indexOf("val wasGameOpen = gameOpen")
+        val goDecideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen,")
+        val goLatchAt = conversation.indexOf("arrivedNotice = true")
+        assertTrue("владелец захватывает открытый флаг до закрытия игры", goCaptureAt >= 0 && goDecideAt > goCaptureAt && goLatchAt > goDecideAt)
         assertTrue("ожидание считается по времени сообщения", host.contains("streamingAssistant?.timestampMs"))
         assertTrue("бездействие сбрасывается по активности", host.contains("activitySignature"))
         assertFalse("никаких эмодзи", host.contains("\uD83E\uDD52"))

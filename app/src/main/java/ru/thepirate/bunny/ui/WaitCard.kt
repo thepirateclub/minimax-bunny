@@ -60,6 +60,7 @@ fun BunnyWaitCard(
     averageOverride: Long? = null,
     gameOpen: Boolean = false,
     onGameOpenChange: (Boolean) -> Unit = {},
+    offerSuppressed: Boolean = false,
 ) {
     val context = LocalContext.current
     val elapsedSec = elapsedOverride ?: rememberElapsedSeconds(message.timestampMs)
@@ -78,7 +79,7 @@ fun BunnyWaitCard(
         null
     }
     val metrics = waitMetricsLine(elapsedText, averageText, stringResource(R.string.chat_wait_separator))
-    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen)
+    val offerVisible = waitGameOfferVisible(elapsedSec, dismissed, gameOpen) && !offerSuppressed
 
     BunnyCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,6 +115,8 @@ fun BunnyWaitCard(
                 }
             }
         }
+        // Во время ожидания шаги остаются подробным живым списком внутри карточки;
+        // сворачивание в одну строку применяется только к завершённой задаче.
         AnimatedVisibility(
             visible = offerVisible,
             enter = fadeIn(tween(220)) + expandVertically(tween(260)),

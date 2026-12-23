@@ -84,6 +84,8 @@
     <string name="step_detail_collapse">Collapse</string>
     <string name="step_detail_expanded">Expanded</string>
     <string name="step_detail_collapsed">Collapsed</string>
+    <string name="steps_block_expand">Show completed steps</string>
+    <string name="steps_block_collapse">Hide completed steps</string>
     <string name="icon_name_chevron_down">Chevron down</string>
     <string name="icon_check_demo_steps">Steps under the answer · expandable example</string>
     <string name="icon_check_demo_step_read">Read the project rules and the screen list.</string>

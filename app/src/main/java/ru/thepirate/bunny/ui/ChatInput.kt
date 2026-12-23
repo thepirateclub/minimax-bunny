@@ -52,6 +52,11 @@ fun ChatInputBar(
     state: ConversationState,
     enabled: Boolean,
     onNewChat: (() -> Unit)?,
+    gameOpen: Boolean = false,
+    gameInWait: Boolean = false,
+    noticeVisible: Boolean = false,
+    recentlyFinished: Boolean = false,
+    onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
 ) {
     val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
     val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
@@ -69,6 +74,11 @@ fun ChatInputBar(
             chatKey = key,
             state = state,
             enabled = enabled,
+            gameOpen = gameOpen,
+            gameInWait = gameInWait,
+            noticeVisible = noticeVisible,
+            recentlyFinished = recentlyFinished,
+            onGameOpenChange = onGameOpenChange,
         )
         Surface(
             modifier = Modifier

@@ -138,26 +138,29 @@ class WaitExperienceTest {
         assertFalse("streaming hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = true, isLatest = true, preparing = false))
         assertFalse("preparing hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = true))
         assertFalse("failed outcome hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.FAILED, hasText = true, streaming = false, isLatest = true, preparing = false))
+        assertTrue("conversation owns the notice latch", conversation.contains("var arrivedNotice by"))
         assertTrue("conversation captures the open flag before closing", conversation.contains("val wasGameOpen = gameOpen"))
-        assertTrue("conversation closes the game from the captured flag", conversation.contains("finishWaitingGame(wasGameOpen)"))
         assertTrue(
             "conversation decides the notice from the captured flag",
-            conversation.contains("arrivalNoticeVisible(wasGameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)"),
+            conversation.contains("arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)"),
         )
         assertFalse("notice must not use the reset flag", conversation.contains("arrivalNoticeVisible(gameOpen,"))
         val captureAt = conversation.indexOf("val wasGameOpen = gameOpen")
-        val closeAt = conversation.indexOf("gameOpen = next.gameOpen")
+        val closeAt = conversation.indexOf("gameOpen = false")
         val decideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen,")
         assertTrue("open flag captured before the game closes", captureAt >= 0 && closeAt > captureAt)
         assertTrue("decision made from the captured flag", decideAt > captureAt)
-        assertEquals("notice latched exactly once", 1, countOccurrences(conversation, "answerArrived = true"))
-        assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
-        assertFalse("conversation must not set the notice directly", conversation.contains("next.answerArrived"))
+        assertEquals("notice latched exactly once", 1, countOccurrences(conversation, "arrivedNotice = true"))
+        assertFalse("per-message permanent notice is gone", conversation.contains("var answerArrived by"))
+        assertFalse("conversation must not render the notice itself", conversation.contains("AnswerArrivedNotice("))
         assertEquals("one notice decision in conversation", 1, countOccurrences(conversation, "arrivalNoticeVisible("))
-        assertEquals("one notice rendering in conversation", 1, countOccurrences(conversation, "AnswerArrivedNotice("))
-        val gateAt = conversation.indexOf("if (answerArrived)")
-        val renderAt = conversation.indexOf("AnswerArrivedNotice(")
-        assertTrue("notice rendered only behind the latch gate", gateAt >= 0 && renderAt > gateAt)
+        assertTrue("temporary notice auto-hides", conversation.contains("delay(ARRIVED_NOTICE_MS)") && conversation.contains("arrivedNotice = false"))
+        assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
+        assertTrue("owner passes the latch to the input host", conversation.contains("noticeVisible = arrivedNotice"))
+        assertTrue("owner passes the finish pause to the input host", conversation.contains("recentlyFinished = finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil)"))
+        assertTrue("owner suppresses offers inside the message list too", conversation.contains("suppressGameOffer = arrivedNotice || finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil)"))
+        val rows = File(uiDir, "ConversationRows.kt").readText()
+        assertTrue("owner is the only notice renderer in UI files", rows.isEmpty() || !rows.contains("AnswerArrivedNotice("))
     }
 
 }

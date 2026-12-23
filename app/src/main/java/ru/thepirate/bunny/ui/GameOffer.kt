@@ -36,9 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ConversationState
-import ru.thepirate.bunny.data.needsAnswerRefresh
 
-private const val ARRIVED_NOTICE_MS = 5000L
 private const val CLOCK_TICK_MS = 500L
 
 /**
@@ -52,6 +50,11 @@ fun ChatGameEasterEgg(
     chatKey: String,
     state: ConversationState,
     enabled: Boolean,
+    gameOpen: Boolean = false,
+    gameInWait: Boolean = false,
+    noticeVisible: Boolean = false,
+    recentlyFinished: Boolean = false,
+    onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -76,11 +79,8 @@ fun ChatGameEasterEgg(
     val waitElapsed = elapsedSecondsSince(nowMs, waitStartMs)
 
     var idleStartMs by remember(chatKey) { mutableStateOf(System.currentTimeMillis()) }
-    var gameOpen by rememberSaveable(chatKey) { mutableStateOf(false) }
-    var gameInWait by rememberSaveable(chatKey) { mutableStateOf(false) }
     var waitDismissed by rememberSaveable(chatKey) { mutableStateOf(false) }
     var idleSuppressedUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
-    var arrivedNotice by rememberSaveable(chatKey) { mutableStateOf(false) }
 
     val activitySignature = listOf(
         enabled,
@@ -94,7 +94,7 @@ fun ChatGameEasterEgg(
     LaunchedEffect(chatKey, activitySignature) {
         idleStartMs = System.currentTimeMillis()
         if (gameOpen && !gameInWait) {
-            gameOpen = false
+            onGameOpenChange(false, false)
         }
     }
     LaunchedEffect(chatKey, streamingAssistant?.id) {
@@ -105,20 +105,7 @@ fun ChatGameEasterEgg(
     }
     LaunchedEffect(waiting, gameOpen, gameInWait) {
         if (waitGameAutoClose(gameOpen, gameInWait, waiting)) {
-            val wasGameOpen = gameOpen
-            gameOpen = false
-            gameInWait = false
-            val candidate = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }
-            val preparing = state.refreshingAnswer || state.needsAnswerRefresh()
-            if (arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, preparing)) {
-                arrivedNotice = true
-            }
-        }
-    }
-    LaunchedEffect(arrivedNotice) {
-        if (arrivedNotice) {
-            delay(ARRIVED_NOTICE_MS)
-            arrivedNotice = false
+            onGameOpenChange(false, false)
         }
     }
     val suppressed = cooldownActive(nowMs, idleSuppressedUntil)
@@ -129,7 +116,9 @@ fun ChatGameEasterEgg(
         elapsedSeconds = waitElapsed,
         dismissed = waitDismissed,
         gameOpen = gameOpen,
-    )
+        noticeVisible = noticeVisible,
+        recentlyFinished = recentlyFinished,
+    ) && !gameOfferSuppressed(noticeVisible, recentlyFinished)
     val idleOffer = idleGameOfferVisible(
         enabled = enabled,
         idleSeconds = elapsedSecondsSince(nowMs, idleStartMs),
@@ -138,8 +127,10 @@ fun ChatGameEasterEgg(
         hasDraft = state.draft.isNotBlank(),
         suppressed = suppressed,
         gameOpen = gameOpen,
-    )
-    val offerVisible = gameOpen || waitOffer || idleOffer || arrivedNotice
+        noticeVisible = noticeVisible,
+        recentlyFinished = recentlyFinished,
+    ) && !gameOfferSuppressed(noticeVisible, recentlyFinished)
+    val offerVisible = gameOpen || waitOffer || idleOffer || noticeVisible
     AnimatedVisibility(
         visible = offerVisible,
         enter = fadeIn(tween(220)) + expandVertically(tween(260)),
@@ -162,14 +153,13 @@ fun ChatGameEasterEgg(
                                 } else {
                                     idleSuppressedUntil = suppressGameUntil(System.currentTimeMillis())
                                 }
-                                gameOpen = false
-                                gameInWait = false
+                                onGameOpenChange(false, false)
                             },
                         )
                     }
                 }
 
-                arrivedNotice -> {
+                noticeVisible -> {
                     AnswerArrivedNotice(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -179,10 +169,7 @@ fun ChatGameEasterEgg(
                     GameOfferCard(
                         title = stringResource(R.string.chat_game_offer_title),
                         text = stringResource(R.string.chat_game_offer_text),
-                        onPlay = {
-                            gameOpen = true
-                            gameInWait = true
-                        },
+                        onPlay = { onGameOpenChange(true, true) },
                         onDismiss = { waitDismissed = true },
                     )
                 }
@@ -191,10 +178,7 @@ fun ChatGameEasterEgg(
                     GameOfferCard(
                         title = stringResource(R.string.chat_game_idle_title),
                         text = stringResource(R.string.chat_game_idle_text),
-                        onPlay = {
-                            gameOpen = true
-                            gameInWait = false
-                        },
+                        onPlay = { onGameOpenChange(true, false) },
                         onDismiss = { idleSuppressedUntil = suppressGameUntil(System.currentTimeMillis()) },
                     )
                 }

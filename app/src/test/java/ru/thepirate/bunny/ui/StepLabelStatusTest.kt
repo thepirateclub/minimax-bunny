@@ -122,9 +122,9 @@ class StepLabelStatusTest {
 
     @Test
     fun activityLinePathHasNoPresentOverride() {
-        val summary = summaryFile.readText()
+        val summary = summaryFile.readText() + File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/StepsBlock.kt").readText() + File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/StepLogic.kt").readText()
         val lineStart = summary.indexOf("fun ActivityLine(")
-        val lineEnd = summary.indexOf("private fun stepFor", lineStart)
+        val lineEnd = summary.indexOf("fun stepFor", lineStart)
         assertTrue(lineStart >= 0 && lineEnd > lineStart)
         val lineSegment = summary.substring(lineStart, lineEnd)
         assertTrue(lineSegment.contains("stepLabel(step)"))

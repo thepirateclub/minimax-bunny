@@ -100,11 +100,11 @@ class UiLanguageTest {
     fun kotlinUiHasNoHardcodedUserText() {
         val files = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue("production sources not found in " + srcDir, files.size > 50)
-        // Exact server-side system phrases allowed only as dictionary keys in ActivitySummary.
+        // Exact server-side system phrases allowed only as dictionary keys in the step summary files.
         val allowedKeys = systemPhraseKeys()
         val allowedSentinels = setOf("No project selected", "stream input is not available")
         files.forEach { file ->
-            val isSummary = file.name == "ActivitySummary.kt"
+            val isSummary = file.name in setOf("ActivitySummary.kt", "StepLogic.kt")
             val code = stripComments(file.readText())
             val literals = stringLiteral.findAll(code).map { it.groupValues[1] }.toList()
             fun isTechnical(lit: String): Boolean {
@@ -146,7 +146,7 @@ class UiLanguageTest {
 
     /** Точные исходные фразы словаря системных шагов (нормализованы в нижний регистр). */
     private fun systemPhraseKeys(): Set<String> {
-        val summary = File(uiDir, "ActivitySummary.kt").readText()
+        val summary = File(uiDir, "ActivitySummary.kt").readText() + "\n" + File(uiDir, "StepLogic.kt").readText()
         val block = summary.substringAfter("SystemDescriptionDonePhrases").substringBefore("fun cleanStepDetail")
         return Regex("\"([^\"]+)\"").findAll(block).map { it.groupValues[1].lowercase() }.toSet()
     }

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatUiController
@@ -79,6 +80,30 @@ fun ConversationScreen(
     val state = chat.conversations[chatKey] ?: ConversationState()
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
+    var gameOpen by rememberSaveable(chatKey) { mutableStateOf(false) }
+    var gameInWait by rememberSaveable(chatKey) { mutableStateOf(false) }
+    var arrivedNotice by rememberSaveable(chatKey) { mutableStateOf(false) }
+    var finishedSuppressUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
+    val waitingNow = state.sending || state.messages.any { it.role == "assistant" && it.streaming }
+    LaunchedEffect(chatKey, waitingNow, gameOpen, gameInWait) {
+        if (waitGameAutoClose(gameOpen, gameInWait, waitingNow)) {
+            val wasGameOpen = gameOpen
+            val candidate = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }
+            val candPreparing = state.refreshingAnswer || state.needsAnswerRefresh()
+            gameOpen = false
+            gameInWait = false
+            finishedSuppressUntil = suppressGameAfterFinishUntil(System.currentTimeMillis())
+            if (arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, candPreparing)) {
+                arrivedNotice = true
+            }
+        }
+    }
+    LaunchedEffect(arrivedNotice) {
+        if (arrivedNotice) {
+            delay(ARRIVED_NOTICE_MS)
+            arrivedNotice = false
+        }
+    }
     LaunchedEffect(chatKey, sessionId, needsRefresh) {
         if (needsRefresh) chat.refreshMissingAnswer(chatKey, sessionId ?: state.sessionId.orEmpty())
     }
@@ -142,7 +167,15 @@ fun ConversationScreen(
                     }
                 }
 
-                else -> MessageList(chat, chatKey, sessionId, state, preparing)
+                else -> MessageList(
+                    chat, chatKey, sessionId, state, preparing,
+                    gameOpen = gameOpen,
+                    onGameOpenChange = { open ->
+                        gameOpen = open
+                        gameInWait = open
+                    },
+                    suppressGameOffer = arrivedNotice || finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil),
+                )
             }
         }
         val failureShown = state.failedAssistantMessageId != null &&
@@ -155,6 +188,14 @@ fun ConversationScreen(
             state = state,
             enabled = historyReady,
             onNewChat = onNewChat,
+            gameOpen = gameOpen,
+            gameInWait = gameInWait,
+            noticeVisible = arrivedNotice,
+            recentlyFinished = finishedSuppressionActive(System.currentTimeMillis(), finishedSuppressUntil),
+            onGameOpenChange = { open, inWait ->
+                gameOpen = open
+                gameInWait = inWait
+            },
         )
     }
 }
@@ -166,6 +207,9 @@ private fun MessageList(
     sessionId: String?,
     state: ConversationState,
     preparing: Boolean,
+    gameOpen: Boolean = false,
+    onGameOpenChange: (Boolean) -> Unit = {},
+    suppressGameOffer: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages.distinctBy { it.id }
@@ -233,6 +277,9 @@ private fun MessageList(
                 displayOutcome = displayOutcome,
                 failureText = failureText,
                 actions = actions,
+                gameOpen = gameOpen,
+                onGameOpenChange = onGameOpenChange,
+                suppressGameOffer = suppressGameOffer,
                 isLatest = isLatest,
                 preparing = preparingLatest,
                 presentation = presentation,
@@ -256,6 +303,9 @@ private fun MessageItem(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
+    gameOpen: Boolean,
+    onGameOpenChange: (Boolean) -> Unit,
+    suppressGameOffer: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -271,6 +321,9 @@ private fun MessageItem(
             failureText = failureText,
             actions = actions,
             presentation = presentation,
+            gameOpen = gameOpen,
+            onGameOpenChange = onGameOpenChange,
+            suppressGameOffer = suppressGameOffer,
             isLatest = isLatest,
             preparing = preparing,
             onRepeat = onRepeat,
@@ -312,6 +365,9 @@ private fun AssistantMessage(
     failureText: String?,
     actions: AnswerActions,
     presentation: AnswerPresentation,
+    gameOpen: Boolean,
+    onGameOpenChange: (Boolean) -> Unit,
+    suppressGameOffer: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -324,21 +380,15 @@ private fun AssistantMessage(
     } else {
         activitySteps(message)
     }
-    var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
-    var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
-    LaunchedEffect(message.streaming, message.outcome, text.isNotBlank(), isLatest, preparing) {
+    LaunchedEffect(message.streaming) {
         if (!message.streaming) {
-            val wasGameOpen = gameOpen
-            val next = finishWaitingGame(wasGameOpen)
-            gameOpen = next.gameOpen
-            if (arrivalNoticeVisible(wasGameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)) {
-                answerArrived = true
-            }
+            val next = finishWaitingGame(gameOpen)
+            if (next.gameOpen != gameOpen) onGameOpenChange(next.gameOpen)
         }
     }
     Column(modifier = modifier.fillMaxWidth()) {
         if (steps.isNotEmpty()) {
-            ActivityLines(steps = steps, modifier = Modifier.padding(bottom = 4.dp))
+            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp))
         }
         if (text.isNotBlank()) {
             SelectionContainer {
@@ -355,7 +405,8 @@ private fun AssistantMessage(
                     message = message,
                     modifier = Modifier.padding(top = 4.dp),
                     gameOpen = gameOpen,
-                    onGameOpenChange = { gameOpen = it },
+                    onGameOpenChange = onGameOpenChange,
+                    offerSuppressed = suppressGameOffer,
                 )
             } else {
                 BunnyTypingRow(message = message)
@@ -381,9 +432,6 @@ private fun AssistantMessage(
                 onRepeat = if (actions.canRetry) onRepeat else null,
             )
         } else if (text.isNotBlank() || steps.isNotEmpty()) {
-            if (answerArrived) {
-                AnswerArrivedNotice(modifier = Modifier.padding(bottom = 8.dp))
-            }
             AssistantActions(
                 content = text,
                 canCopy = actions.canCopy,
@@ -393,83 +441,5 @@ private fun AssistantMessage(
     }
 }
 
-@Composable
-private fun HistoryError(
-    chat: ChatUiController,
-    key: String,
-    sessionId: String,
-    error: UiError,
-    modifier: Modifier = Modifier,
-) {
-    ErrorState(
-        message = errorText(error),
-        modifier = modifier,
-        retryLabel = stringResource(R.string.chat_retry),
-        onRetry = { chat.loadHistory(key, sessionId) },
-    )
-}
-
-@Composable
-private fun SendErrorBar(
-    chat: ChatUiController,
-    key: String,
-    state: ConversationState,
-    hidden: Boolean,
-) {
-    val error = state.sendError ?: return
-    if (hidden) return
-    val canRetry = state.failedUserText != null && !state.sending
-    OutcomeCard(
-        outcome = MessageOutcome.FAILED,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        detail = errorText(error),
-        onRepeat = if (canRetry) {
-            { chat.retry(key) }
-        } else {
-            null
-        },
-    )
-}
-
-@Composable
-private fun OlderRow(chat: ChatUiController, key: String, sessionId: String, state: ConversationState) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            state.loadingOlder -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TypingDots(dotSize = 5.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.messages_loading_older),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            state.olderError != null -> {
-                InlineError(
-                    message = errorText(state.olderError),
-                    actionLabel = stringResource(R.string.chat_retry),
-                    onAction = { chat.loadOlder(key, sessionId) },
-                )
-            }
-
-            state.hasMore -> {
-                BunnyButton(
-                    text = stringResource(R.string.messages_load_older),
-                    onClick = { chat.loadOlder(key, sessionId) },
-                    primary = false,
-                    compact = true,
-                )
-            }
-        }
-    }
-}
-
-private const val AUTO_SCROLL_THRESHOLD_PX = 80
+/** Сколько висит временное уведомление «Ответ пришёл» (мс). */
+private const val ARRIVED_NOTICE_MS = 5000L
