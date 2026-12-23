@@ -38,6 +38,9 @@ class RcChatController internal constructor(
 ) : ChatUiController {
     private val appContext = context.applicationContext
     private val catalog = RcSessionCatalog(api)
+
+    /** Ручной выбор ID главного диалога ПК (запасной путь без ссылок на назначения). */
+    val mainDialog = RcMainDialogController(appContext, owner, api)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
@@ -66,6 +69,7 @@ class RcChatController internal constructor(
         sessionsState = RcSessionsUiState.Idle
         bindingId = null
         localCounter = 0L
+        mainDialog.reset()
     }
 
     fun sessionTitle(sessionId: String?): String? {
@@ -116,10 +120,32 @@ class RcChatController internal constructor(
         }
     }
 
+    /** Проверка и сохранение ID главного диалога из ручного ввода. */
+    fun checkManualMainId(rawId: String) {
+        mainDialog.check(rawId) { meta -> adoptMainDialog(meta) }
+    }
+
+    private fun adoptMainDialog(meta: RcPcSession) {
+        val current = sessionsState as? RcSessionsUiState.Ready
+        if (current == null) {
+            loadSessions()
+            return
+        }
+        val merged = (current.sessions.filterNot { it.sessionId == meta.sessionId } + meta)
+            .map { if (it.sessionId == meta.sessionId) it.copy(isMain = true) else it.copy(isMain = false) }
+            .sortedWith(
+                compareByDescending<RcPcSession> { it.isMain }
+                    .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
+                    .thenBy { it.title.lowercase() },
+            )
+        sessionsState = current.copy(sessions = merged)
+        owner.rcCheck.onSessionsLoaded(merged)
+    }
+
     private suspend fun fetchSessions(token: String, cursor: String?): CloudPage<RcPcSession> {
         val binding = resolveBinding(token)
         if (cursor != null) return api.listSessions(token, deviceId(), binding, cursor)
-        val sessions = catalog.load(token, deviceId(), binding)
+        val sessions = catalog.load(token, deviceId(), binding, mainDialog.manualMainId)
         return CloudPage(sessions, null, false)
     }
 

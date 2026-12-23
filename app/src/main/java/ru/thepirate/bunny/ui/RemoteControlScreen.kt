@@ -73,6 +73,7 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
         ?.sessions
         ?.distinctBy { it.sessionId }
         .orEmpty()
+    val mainSession = sessions.firstOrNull { it.isMain }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -83,8 +84,15 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
             }
         } else {
             item(key = "bound") { BoundSection(controller) }
+            item(key = "main-dialog") { MainDialogSection(rcChat, mainSession) }
             item(key = "check") { ConnectionCheckSection(rcCheck) }
-            item(key = "sessions-header") { SessionsHeader(rcChat, sessionsState) }
+            item(key = "sessions-header") {
+                SessionsHeader(
+                    rcChat = rcChat,
+                    state = sessionsState,
+                    count = if (sessionsState is RcSessionsUiState.Ready) sessions.size else null,
+                )
+            }
             when (sessionsState) {
                 RcSessionsUiState.Idle, RcSessionsUiState.Loading -> {
                     item(key = "sessions-loading") { LoadingRow() }
@@ -367,7 +375,7 @@ private fun ConnectionCheckSection(check: RcCheckController) {
 }
 
 @Composable
-private fun SessionsHeader(rcChat: RcChatController, state: RcSessionsUiState) {
+private fun SessionsHeader(rcChat: RcChatController, state: RcSessionsUiState, count: Int?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -375,7 +383,11 @@ private fun SessionsHeader(rcChat: RcChatController, state: RcSessionsUiState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.rc_sessions_title),
+            text = if (count != null) {
+                stringResource(R.string.rc_sessions_title_count, count)
+            } else {
+                stringResource(R.string.rc_sessions_title)
+            },
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )

@@ -18,46 +18,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Диалог Bunny на привязанном ПК (из списка sidebar или projects). */
-data class RcPcSession(
-    val sessionId: String,
-    val title: String,
-    val updatedAtMs: Long?,
-    val running: Boolean,
-    val isMain: Boolean = false,
-)
-
-/** Страница списка диалогов проектов ПК и кандидаты в главный диалог. */
-data class RcProjectSessions(
-    val sessions: List<RcPcSession>,
-    val assignerIds: List<String>,
-)
-
-/** Ответ шлюза на доставку сообщения в диалог ПК через remote-message. */
-data class RcRemoteMessageResult(
-    val mode: String?,
-    val turnId: String?,
-    val queueItemId: String?,
-)
-
-/**
- * Признаки главного диалога Bunny на ПК по свойствам, которые отдаёт шлюз:
- * session_type = 1 (обычные диалоги 0), visibility = hidden, agent_name = bunny, title = Main.
- * ID не зашивается: кандидат приходит из assignment/purpose других диалогов.
- */
-internal fun isMainDialog(
-    sessionType: Int?,
-    visibility: String?,
-    agentName: String?,
-    title: String?,
-): Boolean {
-    if (sessionType != 1) return false
-    val hidden = visibility.equals("hidden", ignoreCase = true)
-    val bunny = agentName.equals("bunny", ignoreCase = true)
-    val mainTitle = title.equals("Main", ignoreCase = true)
-    return hidden || bunny || mainTitle
-}
-
 /** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
 class RcApi {
     suspend fun listConsumerBindings(
@@ -165,9 +125,21 @@ class RcApi {
         val projects = body.optJSONArray("projects") ?: throw InvalidResponseException()
         val sessions = ArrayList<RcPcSession>()
         val assigners = LinkedHashSet<String>()
+        val projectPages = ArrayList<RcProjectPage>()
         for (pIndex in 0 until projects.length()) {
-            val project = projects.optJSONObject(pIndex) ?: continue
-            val items = project.optJSONArray("sessions") ?: continue
+            val group = projects.optJSONObject(pIndex) ?: continue
+            val projectKey = group.obj("project")?.str("key")?.takeIf { it.isNotBlank() }
+            val hasMoreSessions = booleanField(group, "has_more_sessions") ?: false
+            if (projectKey != null && hasMoreSessions) {
+                projectPages.add(
+                    RcProjectPage(
+                        projectKey = projectKey,
+                        hasMoreSessions = true,
+                        nextSessionCursor = group.str("next_session_cursor")?.takeIf { it.isNotBlank() },
+                    )
+                )
+            }
+            val items = group.optJSONArray("sessions") ?: continue
             for (sIndex in 0 until items.length()) {
                 val entry = items.optJSONObject(sIndex) ?: continue
                 val item = entry.obj("session") ?: continue
@@ -183,20 +155,82 @@ class RcApi {
                         title = title,
                         updatedAtMs = toEpochMs(item.long("updated_at")),
                         running = (status?.int("status_type") ?: item.int("status_type")) == 1,
-                        isMain = isMainDialog(sessionType, visibility, agentName, title),
+                        isMain = isMainDialog(sessionType, visibility, agentName),
+                        agentName = agentName,
+                        sessionType = sessionType,
+                        visibility = visibility,
                     )
                 )
-                item.obj("assignment")?.str("assigner_session_id")
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { assigners.add(it) }
-                item.str("purpose")
-                    ?.takeIf { it.startsWith(ASSIGNMENT_PREFIX) }
-                    ?.removePrefix(ASSIGNMENT_PREFIX)
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { assigners.add(it) }
+                collectAssigner(item, assigners)
             }
         }
-        return RcProjectSessions(sessions, assigners.toList())
+        return RcProjectSessions(sessions, assigners.toList(), projectPages)
+    }
+
+    /** Остальные диалоги одного проекта ПК: GET /remote-control/project/sessions. */
+    suspend fun listProjectSessions(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        projectKey: String,
+        cursor: String?,
+    ): RcProjectSessionPage {
+        val query = buildString {
+            append("client=desktop&limit=100&project_key=").append(Uri.encode(projectKey))
+            if (!cursor.isNullOrBlank()) append("&cursor=").append(Uri.encode(cursor))
+        }
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/project/sessions?$query",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        val raw = body.optJSONArray("sessions") ?: throw InvalidResponseException()
+        val sessions = ArrayList<RcPcSession>(raw.length())
+        val assigners = LinkedHashSet<String>()
+        for (index in 0 until raw.length()) {
+            val entry = raw.optJSONObject(index) ?: continue
+            val item = entry.obj("session") ?: entry
+            val id = item.str("session_id")?.takeIf { it.isNotBlank() }
+                ?: item.str("sessionId")?.takeIf { it.isNotBlank() }
+                ?: continue
+            val status = item.obj("status") ?: item.obj("status_info")
+            val title = (item.str("title") ?: "").trim()
+            val visibility = item.str("visibility")
+            val agentName = item.str("agent_name") ?: item.str("agentName")
+            val sessionType = item.int("session_type")
+            sessions.add(
+                RcPcSession(
+                    sessionId = id,
+                    title = title,
+                    updatedAtMs = toEpochMs(item.long("updated_at") ?: item.long("updatedAt")),
+                    running = (status?.int("status_type") ?: status?.int("type") ?: item.int("status_type")) == 1,
+                    isMain = isMainDialog(sessionType, visibility, agentName),
+                    agentName = agentName,
+                    sessionType = sessionType,
+                    visibility = visibility,
+                )
+            )
+            collectAssigner(item, assigners)
+        }
+        val nextCursor = (body.str("next_cursor") ?: body.str("nextCursor"))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val declaredMore = booleanField(body, "has_more") ?: booleanField(body, "hasMore")
+        val hasMore = declaredMore ?: (nextCursor != null)
+        return RcProjectSessionPage(sessions, assigners.toList(), nextCursor, hasMore && nextCursor != null)
+    }
+
+    private fun collectAssigner(item: JSONObject, out: MutableSet<String>) {
+        item.obj("assignment")?.str("assigner_session_id")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { out.add(it) }
+        item.str("purpose")
+            ?.takeIf { it.startsWith(ASSIGNMENT_PREFIX) }
+            ?.removePrefix(ASSIGNMENT_PREFIX)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { out.add(it) }
     }
 
     /** Метаданные одного диалога ПК: GET /remote-control/session/{id}. */
@@ -225,7 +259,10 @@ class RcApi {
             title = title,
             updatedAtMs = toEpochMs(item.long("updated_at")),
             running = (status?.int("status_type") ?: item.int("status_type")) == 1,
-            isMain = isMainDialog(sessionType, visibility, agentName, title),
+            isMain = isMainDialog(sessionType, visibility, agentName),
+            agentName = agentName,
+            sessionType = sessionType,
+            visibility = visibility,
         )
     }
 
