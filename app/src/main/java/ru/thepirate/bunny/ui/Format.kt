@@ -3,15 +3,20 @@ package ru.thepirate.bunny.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.UiLanguage
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-fun formatTimestamp(epochMs: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.getDefault())
+fun formatTimestamp(epochMs: Long, language: UiLanguage = currentUiLanguage()): String {
+    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", language.locale)
     return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
 }
+
+/** Текущий выбранный язык интерфейса для форматирования вне Compose. */
+fun currentUiLanguage(): UiLanguage =
+    UiLanguage.fromTag(Locale.getDefault().toLanguageTag())
 
 /** Короткая длительность для таймера ожидания и среднего времени: 0:12, 1:05. */
 fun formatElapsed(seconds: Long): String {

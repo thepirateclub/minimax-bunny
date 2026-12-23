@@ -73,7 +73,7 @@ data class ActivityStep(
     val kind: StepKind,
     val detail: String? = null,
     val status: ActivityStatus = ActivityStatus.DONE,
-    val descriptionBased: Boolean = false,
+    @param:StringRes val descriptionRes: Int = 0,
     val id: String = "",
     val detailText: String? = null,
 )
@@ -193,7 +193,9 @@ fun waitStageTitle(progress: LiveProgress): String = when (progress.stage) {
 @Composable
 fun stepLabel(step: ActivityStep, present: Boolean = false): String {
     return when {
-        step.descriptionBased && !step.detail.isNullOrBlank() -> step.detail
+        step.descriptionRes != 0 -> stringResource(
+            if (!present && step.descriptionRes == step.kind.presentRes) step.kind.doneRes else step.descriptionRes,
+        )
         step.kind == StepKind.THOUGHT -> stringResource(
             if (present) R.string.step_thought_present else R.string.step_thought_done,
         )
@@ -291,7 +293,7 @@ private fun stepFor(call: ChatToolCall, defaultStatus: ActivityStatus): Activity
     val kind = classifyTool(name)
     val status = statusOf(call.status, defaultStatus)
     val args = parseArgs(call.args)
-    val description = cleanDescription(args?.let { descriptionOf(it) })
+    val descriptionRes = descriptionResFor(args?.let { descriptionOf(it) }, kind)
     val file = if (kind == StepKind.READ || kind == StepKind.EDIT) {
         if (name.lowercase() in SEARCH_TOOLS) null else fileDetail(args)
     } else {
@@ -299,8 +301,8 @@ private fun stepFor(call: ChatToolCall, defaultStatus: ActivityStatus): Activity
     }
     val detailText = cleanStepDetail(call.result)
     if (file != null) return ActivityStep(kind, file, status, id = call.id, detailText = detailText)
-    if (kind != StepKind.ANSWER && description != null) {
-        return ActivityStep(kind, description, status, descriptionBased = true, id = call.id, detailText = detailText)
+    if (kind != StepKind.ANSWER && descriptionRes != 0) {
+        return ActivityStep(kind, detail = null, status = status, descriptionRes = descriptionRes, id = call.id, detailText = detailText)
     }
     return ActivityStep(kind, null, status, id = call.id, detailText = detailText)
 }
@@ -361,12 +363,26 @@ private fun descriptionOf(json: JSONObject): String? {
     return null
 }
 
-/** Короткая русская фраза агента о шаге; всё похожее на код, путь или служебное имя отбрасывается. */
-private fun cleanDescription(raw: String?): String? {
+/**
+ * Системное описание шага из аргументов инструмента переводится в ресурс выбранного
+ * языка по его смыслу (вид действия + ключевые слова фразы). Сырой текст с сервера
+ * никогда не показывается: известная фраза получает точный перевод, неизвестная
+ * уходит в общую локализованную подпись шага по его виду. Похожее на код, путь
+ * или служебное имя отбрасывается как раньше, но теперь в обоих языках.
+ */
+internal fun descriptionResFor(raw: String?, kind: StepKind): Int {
+    val text = cleanDescriptionText(raw) ?: return 0
+    return sirenDescriptionRes(text, kind)
+}
+
+/** Очистка системной фразы агента: без кода, путей, ссылок и служебных идентификаторов. */
+internal fun cleanDescriptionText(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
     var text = raw.trim().replace(Regex("\\s+"), " ")
     if (text.length < 3) return null
-    if (text.count { it in 'А'..'я' || it == 'Ё' || it == 'ё' } < 2) return null
+    val cyrillic = text.count { it in 'А'..'я' || it == 'Ё' || it == 'ё' }
+    val latin = text.count { it in 'A'..'Z' || it in 'a'..'z' }
+    if (cyrillic < 2 && latin < 3) return null
     val lower = text.lowercase()
     if (lower.contains("bunny_") || lower.contains("assignment_") || lower.contains("space_")) return null
     if (lower.contains("http") || lower.contains("mvs_") || lower.contains("tools.")) return null
@@ -376,6 +392,59 @@ private fun cleanDescription(raw: String?): String? {
     if (CODE_LIKE.containsMatchIn(text) || LONG_ID.containsMatchIn(text)) return null
     if (text.length > 72) text = text.take(70).trimEnd() + "…"
     return text
+}
+
+/**
+ * Ресурс локализованной подписи шага по смыслу системной фразы. Сначала точные
+ * известные пары «исходная фраза -> ресурс» в обоих языках, затем совпадение по
+ * ключевым словам, и в конце устойчивый fallback по виду действия.
+ */
+internal fun sirenDescriptionRes(text: String, kind: StepKind): Int {
+    val normalized = text.trim().trimEnd('.', '!', '…').lowercase()
+    SystemDescriptionPhrases[normalized]?.let { return it }
+    val present = kind.presentRes
+    fun has(vararg words: String): Boolean = words.any { normalized.contains(it) }
+    return when {
+        has("file", "файл") -> present
+        has("internet", "web", "online", "интернет", "сети", "сайт") -> present
+        has("assistant", "agent", "helper", "помощник", "агент") -> present
+        has("plan", "план", "todo", "steps", "шаги") -> present
+        has("instruction", "skill", "инструкц") -> present
+        has("note", "заметк", "context", "детал") -> present
+        has("command", "terminal", "shell", "команд", "термин") -> present
+        has("edit", "write", "change", "правк", "меня", "измен", "вношу", "внёс") -> present
+        has("read", "look", "view", "open", "find", "search", "чита", "смотрю", "посмотрел", "открыл", "ищу") -> present
+        else -> present
+    }
+}
+
+/** Известные системные фразы шагов: исходный текст (ru и en) -> локализованный ресурс. */
+private val SystemDescriptionPhrases: Map<String, Int> = buildMap {
+    fun put(res: Int, vararg phrases: String) {
+        phrases.forEach { put(it.trim().lowercase(), res) }
+    }
+    put(R.string.step_read_present, "Смотрю файлы", "Looking through files")
+    put(R.string.step_read_present, "Посмотрел файлы", "Looked through files")
+    put(R.string.step_edit_present, "Вношу правки", "Making changes")
+    put(R.string.step_edit_present, "Внёс правки", "Made changes")
+    put(R.string.step_command_present, "Запускаю команду", "Running a command")
+    put(R.string.step_command_present, "Выполнил команду", "Ran a command")
+    put(R.string.step_web_present, "Смотрю в интернете", "Looking online")
+    put(R.string.step_web_present, "Посмотрел в интернете", "Looked online")
+    put(R.string.step_agent_present, "Советуюсь с помощником", "Consulting the assistant")
+    put(R.string.step_agent_present, "Обратился к помощнику", "Consulted the assistant")
+    put(R.string.step_skill_present, "Открываю инструкцию", "Opening instructions")
+    put(R.string.step_skill_present, "Открыл инструкцию", "Opened instructions")
+    put(R.string.step_plan_present, "Составляю план", "Making a plan")
+    put(R.string.step_plan_present, "Составил план", "Made a plan")
+    put(R.string.step_context_present, "Уточняю детали задачи", "Clarifying task details")
+    put(R.string.step_context_present, "Уточнил детали задачи", "Clarified task details")
+    put(R.string.step_note_present, "Записываю заметку по задаче", "Saving a note about the task")
+    put(R.string.step_note_present, "Записал заметку по задаче", "Saved a note about the task")
+    put(R.string.step_answer_present, "Отправляю ответ", "Sending the answer")
+    put(R.string.step_answer_present, "Отправил ответ", "Sent the answer")
+    put(R.string.step_thought_present, "Думаю над задачей…", "Thinking about the task…")
+    put(R.string.step_thought_present, "Подумал над задачей", "Thought about the task")
 }
 
 /** Реально доступная подробность шага для раскрытия: результат инструмента или текст размышлений без служебных ID и разметки. */

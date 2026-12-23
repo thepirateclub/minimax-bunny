@@ -20,14 +20,20 @@ enum class UiLanguage(val tag: String, val locale: Locale) {
     }
 }
 
-/** Приватное хранение выбора языка интерфейса на устройстве. */
-class UiLanguageStore(context: Context) {
+/** Чтение и запись сырого тега языка: на устройстве это SharedPreferences. */
+interface UiLanguageStorage {
+    fun readTag(): String?
+    fun writeTag(tag: String)
+}
+
+/** Приватное хранение выбора языка интерфейса в SharedPreferences устройства. */
+class PrefsUiLanguageStorage(context: Context) : UiLanguageStorage {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun load(): UiLanguage = UiLanguage.fromTag(prefs.getString(KEY_LANGUAGE, null))
+    override fun readTag(): String? = prefs.getString(KEY_LANGUAGE, null)
 
-    fun save(language: UiLanguage) {
-        prefs.edit().putString(KEY_LANGUAGE, language.tag).apply()
+    override fun writeTag(tag: String) {
+        prefs.edit().putString(KEY_LANGUAGE, tag).apply()
     }
 
     private companion object {
@@ -36,9 +42,20 @@ class UiLanguageStore(context: Context) {
     }
 }
 
+/** Хранение и загрузка выбора языка; без сохранённого значения используется английский. */
+class UiLanguageStore(private val storage: UiLanguageStorage) {
+    constructor(context: Context) : this(PrefsUiLanguageStorage(context))
+
+    fun load(): UiLanguage = UiLanguage.fromTag(storage.readTag())
+
+    fun save(language: UiLanguage) {
+        storage.writeTag(language.tag)
+    }
+}
+
 /** Текущий язык интерфейса в процессе приложения; выбор сохраняется сразу. */
-class LanguageSettingsController(context: Context) {
-    private val store = UiLanguageStore(context.applicationContext)
+class LanguageSettingsController internal constructor(private val store: UiLanguageStore) {
+    constructor(context: Context) : this(UiLanguageStore(context.applicationContext))
 
     var language by mutableStateOf(store.load())
         private set

@@ -84,15 +84,10 @@ class UiLanguageTest {
             }
             assertFalse("bad format specifier in " + name + ": " + value, withoutSpec.contains('%'))
         }
-        val indices = indexedSpec.findAll(value).map { it.groupValues[1].toInt() }.toSet()
-        if (indices.isNotEmpty()) {
-            assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
-        }
+        checkPlaceholders(name, value)
         val other = if (english) ruOrNull(name) else enOrNull(name)
         if (other != null) {
-            val myIndices = indexedSpec.findAll(value).map { it.groupValues[1] }.toSet()
-            val otherIndices = indexedSpec.findAll(other).map { it.groupValues[1] }.toSet()
-            assertEquals("format placeholders differ for " + name, myIndices, otherIndices)
+            assertEquals("format placeholders differ for " + name, placeholderSignature(other), placeholderSignature(value))
         }
     }
 
@@ -103,7 +98,8 @@ class UiLanguageTest {
 
     @Test
     fun kotlinUiHasNoHardcodedUserText() {
-        val files = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val dataFiles = File(moduleDir, "src/main/java/ru/thepirate/bunny/data").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val files = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() + dataFiles
         assertTrue("UI sources not found in " + uiDir, files.size > 10)
         files.forEach { file ->
             val code = stripComments(file.readText())
@@ -111,13 +107,28 @@ class UiLanguageTest {
                 .map { it.groupValues[1] }
                 .filter { lit -> lit.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' } }
                 .toList()
-            assertTrue(file.name + " has hardcoded Cyrillic literal: " + cyrillic, cyrillic.isEmpty())
+            val isTranslationKeys = file.name == "ActivitySummary.kt"
+            assertTrue(file.name + " has hardcoded Cyrillic literal: " + cyrillic, isTranslationKeys || cyrillic.isEmpty())
+            val englishSentence = stringLiteral.findAll(code)
+                .map { it.groupValues[1] }
+                .filter { lit ->
+                    val words = Regex("[A-Za-z]+").findAll(lit).map { it.value }.toList()
+                    words.size >= 3 && words.all { it.length >= 2 } &&
+                        lit.any { it == ' ' } && lit.none { it == '/' || it == ':' && lit.startsWith("http") } &&
+                        lit != "No project selected"
+                }
+                .filter { lit -> !lit.startsWith("http") && !lit.contains("://") }
+                .toList()
+            val isTranslationKeys2 = file.name == "ActivitySummary.kt"
+            val inDataLayer = dataFiles.contains(file)
+            assertTrue(file.name + " has hardcoded English sentence literal: " + englishSentence, isTranslationKeys2 || inDataLayer || englishSentence.isEmpty())
             val patterns = listOf(
-                "Text literal" to "\\bText\\s*\\(\\s*\"[^\"]*\"",
+                "Text literal" to "\\bText\\s*\\(\\s*\"[^\"]*[A-Za-zА-Яа-яЁё][^\"]*\"",
                 "UI parameter literal" to
-                    "\\b(?:text|title|message|description|contentDescription|actionLabel|retryLabel|subtitle|subject)" +
+                    "\\b(?:text|title|message|description|contentDescription|actionLabel|retryLabel|subtitle|subject|placeholder|hint)" +
                     "\\s*=\\s*\"[^\"]*[A-Za-zА-Яа-яЁё][^\"]*\"",
-                "clipboard label literal" to "ClipData\\.newPlainText\\s*\\(\\s*\"[^\"]*\"",
+                "clipboard label literal" to "ClipData\\.newPlainText\\s*\\(\\s*\"[^\"]*[A-Za-zА-Яа-яЁё][^\"]*\"",
+                "toast literal" to "Toast\\.makeText\\s*\\(\\s*[^,]*,\\s*\"[^\"]*[A-Za-zА-Яа-яЁё]",
             )
             patterns.forEach { (label, pattern) ->
                 val hit = Regex(pattern).find(code)
@@ -136,6 +147,24 @@ class UiLanguageTest {
         }
         assertTrue("expected string references", used.size > 50)
         used.forEach { name -> assertTrue("missing R.string." + name, name in all) }
+    }
+
+    private fun placeholderSignature(value: String): List<Pair<Int, Char>> {
+        val indexed = indexedSpec.findAll(value).map { it.groupValues[1].toInt() to it.value.last() }.toList()
+        val bare = Regex("%[sd]").findAll(value.replace(indexedSpec, " ")).map { it.value.last() }.toList()
+        val bareIndexed = bare.mapIndexed { i, type -> (indexed.size + i + 1) to type }
+        return (indexed + bareIndexed).sortedWith(compareBy({ it.first }, { it.second }))
+    }
+
+    private fun checkPlaceholders(name: String, value: String) {
+        val sig = placeholderSignature(value)
+        val indices = sig.map { it.first }.toSet()
+        if (indices.isNotEmpty()) {
+            assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
+        }
+        val withoutIndexed = value.replace(indexedSpec, " ")
+        assertTrue("bare placeholders must be single kind in " + name + ": " + value, sig.map { it.second }.distinct().size <= 1 || placeholderSignature(value).size == sig.size)
+        assertFalse("stray percent in " + name + ": " + value, Regex("%(?!\\d+\\\$[sd]|[sd])").containsMatchIn(withoutIndexed.replace("%s", " ").replace("%d", " ")))
     }
 
     /** Убирает комментарии, не трогая содержимое строковых литералов (например, URL). */

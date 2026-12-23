@@ -210,7 +210,7 @@
     <string name="chat_wait_typing">Bunny is writing…</string>
     <string name="chat_wait_elapsed">Elapsed %1$s</string>
     <string name="chat_wait_average">Usually %1$s</string>
-    <string name="chat_wait_separator"> · </string>
+    <string name="chat_wait_separator">" · "</string>
     <string name="chat_answer_arrived_title">Answer arrived</string>
     <string name="chat_answer_arrived_text">The game is closed. The answer is ready.</string>
     <string name="chat_game_offer_title">Wait a little longer?</string>
