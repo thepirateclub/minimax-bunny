@@ -66,6 +66,7 @@ private val actionIcons = listOf(
     IconEntry("Play", ChatIcons.Play),
     IconEntry("Alert", ChatIcons.Alert),
     IconEntry("Inbox", ChatIcons.Inbox),
+    IconEntry("Monitor", ChatIcons.Monitor),
 )
 
 private val activityIcons = listOf(
@@ -308,6 +309,11 @@ private fun StateShowcase() {
                 onRetry = {},
             )
         }
+        InlineError(
+            message = stringResource(R.string.icon_check_inline_error),
+            actionLabel = stringResource(R.string.chat_retry),
+            onAction = {},
+        )
         Text(
             text = stringResource(R.string.icon_check_demo_wait),
             style = MaterialTheme.typography.labelMedium,

@@ -234,6 +234,11 @@ private fun SessionRow(
                 } else {
                     MaterialTheme.colorScheme.primaryContainer
                 },
+                tint = if (session.running && !session.isMain) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
                 colorIcon = session.isMain,
             )
             Spacer(Modifier.width(12.dp))

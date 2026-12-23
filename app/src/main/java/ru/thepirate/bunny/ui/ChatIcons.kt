@@ -137,6 +137,13 @@ object ChatIcons {
         "M4 13h4l1.5 2h5L16 13h4",
     )
 
+    val Monitor: ImageVector = stroke(
+        "Monitor",
+        "M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+        "M8 20h8",
+        "M12 16v4",
+    )
+
     val Link: ImageVector = stroke(
         "Link",
         "M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1",

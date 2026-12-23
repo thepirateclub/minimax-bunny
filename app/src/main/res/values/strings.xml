@@ -196,6 +196,7 @@
     <string name="icon_check_empty_text">This is how an empty screen looks.</string>
     <string name="icon_check_error_title">Could not load</string>
     <string name="icon_check_error_text">Check the connection and try again.</string>
+    <string name="icon_check_inline_error">Could not send the message. Check the connection.</string>
     <string name="icon_check_retry">Try again</string>
     <string name="icon_check_demo_wait">Waiting state · demo at 24 s</string>
     <string name="icon_check_bg_surface">Surface</string>

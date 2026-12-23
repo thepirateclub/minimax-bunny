@@ -66,12 +66,6 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.models_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     Spacer(Modifier.width(8.dp))
                     BunnyButton(
@@ -85,6 +79,13 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                     )
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.models_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
             val error = state.error
             if (error != null) {
                 Spacer(Modifier.height(8.dp))

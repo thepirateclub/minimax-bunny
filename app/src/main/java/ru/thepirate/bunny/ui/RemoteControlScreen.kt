@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -136,21 +134,13 @@ private fun PairingSection(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        Button(
+        BunnyButton(
+            text = stringResource(R.string.rc_connect),
             onClick = { rc.confirmPairing(code) },
             enabled = code.length == 4 && !state.confirming,
+            loading = state.confirming,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (state.confirming) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text(stringResource(R.string.rc_connect))
-            }
-        }
+        )
         val error = state.error
         if (error != null) {
             Spacer(Modifier.height(8.dp))
@@ -218,24 +208,32 @@ private fun MainChatWizard(
         Spacer(Modifier.height(16.dp))
         when {
             state is RcCheckUiState.Failed -> {
-                Button(onClick = { check.retry() }) {
-                    Text(stringResource(R.string.rc_wizard_retry))
-                }
+                BunnyButton(
+                    text = stringResource(R.string.rc_wizard_retry),
+                    onClick = { check.retry() },
+                    icon = ChatIcons.Refresh,
+                )
             }
             state is RcCheckUiState.Idle && sessionsState is RcSessionsUiState.Failed -> {
-                Button(onClick = { check.retry() }) {
-                    Text(stringResource(R.string.rc_wizard_retry))
-                }
+                BunnyButton(
+                    text = stringResource(R.string.rc_wizard_retry),
+                    onClick = { check.retry() },
+                    icon = ChatIcons.Refresh,
+                )
             }
             state is RcCheckUiState.Idle && sessionsState is RcSessionsUiState.Ready -> {
                 if (sessionsState.sessions.isEmpty()) {
-                    Button(onClick = { check.retry() }) {
-                        Text(stringResource(R.string.rc_wizard_retry))
-                    }
+                    BunnyButton(
+                        text = stringResource(R.string.rc_wizard_retry),
+                        onClick = { check.retry() },
+                        icon = ChatIcons.Refresh,
+                    )
                 } else {
-                    Button(onClick = { check.checkNow() }) {
-                        Text(stringResource(R.string.rc_wizard_start))
-                    }
+                    BunnyButton(
+                        text = stringResource(R.string.rc_wizard_start),
+                        onClick = { check.checkNow() },
+                        icon = ChatIcons.Play,
+                    )
                 }
             }
         }
@@ -265,7 +263,7 @@ private fun ConnectedPcScreen(pc: RcDeviceBinding) {
         BunnyCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(
-                    icon = ChatIcons.Workbench,
+                    icon = ChatIcons.Monitor,
                     size = 42.dp,
                     iconSize = 20.dp,
                 )
@@ -329,9 +327,11 @@ private fun PcLoadError(error: UiError, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onRetry) {
-            Text(stringResource(R.string.rc_wizard_retry))
-        }
+        BunnyButton(
+            text = stringResource(R.string.rc_wizard_retry),
+            onClick = onRetry,
+            icon = ChatIcons.Refresh,
+        )
     }
 }
 
