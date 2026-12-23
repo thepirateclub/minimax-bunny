@@ -83,8 +83,6 @@ fun ConversationScreen(
         if (needsRefresh) chat.refreshMissingAnswer(chatKey, sessionId ?: state.sessionId.orEmpty())
     }
     val context = LocalContext.current
-    var writeMoreRequests by remember { mutableStateOf(0) }
-    val askWriteMore: () -> Unit = { writeMoreRequests++ }
     LaunchedEffect(state.messages) {
         state.messages.forEach { message ->
             val duration = message.durationMs
@@ -144,7 +142,7 @@ fun ConversationScreen(
                     }
                 }
 
-                else -> MessageList(chat, chatKey, sessionId, state, askWriteMore, preparing)
+                else -> MessageList(chat, chatKey, sessionId, state, preparing)
             }
         }
         val failureShown = state.failedAssistantMessageId != null &&
@@ -157,7 +155,6 @@ fun ConversationScreen(
             state = state,
             enabled = historyReady,
             onNewChat = onNewChat,
-            focusRequest = writeMoreRequests,
         )
     }
 }
@@ -168,7 +165,6 @@ private fun MessageList(
     key: String,
     sessionId: String?,
     state: ConversationState,
-    onWriteMore: () -> Unit,
     preparing: Boolean,
 ) {
     val listState = rememberLazyListState()
@@ -243,7 +239,6 @@ private fun MessageList(
                 preparing = preparingLatest,
                 onRegenerate = { chat.regenerate(key, message.id) },
                 onRepeat = { chat.repeat(key, message.id) },
-                onWriteMore = onWriteMore,
                 modifier = Modifier.animateItem(),
             )
         }
@@ -265,7 +260,6 @@ private fun MessageItem(
     preparing: Boolean,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
-    onWriteMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (message.role == "user") {
@@ -280,7 +274,6 @@ private fun MessageItem(
             preparing = preparing,
             onRegenerate = onRegenerate,
             onRepeat = onRepeat,
-            onWriteMore = onWriteMore,
             modifier = modifier,
         )
     }
@@ -321,7 +314,6 @@ private fun AssistantMessage(
     preparing: Boolean,
     onRegenerate: () -> Unit,
     onRepeat: () -> Unit,
-    onWriteMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -333,9 +325,9 @@ private fun AssistantMessage(
     }
     var gameOpen by rememberSaveable(message.id) { mutableStateOf(false) }
     var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
-    LaunchedEffect(message.streaming, displayOutcome) {
+    LaunchedEffect(message.streaming, message.outcome) {
         if (!message.streaming) {
-            val next = finishWaitingGame(gameOpen, displayOutcome)
+            val next = finishWaitingGame(gameOpen, message.outcome)
             gameOpen = next.gameOpen
             if (next.answerArrived) answerArrived = true
         }
@@ -379,11 +371,6 @@ private fun AssistantMessage(
             OutcomeCard(
                 outcome = displayOutcome,
                 modifier = Modifier.padding(top = 8.dp),
-                timeText = if (displayOutcome == MessageOutcome.NO_ANSWER) {
-                    null
-                } else {
-                    message.durationMs?.takeIf { it >= 0 }?.let { formatAnswerTime(it) }
-                },
                 detail = detail,
                 onCopy = if (actions.canCopy) {
                     { copyAnswer(context, text) }
@@ -392,7 +379,6 @@ private fun AssistantMessage(
                 },
                 onRegenerate = if (actions.canAgain) onRegenerate else null,
                 onRepeat = if (actions.canRetry) onRepeat else null,
-                onWriteMore = if (actions.canWriteMore) onWriteMore else null,
                 onOpenResult = if (actions.canOpenResult && link != null) {
                     { openResultLink(context, link) }
                 } else {

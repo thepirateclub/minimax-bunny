@@ -45,7 +45,6 @@ class SendSettlementTest {
         val shown = shownOutcome("assistant", false, answer.outcome, hasText = false, isLatest = true)
         assertEquals(MessageOutcome.NO_ANSWER, shown)
         val available = actions(shown, hasText = false)
-        assertFalse(available.canWriteMore)
         assertFalse(available.canRetry)
     }
 
@@ -175,7 +174,6 @@ class SendSettlementTest {
         val shown = shownOutcome("assistant", false, newStep.outcome, hasText = false, isLatest = true)
         assertEquals(MessageOutcome.FAILED, shown)
         assertTrue("busy timeout has repeat", actions(shown, hasText = false).canRetry)
-        assertFalse(actions(shown, hasText = false).canWriteMore)
     }
 
     @Test

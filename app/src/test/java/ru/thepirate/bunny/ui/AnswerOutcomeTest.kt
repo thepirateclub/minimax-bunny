@@ -58,10 +58,10 @@ class AnswerOutcomeTest {
         val hasText = displayMessageText(settled.content).isNotBlank()
         assertTrue("answer text is visible on screen", hasText)
         val shown = shownOutcome("assistant", false, settled.outcome, hasText, isLatest = true)
-        assertEquals(MessageOutcome.DONE, shown)
-        val available = actions(hasText, shown)
+        assertNull("successful answer with text draws no done card", shown)
+        assertEquals(MessageOutcome.DONE, settled.outcome)
+        val available = actions(hasText, MessageOutcome.DONE)
         assertTrue("answer text can be copied", available.canCopy)
-        assertTrue("write more stays after a real answer", available.canWriteMore)
     }
 
     @Test
@@ -129,8 +129,8 @@ class AnswerOutcomeTest {
         val hasText = displayMessageText(answer.content).isNotBlank()
         assertTrue("reloaded answer text is visible", hasText)
         val shownAnswer = shownOutcome("assistant", false, answer.outcome, hasText, isLatest = true)
-        assertEquals(MessageOutcome.DONE, shownAnswer)
-        assertTrue(actions(hasText, shownAnswer).canCopy)
+        assertNull("reloaded successful answer draws no done card", shownAnswer)
+        assertTrue(actions(hasText, MessageOutcome.DONE).canCopy)
     }
 
     @Test
@@ -151,7 +151,6 @@ class AnswerOutcomeTest {
         assertEquals(MessageOutcome.NO_ANSWER, shown)
         val available = actions(hasAnswerText(step.content), shown)
         assertFalse("no copy without text", available.canCopy)
-        assertFalse("no write more without answer text", available.canWriteMore)
         assertFalse("no regenerate on missing answer", available.canAgain)
         assertFalse("no retry on missing answer", available.canRetry)
         assertFalse("no result link without text", available.canOpenResult)
@@ -166,18 +165,36 @@ class AnswerOutcomeTest {
         assertEquals("done without text becomes honest no answer", MessageOutcome.NO_ANSWER, shown)
         val available = actions(false, shown)
         assertFalse(available.canCopy)
-        assertFalse(available.canWriteMore)
         assertFalse(available.canAgain)
         assertFalse(available.canRetry)
         assertNull(
             "old empty done is hidden",
             shownOutcome("assistant", false, MessageOutcome.DONE, hasText = false, isLatest = false),
         )
-        assertEquals(
-            "done with visible text stays done",
-            MessageOutcome.DONE,
+        assertNull(
+            "done with visible text draws no card",
             shownOutcome("assistant", false, MessageOutcome.DONE, hasText = true, isLatest = true),
         )
+    }
+
+    @Test
+    fun outcomeCardsRemainForFailureStopAndNoAnswer() {
+        assertEquals(
+            MessageOutcome.FAILED,
+            shownOutcome("assistant", false, MessageOutcome.FAILED, hasText = false, isLatest = true),
+        )
+        assertEquals(
+            MessageOutcome.STOPPED,
+            shownOutcome("assistant", false, MessageOutcome.STOPPED, hasText = true, isLatest = true),
+        )
+        assertEquals(
+            MessageOutcome.NO_ANSWER,
+            shownOutcome("assistant", false, null, hasText = false, isLatest = true),
+        )
+        assertTrue(actions(false, MessageOutcome.FAILED).canRetry)
+        assertFalse(actions(false, MessageOutcome.FAILED).canCopy)
+        assertTrue(actions(true, MessageOutcome.DONE).canCopy)
+        assertFalse(actions(true, MessageOutcome.DONE).canRetry)
     }
 
     @Test
@@ -201,7 +218,6 @@ class AnswerOutcomeTest {
         assertFalse(available.canCopy)
         assertFalse(available.canAgain)
         assertFalse(available.canRetry)
-        assertFalse(available.canWriteMore)
         assertFalse(available.canOpenResult)
     }
 

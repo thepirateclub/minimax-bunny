@@ -35,10 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -57,16 +54,7 @@ fun ChatInputBar(
     state: ConversationState,
     enabled: Boolean,
     onNewChat: (() -> Unit)?,
-    focusRequest: Int = 0,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequest) {
-        if (focusRequest > 0 && enabled && !state.sending) {
-            focusRequester.requestFocus()
-            keyboard?.show()
-        }
-    }
     val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
     val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
     val borderColor by animateColorAsState(
@@ -98,7 +86,6 @@ fun ChatInputBar(
                     value = state.draft,
                     onValueChange = { chat.updateDraft(key, it) },
                     modifier = Modifier
-                        .focusRequester(focusRequester)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     enabled = enabled && !state.sending,

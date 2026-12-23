@@ -135,7 +135,6 @@ class ChatInputActionsTest {
         assertTrue("copy for completed text", completed.canCopy)
         assertTrue("again for latest completed answer", completed.canAgain)
         assertFalse("no retry after success", completed.canRetry)
-        assertTrue("write more after success", completed.canWriteMore)
         assertFalse("no link in text", completed.canOpenResult)
 
         val streaming = actions(
@@ -146,12 +145,10 @@ class ChatInputActionsTest {
         assertFalse("no copy of unfinished answer", streaming.canCopy)
         assertFalse("no again while streaming", streaming.canAgain)
         assertFalse("no retry while streaming", streaming.canRetry)
-        assertFalse("no write more while streaming", streaming.canWriteMore)
 
         val oldDone = actions(isLatest = false)
         assertTrue("old answer can still be copied", oldDone.canCopy)
         assertFalse("again only for latest answer", oldDone.canAgain)
-        assertFalse("write more only for latest", oldDone.canWriteMore)
 
         val emptyAnswer = actions(hasText = false, outcome = MessageOutcome.DONE)
         assertFalse("no copy without text", emptyAnswer.canCopy)
@@ -161,7 +158,6 @@ class ChatInputActionsTest {
         assertTrue("repeat after failure", failedWithText.canRetry)
         assertFalse("no duplicate again chip after failure", failedWithText.canAgain)
         assertTrue("partial failure text is copyable", failedWithText.canCopy)
-        assertTrue("can write more after failure", failedWithText.canWriteMore)
 
         val failedEmpty = actions(outcome = MessageOutcome.FAILED, hasText = false)
         assertFalse("no copy for empty failed answer", failedEmpty.canCopy)
@@ -170,12 +166,10 @@ class ChatInputActionsTest {
         val stopped = actions(outcome = MessageOutcome.STOPPED)
         assertTrue("repeat after stop", stopped.canRetry)
         assertFalse("no duplicate again chip after stop", stopped.canAgain)
-        assertTrue(stopped.canWriteMore)
 
         val sendingAfterDone = actions(sending = true)
         assertTrue("copy stays available on old text", sendingAfterDone.canCopy)
         assertFalse("again is disabled while a new answer runs", sendingAfterDone.canAgain)
-        assertFalse(sendingAfterDone.canWriteMore)
         assertFalse(sendingAfterDone.canRetry)
 
         val noPreviousUser = actions(hasPrecedingUser = false)
@@ -191,7 +185,6 @@ class ChatInputActionsTest {
         val userMessage = actions(role = "user", outcome = null)
         assertFalse(userMessage.canCopy)
         assertFalse(userMessage.canAgain)
-        assertFalse(userMessage.canWriteMore)
 
         val withLink = actions(hasLink = true)
         assertTrue("open result for latest answer with link", withLink.canOpenResult)
@@ -199,6 +192,33 @@ class ChatInputActionsTest {
         assertFalse("open result only for latest", oldLink.canOpenResult)
         val streamingLink = actions(hasLink = true, streaming = true, outcome = null, sending = true)
         assertFalse(streamingLink.canOpenResult)
+    }
+
+    @Test
+    fun donePlaqueAndWriteMoreStayRemoved() {
+        val result = File(uiDir, "ResultCard.kt").readText()
+        assertFalse("no write more chip in result card", result.contains("result_write_more"))
+        assertFalse("no done title in result card", result.contains("result_done"))
+        val conversation = File(uiDir, "ConversationScreen.kt").readText()
+        assertFalse("conversation never passes write more", conversation.contains("onWriteMore"))
+        assertFalse("conversation never compiles removed done card", conversation.contains("outcome = MessageOutcome.DONE"))
+        val rules = File(uiDir, "AnswerActions.kt").readText()
+        assertFalse("no write more availability rule", rules.contains("canWriteMore"))
+        val answerActionsBlock = rules.substringAfter("data class AnswerActions(").substringBefore(")")
+        assertEquals(
+            setOf("canCopy", "canAgain", "canRetry", "canOpenResult"),
+            Regex("val (can\\w+): Boolean").findAll(answerActionsBlock).map { it.groupValues[1] }.toSet(),
+        )
+        val input = File(uiDir, "ChatInput.kt").readText()
+        assertFalse("no focus request left in input bar", input.contains("focusRequest"))
+        val en = File(moduleDir, "src/main/res/values/strings.xml").readText()
+        val ru = File(moduleDir, "src/main/res/values-ru/strings.xml").readText()
+        assertFalse("done string removed from English", en.contains("result_done"))
+        assertFalse("done string removed from Russian", ru.contains("result_done"))
+        assertFalse("write more string removed from English", en.contains("result_write_more"))
+        assertFalse("write more string removed from Russian", ru.contains("result_write_more"))
+        val outcome = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/ChatModels.kt").readText()
+        assertTrue("done outcome stays in data model", outcome.contains("DONE"))
     }
 
     @Test

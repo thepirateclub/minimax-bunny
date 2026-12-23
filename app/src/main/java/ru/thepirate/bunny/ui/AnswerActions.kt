@@ -26,7 +26,6 @@ data class AnswerActions(
     val canCopy: Boolean,
     val canAgain: Boolean,
     val canRetry: Boolean,
-    val canWriteMore: Boolean,
     val canOpenResult: Boolean,
 )
 
@@ -35,7 +34,7 @@ data class AnswerActions(
  * копирование - только у готового текста ответа;
  * «Ещё раз» - только у последнего ответа, когда перезапрос поддерживается и не дублирует
  * «Повторить» после ошибки или остановки;
- * «Повторить», «Написать ещё» и «Открыть результат» - только у последнего ответа, пока идёт ответ.
+ * «Повторить» и «Открыть результат» - только у последнего ответа, пока идёт ответ.
  */
 fun answerActions(
     role: String,
@@ -59,14 +58,13 @@ fun answerActions(
         canAgain = settled && !blocksActions && supportsRegenerate &&
             canAct && hasPrecedingUser,
         canRetry = settled && outcomeFailed && canAct,
-        canWriteMore = settled && outcome != null && !outcomeEmpty && hasText && canAct,
         canOpenResult = settled && outcome != null && !outcomeEmpty && canAct && hasLink,
     )
 }
 
 /**
- * Итог, который реально показывается под сообщением: «Готово» невозможно без видимого текста,
- * а пустой последний ответ честно показывается как «Ответа нет».
+ * Итог, который реально показывается под сообщением: успешный ответ с текстом плашки больше
+ * не получает, а пустой последний ответ честно показывается как «Ответа нет».
  */
 fun shownOutcome(
     role: String,
@@ -84,7 +82,7 @@ fun shownOutcome(
     }
     return when {
         normalized == null -> null
-        isLatest -> normalized
+        isLatest -> if (normalized == MessageOutcome.DONE) null else normalized
         normalized == MessageOutcome.DONE || normalized == MessageOutcome.NO_ANSWER -> null
         else -> normalized
     }

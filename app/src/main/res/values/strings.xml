@@ -47,12 +47,10 @@
     <string name="chat_copied">Copied</string>
     <string name="chat_answer_time_seconds">Answered in %1$d s</string>
     <string name="chat_answer_time_minutes">Answered in %1$d min %2$d s</string>
-    <string name="result_done">Done</string>
     <string name="result_failed">Something went wrong</string>
     <string name="result_stopped">Stopped</string>
     <string name="result_no_answer">No answer</string>
     <string name="result_no_answer_detail">Bunny did not send a reply text. You can ask the question again in the input field.</string>
-    <string name="result_write_more">Write another message</string>
     <string name="result_repeat">Retry</string>
     <string name="result_open">Open result</string>
     <string name="result_link_failed">Could not open the link. Install a browser and try again.</string>

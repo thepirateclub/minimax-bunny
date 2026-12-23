@@ -369,23 +369,14 @@ private fun StateShowcase() {
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         OutcomeCard(
-            outcome = MessageOutcome.DONE,
-            timeText = stringResource(R.string.chat_answer_time_seconds, 8),
-            onCopy = {},
-            onWriteMore = {},
-            onOpenResult = {},
-        )
-        OutcomeCard(
             outcome = MessageOutcome.FAILED,
             detail = stringResource(R.string.icon_check_error_text),
             onRepeat = {},
-            onWriteMore = {},
         )
         OutcomeCard(
             outcome = MessageOutcome.STOPPED,
             timeText = stringResource(R.string.chat_answer_time_seconds, 5),
             onRepeat = {},
-            onWriteMore = {},
         )
         OutcomeCard(
             outcome = MessageOutcome.NO_ANSWER,

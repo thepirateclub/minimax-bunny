@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +40,7 @@ import ru.thepirate.bunny.data.MessageOutcome
 
 private data class OutcomePalette(val container: Color, val content: Color)
 
-/** Понятный итог ответа: заметный статус, время и следующие действия. */
+/** Плашка неуспеха: ошибка, остановка или честное «Ответа нет». */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OutcomeCard(
@@ -52,7 +51,6 @@ fun OutcomeCard(
     onCopy: (() -> Unit)? = null,
     onRegenerate: (() -> Unit)? = null,
     onRepeat: (() -> Unit)? = null,
-    onWriteMore: (() -> Unit)? = null,
     onOpenResult: (() -> Unit)? = null,
 ) {
     val palette = outcomePalette(outcome)
@@ -105,7 +103,7 @@ fun OutcomeCard(
                     modifier = Modifier.padding(start = 34.dp),
                 )
             }
-            if (onRepeat != null || onWriteMore != null || onOpenResult != null ||
+            if (onRepeat != null || onOpenResult != null ||
                 onCopy != null || onRegenerate != null
             ) {
                 Spacer(Modifier.height(8.dp))
@@ -130,15 +128,6 @@ fun OutcomeCard(
                             primary = true,
                             palette = palette,
                             onClick = onOpenResult,
-                        )
-                    }
-                    if (onWriteMore != null) {
-                        ResultChip(
-                            text = stringResource(R.string.result_write_more),
-                            icon = ChatIcons.Edit,
-                            primary = onRepeat == null && onOpenResult == null,
-                            palette = palette,
-                            onClick = onWriteMore,
                         )
                     }
                     if (onCopy != null) {
@@ -187,11 +176,10 @@ private fun ResultChip(
 
 @Composable
 private fun outcomePalette(outcome: MessageOutcome): OutcomePalette = when (outcome) {
-    MessageOutcome.DONE -> if (isSystemInDarkTheme()) {
-        OutcomePalette(Color(0xFF1E3A2A), Color(0xFF9FE8B4))
-    } else {
-        OutcomePalette(Color(0xFFE3F6E9), Color(0xFF156E38))
-    }
+    MessageOutcome.DONE -> OutcomePalette(
+        MaterialTheme.colorScheme.surfaceVariant,
+        MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     MessageOutcome.FAILED -> OutcomePalette(
         MaterialTheme.colorScheme.errorContainer,
@@ -210,14 +198,14 @@ private fun outcomePalette(outcome: MessageOutcome): OutcomePalette = when (outc
 }
 
 private fun outcomeTitleRes(outcome: MessageOutcome): Int = when (outcome) {
-    MessageOutcome.DONE -> R.string.result_done
+    MessageOutcome.DONE -> R.string.result_no_answer
     MessageOutcome.FAILED -> R.string.result_failed
     MessageOutcome.STOPPED -> R.string.result_stopped
     MessageOutcome.NO_ANSWER -> R.string.result_no_answer
 }
 
 private fun outcomeIcon(outcome: MessageOutcome): ImageVector = when (outcome) {
-    MessageOutcome.DONE -> ChatIcons.Check
+    MessageOutcome.DONE -> ChatIcons.Alert
     MessageOutcome.FAILED -> ChatIcons.Alert
     MessageOutcome.STOPPED -> ChatIcons.Stop
     MessageOutcome.NO_ANSWER -> ChatIcons.Alert
