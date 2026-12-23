@@ -29,19 +29,14 @@ object CarrotBreath {
     }
 }
 
-/** Состояние мини-игры и подсветки прихода ответа в карточке ожидания. */
+/** Состояние мини-игры в карточке ожидания: открыта или закрыта. */
 data class WaitGameState(
     val gameOpen: Boolean = false,
-    val answerArrived: Boolean = false,
 )
 
 /** Пока идёт поток, открытая мини-игра остаётся на экране; после конца потока она закрывается. */
 fun gameVisibleWhileWaiting(streaming: Boolean, gameOpen: Boolean): Boolean = streaming && gameOpen
 
-/**
- * Поток закончился. Открытая игра закрывается сама; если ответ готов, показываем,
- * что он пришёл, чтобы человек не продолжал играть и не ждал дальше.
- */
 /**
  * Единственное решение о показе уведомления «Ответ пришёл» для конкретного сообщения.
  * Уведомление видно только когда мини-игра была открыта во время ожидания и пришёл
@@ -58,13 +53,8 @@ fun arrivalNoticeVisible(
 ): Boolean = gameOpen && isLatest && !streaming && !preparing &&
     outcome == MessageOutcome.DONE && hasText
 
-fun finishWaitingGame(gameOpen: Boolean, outcome: MessageOutcome?, hasText: Boolean = true): WaitGameState {
-    if (!gameOpen) return WaitGameState(gameOpen = false, answerArrived = false)
-    return WaitGameState(
-        gameOpen = false,
-        answerArrived = outcome == MessageOutcome.DONE && hasText,
-    )
-}
+/** После конца потока открытая мини-игра закрывается; плашку решает arrivalNoticeVisible по исходному флагу. */
+fun finishWaitingGame(gameOpen: Boolean): WaitGameState = WaitGameState(gameOpen = false)
 
 /** Через сколько секунд ожидания предложить мини-игру. */
 const val WAIT_GAME_OFFER_SECONDS = 20

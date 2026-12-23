@@ -21,6 +21,17 @@ class WaitExperienceTest {
             .associate { it.groupValues[1] to it.groupValues[2] }
     }
 
+    private fun countOccurrences(text: String, needle: String): Int {
+        var count = 0
+        var from = 0
+        while (true) {
+            val at = text.indexOf(needle, from)
+            if (at < 0) return count
+            count++
+            from = at + needle.length
+        }
+    }
+
     @Test
     fun averageIsHiddenBeforeFirstRecordedReply() {
         assertEquals(null, waitAverageMs(null))
@@ -99,37 +110,54 @@ class WaitExperienceTest {
         assertFalse(gameVisibleWhileWaiting(streaming = true, gameOpen = false))
         assertFalse(gameVisibleWhileWaiting(streaming = false, gameOpen = true))
 
-        val done = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.DONE)
+        val done = finishWaitingGame(gameOpen = true)
         assertFalse(done.gameOpen)
-        assertTrue(done.answerArrived)
 
-        val failed = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.FAILED)
+        val failed = finishWaitingGame(gameOpen = true)
         assertFalse(failed.gameOpen)
-        assertFalse(failed.answerArrived)
 
-        val stopped = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.STOPPED)
+        val stopped = finishWaitingGame(gameOpen = true)
         assertFalse(stopped.gameOpen)
-        assertFalse(stopped.answerArrived)
 
-        val notPlaying = finishWaitingGame(gameOpen = false, outcome = MessageOutcome.DONE)
+        val notPlaying = finishWaitingGame(gameOpen = false)
         assertFalse(notPlaying.gameOpen)
-        assertFalse(notPlaying.answerArrived)
 
-        val emptyDone = finishWaitingGame(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false)
+        val emptyDone = finishWaitingGame(gameOpen = true)
         assertFalse(emptyDone.gameOpen)
-        assertFalse("empty success must not fire arrival notice", emptyDone.answerArrived)
+
+        val waitLogic = File(uiDir, "WaitLogic.kt").readText()
+        assertFalse("dead answerArrived field must be gone", waitLogic.contains("val answerArrived"))
+        assertEquals("one notice decision definition", 1, countOccurrences(waitLogic, "fun arrivalNoticeVisible("))
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         val openGameNotice = arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false)
         assertTrue("open-game success shows the notice", openGameNotice)
-        assertTrue("finish and the notice share the game-open gate", done.answerArrived == openGameNotice)
         assertFalse("no-game success hides the notice", arrivalNoticeVisible(gameOpen = false, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = false))
         assertFalse("historical success hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = false, preparing = false))
-        assertTrue(conversation.contains("finishWaitingGame"))
-        assertTrue("conversation uses the pure notice decision", conversation.contains("arrivalNoticeVisible(gameOpen"))
+        assertFalse("empty success hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = false, streaming = false, isLatest = true, preparing = false))
+        assertFalse("streaming hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = true, isLatest = true, preparing = false))
+        assertFalse("preparing hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.DONE, hasText = true, streaming = false, isLatest = true, preparing = true))
+        assertFalse("failed outcome hides the notice", arrivalNoticeVisible(gameOpen = true, outcome = MessageOutcome.FAILED, hasText = true, streaming = false, isLatest = true, preparing = false))
+        assertTrue("conversation captures the open flag before closing", conversation.contains("val wasGameOpen = gameOpen"))
+        assertTrue("conversation closes the game from the captured flag", conversation.contains("finishWaitingGame(wasGameOpen)"))
+        assertTrue(
+            "conversation decides the notice from the captured flag",
+            conversation.contains("arrivalNoticeVisible(wasGameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)"),
+        )
+        assertFalse("notice must not use the reset flag", conversation.contains("arrivalNoticeVisible(gameOpen,"))
+        val captureAt = conversation.indexOf("val wasGameOpen = gameOpen")
+        val closeAt = conversation.indexOf("gameOpen = next.gameOpen")
+        val decideAt = conversation.indexOf("arrivalNoticeVisible(wasGameOpen,")
+        assertTrue("open flag captured before the game closes", captureAt >= 0 && closeAt > captureAt)
+        assertTrue("decision made from the captured flag", decideAt > captureAt)
+        assertEquals("notice latched exactly once", 1, countOccurrences(conversation, "answerArrived = true"))
         assertFalse("notice must not come from presentation alone", conversation.contains("presentation.answerArrived"))
         assertFalse("conversation must not set the notice directly", conversation.contains("next.answerArrived"))
-        assertTrue(conversation.contains("AnswerArrivedNotice"))
+        assertEquals("one notice decision in conversation", 1, countOccurrences(conversation, "arrivalNoticeVisible("))
+        assertEquals("one notice rendering in conversation", 1, countOccurrences(conversation, "AnswerArrivedNotice("))
+        val gateAt = conversation.indexOf("if (answerArrived)")
+        val renderAt = conversation.indexOf("AnswerArrivedNotice(")
+        assertTrue("notice rendered only behind the latch gate", gateAt >= 0 && renderAt > gateAt)
     }
 
 }

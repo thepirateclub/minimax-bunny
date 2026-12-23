@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ConversationState
-import ru.thepirate.bunny.data.MessageOutcome
+import ru.thepirate.bunny.data.needsAnswerRefresh
 
 private const val ARRIVED_NOTICE_MS = 5000L
 private const val CLOCK_TICK_MS = 500L
@@ -105,11 +105,14 @@ fun ChatGameEasterEgg(
     }
     LaunchedEffect(waiting, gameOpen, gameInWait) {
         if (waitGameAutoClose(gameOpen, gameInWait, waiting)) {
+            val wasGameOpen = gameOpen
             gameOpen = false
             gameInWait = false
-            val outcome = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }?.outcome
-            val lastText = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }?.content
-            if (outcome == MessageOutcome.DONE && !lastText.isNullOrBlank()) arrivedNotice = true
+            val candidate = state.messages.lastOrNull { it.role == "assistant" && !it.streaming }
+            val preparing = state.refreshingAnswer || state.needsAnswerRefresh()
+            if (arrivalNoticeVisible(wasGameOpen, candidate?.outcome, displayMessageText(candidate?.content.orEmpty()).isNotBlank(), candidate?.streaming ?: true, candidate != null && candidate.id == state.messages.lastOrNull()?.id, preparing)) {
+                arrivedNotice = true
+            }
         }
     }
     LaunchedEffect(arrivedNotice) {

@@ -328,9 +328,10 @@ private fun AssistantMessage(
     var answerArrived by rememberSaveable(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.streaming, message.outcome, text.isNotBlank(), isLatest, preparing) {
         if (!message.streaming) {
-            val next = finishWaitingGame(gameOpen, message.outcome, text.isNotBlank())
+            val wasGameOpen = gameOpen
+            val next = finishWaitingGame(wasGameOpen)
             gameOpen = next.gameOpen
-            if (arrivalNoticeVisible(gameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)) {
+            if (arrivalNoticeVisible(wasGameOpen, message.outcome, text.isNotBlank(), message.streaming, isLatest, preparing)) {
                 answerArrived = true
             }
         }
