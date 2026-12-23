@@ -164,6 +164,9 @@ class ActivityDetailTest {
         assertTrue("внутри блока те же строки ActivityLine с ручным раскрытием", block.contains("ActivityLine(step = step, key = key, modifier = Modifier)"))
         assertFalse("строка внутри блока не раскрыта принудительно", block.contains("expanded = true"))
         assertFalse("строка внутри блока не сворачивает весь блок", block.contains("onExpandedChange"))
+        assertTrue("ключ rememberSaveable блока основан на чистой сигнатуре шагов", block.contains("rememberSaveable(stepsSyncKey(steps.map { it.status }))"))
+        assertFalse("блок не сбрасывает раскрытие по первому шагу и размеру", block.contains("rememberSaveable(steps.firstOrNull()"))
+        assertFalse("блок не сбрасывает раскрытие по размеру списка", block.contains("steps.size) {"))
         assertTrue("live синхронизирует видимое состояние блока", block.contains("LaunchedEffect(live, stepsSyncKey(steps.map { it.status }))"))
         assertTrue("блок синхронизируется по чистой сигнатуре шагов", block.contains("stepsVisibleOnStepsSync(live, collapsedByDefault)"))
         assertTrue("показанное состояние одно на заголовок и тело", block.contains("val shownExpanded = expanded"))
@@ -197,7 +200,9 @@ class ActivityDetailTest {
         assertFalse("у ActivityLine нет внешнего expanded", lineFile.contains("expanded: Boolean?"))
         assertFalse("у ActivityLine нет внешнего onExpandedChange", lineFile.contains("onExpandedChange"))
         assertFalse("ActivityLine не подмешивает внешний expanded", lineFile.contains("expanded ?:"))
-        val lineMethod = Class.forName("ru.thepirate.bunny.ui.StepsBlockKt").methods.first { it.name == "ActivityLine" }
+        val activityLineMethods = Class.forName("ru.thepirate.bunny.ui.StepsBlockKt").methods.filter { it.name == "ActivityLine" }
+        val lineMethod = activityLineMethods.minByOrNull { it.parameterCount } ?: error("ActivityLine method not found")
+        assertEquals("у ActivityLine ровно одна сигнатура без перегрузок", 1, activityLineMethods.size)
         assertEquals("ActivityLine принимает только шаг, ключ, модификатор и служебные параметры composable", 6, lineMethod.parameterCount)
         assertFalse("у ActivityLine нет внешнего Boolean", lineMethod.parameterTypes.any { it == java.lang.Boolean.TYPE })
         assertFalse("у ActivityLine нет внешнего callback раскрытия", lineMethod.parameterTypes.any { it.name.startsWith("kotlin.jvm.functions.Function") })
