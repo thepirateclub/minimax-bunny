@@ -117,7 +117,14 @@ fun BunnyApp() {
     val controller = remember { BunnyController.get(context) }
     val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
     val screenTitle = when (currentRoute) {
-        Routes.RC_SESSION -> controller.rcChat.sessionTitle(sessionId) ?: stringResource(R.string.chat_untitled)
+        Routes.CHAT -> stringResource(
+            if (controller.pairedPcMainDialogId != null) R.string.chat_main_title else R.string.title_bunny,
+        )
+        Routes.RC_SESSION -> if (controller.isMainDialogSession(sessionId)) {
+            stringResource(R.string.chat_main_title)
+        } else {
+            controller.rcChat.sessionTitle(sessionId) ?: stringResource(R.string.chat_untitled)
+        }
         else -> stringResource(titleFor(currentRoute))
     }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)

@@ -55,6 +55,7 @@ fun ConversationScreen(
     sessionId: String?,
     onNewChat: (() -> Unit)?,
     onSessionExpired: () -> Unit,
+    banner: (@Composable () -> Unit)? = null,
 ) {
     LaunchedEffect(loggedIn) {
         if (!loggedIn) onSessionExpired()
@@ -81,6 +82,7 @@ fun ConversationScreen(
         state.historyError == null && state.messages.isEmpty()
     val historyReady = sessionId == null || (state.historyLoaded && state.sessionId == sessionId)
     Column(modifier = Modifier.fillMaxSize()) {
+        banner?.invoke()
         Box(
             modifier = Modifier
                 .weight(1f)

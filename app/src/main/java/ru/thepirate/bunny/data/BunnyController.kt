@@ -68,6 +68,24 @@ class BunnyController private constructor(context: Context) {
     /** Проверка связи с ПК кодом из 9 цифр после привязки. */
     val rcCheck = RcCheckController(context.applicationContext, this)
 
+    /** ID главного диалога ПК: подтверждённый мастером или найденный в каталоге ПК. */
+    val mainDialogId: String?
+        get() = (rcCheck.state as? RcCheckUiState.Confirmed)
+            ?.sessionId
+            ?.takeIf { it.isNotBlank() }
+            ?: (rcChat.sessionsState as? RcSessionsUiState.Ready)
+                ?.sessions
+                ?.firstOrNull { it.isMain }
+                ?.sessionId
+
+    /** Главный диалог ПК, если ПК привязан: стартовый экран Bunny открывает его сразу. */
+    val pairedPcMainDialogId: String?
+        get() = if (rc.state.bindings.isNotEmpty()) mainDialogId else null
+
+    /** Относится ли диалог к главному диалогу ПК. */
+    fun isMainDialogSession(sessionId: String?): Boolean =
+        sessionId != null && sessionId == mainDialogId
+
     /** Выбор моделей Bunny assistant и Task model из облачного config. */
     val models = ModelSettingsController(context.applicationContext, this, api)
 

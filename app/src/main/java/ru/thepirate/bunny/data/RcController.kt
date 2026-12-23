@@ -48,6 +48,12 @@ class RcController internal constructor(
         state = RcUiState()
     }
 
+    /** Однократная загрузка привязок для стартового экрана Bunny. */
+    fun ensureBindingsLoaded() {
+        if (state.loaded || state.loading || state.confirming) return
+        loadBindings()
+    }
+
     fun loadBindings() {
         if (owner.authState !is AuthUiState.LoggedIn) return
         loadJob?.cancel()

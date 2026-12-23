@@ -57,6 +57,7 @@ fun PcChatsScreen(
     val sessions = (sessionsState as? RcSessionsUiState.Ready)
         ?.sessions
         ?.distinctBy { it.sessionId }
+        ?.sortedWith(compareByDescending<RcPcSession> { it.isMain })
         .orEmpty()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -210,7 +211,6 @@ private fun SessionRow(
     modifier: Modifier = Modifier,
 ) {
     val details = buildList {
-        if (session.isMain) add(stringResource(R.string.rc_sessions_main_badge))
         if (session.running) add(stringResource(R.string.rc_sessions_running))
         session.updatedAtMs?.let { add(formatTimestamp(it)) }
     }.joinToString(" · ")
@@ -244,7 +244,11 @@ private fun SessionRow(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = session.title.ifBlank { stringResource(R.string.chat_untitled) },
+                    text = if (session.isMain) {
+                        stringResource(R.string.chat_main_title)
+                    } else {
+                        session.title.ifBlank { stringResource(R.string.chat_untitled) }
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

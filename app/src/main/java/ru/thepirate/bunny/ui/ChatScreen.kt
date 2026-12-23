@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,12 +19,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,18 +41,96 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.ChatController
 
+/** Вкладка Bunny: главный диалог ПК, а без ПК - облачный чат с явной подписью. */
 @Composable
 fun ChatScreen(controller: BunnyController) {
     when (controller.authState) {
-        AuthUiState.LoggedIn -> ConversationScreen(
-            chat = controller.chat,
+        AuthUiState.LoggedIn -> BunnyChatPane(controller)
+        else -> LoginPane(controller)
+    }
+}
+
+@Composable
+private fun BunnyChatPane(controller: BunnyController) {
+    val rcState = controller.rc.state
+    LaunchedEffect(Unit) { controller.rc.ensureBindingsLoaded() }
+    val mainId = controller.pairedPcMainDialogId
+    val bindingsChecked = rcState.loaded || rcState.error != null
+    when {
+        !bindingsChecked -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingState(text = stringResource(R.string.chat_checking_pc))
+        }
+
+        mainId != null -> ConversationScreen(
+            chat = controller.rcChat,
             loggedIn = true,
-            chatKey = ChatController.NEW_CHAT_KEY,
-            sessionId = null,
-            onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
+            chatKey = mainId,
+            sessionId = mainId,
+            onNewChat = null,
             onSessionExpired = {},
         )
-        else -> LoginPane(controller)
+
+        else -> CloudWithoutPcConversation(controller, rcState.error != null)
+    }
+}
+
+@Composable
+private fun CloudWithoutPcConversation(controller: BunnyController, checkFailed: Boolean) {
+    val message = when {
+        checkFailed -> stringResource(R.string.chat_off_pc_check_failed)
+        controller.rc.state.bindings.isEmpty() -> stringResource(R.string.chat_off_pc_no_pc)
+        else -> stringResource(R.string.chat_off_pc_no_main)
+    }
+    ConversationScreen(
+        chat = controller.chat,
+        loggedIn = true,
+        chatKey = ChatController.NEW_CHAT_KEY,
+        sessionId = null,
+        onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
+        onSessionExpired = {},
+        banner = { OffPcBanner(message) },
+    )
+}
+
+@Composable
+private fun OffPcBanner(message: String) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconBadge(
+                icon = ChatIcons.Monitor,
+                size = 34.dp,
+                iconSize = 17.dp,
+                background = MaterialTheme.colorScheme.tertiaryContainer,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.chat_off_pc_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

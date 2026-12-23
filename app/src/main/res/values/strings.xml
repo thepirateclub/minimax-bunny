@@ -33,6 +33,12 @@
     <string name="chat_load_more">Load more</string>
     <string name="chat_loading_more">Loading more…</string>
     <string name="chat_untitled">Untitled chat</string>
+    <string name="chat_main_title">Главный чат</string>
+    <string name="chat_checking_pc">Проверяем компьютер…</string>
+    <string name="chat_off_pc_title">Работа без ПК</string>
+    <string name="chat_off_pc_no_pc">Компьютер не подключён. Задачи выполняет облачный Bunny.</string>
+    <string name="chat_off_pc_no_main">Главный чат на компьютере ещё не найден. Задачи выполняет облачный Bunny.</string>
+    <string name="chat_off_pc_check_failed">Не удалось проверить подключение к компьютеру. Задачи выполняет облачный Bunny.</string>
     <string name="chats_title">Chats</string>
     <string name="chat_empty_title">Start a chat with Bunny</string>
     <string name="chat_waiting">Waiting for Bunny…</string>
