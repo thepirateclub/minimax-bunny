@@ -102,6 +102,9 @@ class BunnyController private constructor(context: Context) {
     fun isMainDialogSession(sessionId: String?): Boolean =
         sessionId != null && sessionId == mainDialogId
 
+    /** Первое знакомство: показывается один раз до прохождения или пропуска. */
+    val onboarding = OnboardingController.get(context.applicationContext)
+
     /** Выбор моделей Bunny assistant и Task model из облачного config. */
     val models = ModelSettingsController(context.applicationContext, this, api)
 

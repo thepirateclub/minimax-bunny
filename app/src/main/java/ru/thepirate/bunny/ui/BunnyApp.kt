@@ -119,6 +119,13 @@ fun BunnyApp() {
     val isTopLevel = topLevelItems.any { it.route == currentRoute }
     val context = LocalContext.current
     val controller = remember { BunnyController.get(context) }
+    if (!controller.onboarding.finished) {
+        OnboardingScreen(
+            onSkip = { controller.onboarding.skip() },
+            onStartWithExample = { controller.onboarding.completeWithExample() },
+        )
+        return
+    }
     val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
     val activeChat: ChatUiController? = when (currentRoute) {
         Routes.CHAT -> if (controller.pairedPcMainDialogId != null) controller.rcChat else controller.chat

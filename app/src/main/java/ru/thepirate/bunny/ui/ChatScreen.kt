@@ -38,6 +38,7 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.PcStatus
+import ru.thepirate.bunny.data.placeExamplePrompt
 
 /** Вкладка Bunny: главный диалог ПК, а без ПК - облачный чат с явной подписью. */
 @Composable
@@ -61,6 +62,16 @@ private fun BunnyChatPane(controller: BunnyController, onOpenRemoteControl: () -
         }
     }
     val bindingsSettled = controller.rc.state.loaded || controller.rc.state.error != null
+    val examplePrompt = stringResource(R.string.onboarding_example_prompt)
+    val targetReady = mainId != null || (bindingsSettled && status != PcStatus.Checking)
+    LaunchedEffect(targetReady, mainId) {
+        if (!targetReady || !controller.onboarding.takePendingExample()) return@LaunchedEffect
+        if (mainId != null) {
+            placeExamplePrompt(controller.rcChat, mainId, examplePrompt)
+        } else {
+            placeExamplePrompt(controller.chat, ChatController.NEW_CHAT_KEY, examplePrompt)
+        }
+    }
     when {
         !bindingsSettled -> CheckingPane(status)
 
