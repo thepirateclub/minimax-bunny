@@ -57,10 +57,7 @@ object Routes {
     const val REMOTE_CONTROL = "settings/remote_control"
     const val RC_SESSION = "settings/remote_control/session/{sessionId}"
     const val CHATS = "chat/list"
-    const val CHAT_SESSION = "chat/session/{sessionId}"
     const val ARG_SESSION_ID = "sessionId"
-
-    fun chatSession(sessionId: String): String = "chat/session/${Uri.encode(sessionId)}"
 
     fun rcSession(sessionId: String): String = "settings/remote_control/session/${Uri.encode(sessionId)}"
 }
@@ -68,7 +65,7 @@ object Routes {
 private data class TopLevelItem(val route: String, @param:StringRes val titleRes: Int)
 
 private val topLevelItems = listOf(
-    TopLevelItem(Routes.CHAT, R.string.nav_chat),
+    TopLevelItem(Routes.CHAT, R.string.nav_bunny),
     TopLevelItem(Routes.CHATS, R.string.chats_title),
     TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench),
     TopLevelItem(Routes.TASKS, R.string.nav_tasks),
@@ -77,7 +74,7 @@ private val topLevelItems = listOf(
 
 @StringRes
 private fun titleFor(route: String): Int = when (route) {
-    Routes.CHAT -> R.string.nav_chat
+    Routes.CHAT -> R.string.title_bunny
     Routes.CHATS -> R.string.chats_title
     Routes.WORKBENCH -> R.string.nav_workbench
     Routes.TASKS -> R.string.nav_tasks
@@ -101,7 +98,6 @@ fun BunnyApp() {
     val controller = remember { BunnyController.get(context) }
     val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
     val screenTitle = when (currentRoute) {
-        Routes.CHAT_SESSION -> controller.sessionTitle(sessionId) ?: stringResource(R.string.nav_chat)
         Routes.RC_SESSION -> controller.rcChat.sessionTitle(sessionId) ?: stringResource(R.string.chat_untitled)
         else -> stringResource(titleFor(currentRoute))
     }
@@ -186,9 +182,9 @@ fun BunnyApp() {
                     ChatScreen(controller = controller)
                 }
                 composable(Routes.CHATS) {
-                    ChatsListScreen(
+                    PcChatsScreen(
                         controller = controller,
-                        onOpenSession = { session -> navController.navigate(Routes.chatSession(session.sessionId)) },
+                        onOpenSession = { id -> navController.navigate(Routes.rcSession(id)) },
                         onSessionExpired = backToLogin,
                     )
                 }
@@ -209,29 +205,7 @@ fun BunnyApp() {
                 }
                 composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
                 composable(Routes.REMOTE_CONTROL) {
-                    RemoteControlScreen(
-                        controller = controller,
-                        onOpenSession = { id -> navController.navigate(Routes.rcSession(id)) },
-                    )
-                }
-                composable(
-                    route = Routes.CHAT_SESSION,
-                    arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
-                ) { entry ->
-                    val chatSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
-                    ConversationScreen(
-                        chat = controller.chat,
-                        loggedIn = controller.authState is AuthUiState.LoggedIn,
-                        chatKey = chatSessionId,
-                        sessionId = chatSessionId,
-                        onNewChat = {
-                            val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
-                            if (!popped) {
-                                navController.navigate(Routes.CHAT) { launchSingleTop = true }
-                            }
-                        },
-                        onSessionExpired = backToLogin,
-                    )
+                    RemoteControlScreen(controller = controller)
                 }
                 composable(
                     route = Routes.RC_SESSION,

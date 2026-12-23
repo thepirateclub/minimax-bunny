@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MiniMax Bunny</string>
-    <string name="nav_chat">Chat</string>
+    <string name="nav_bunny">Bunny 🥕</string>
+    <string name="title_bunny">Bunny</string>
     <string name="nav_workbench">Workbench</string>
     <string name="nav_tasks">Tasks</string>
     <string name="nav_settings">Settings</string>
@@ -82,7 +83,7 @@
     <string name="rc_checking">Checking…</string>
     <string name="rc_refresh">Refresh</string>
     <string name="rc_bound_title">PC connected</string>
-    <string name="rc_bound_hint">Pick a chat from the PC to continue it here.</string>
+    <string name="rc_bound_hint">PC is connected. Chats from the PC are in the Chats section.</string>
     <string name="rc_sessions_title">Chats on the PC</string>
     <string name="rc_sessions_title_count">Chats on the PC · %1$d</string>
     <string name="rc_sessions_empty">No chats on the PC yet.</string>

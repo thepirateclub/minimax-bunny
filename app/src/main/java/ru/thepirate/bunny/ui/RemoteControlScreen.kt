@@ -1,6 +1,5 @@
 package ru.thepirate.bunny.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -43,15 +41,12 @@ import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.RcCheckController
 import ru.thepirate.bunny.data.RcCheckFailure
 import ru.thepirate.bunny.data.RcCheckUiState
-import ru.thepirate.bunny.data.RcChatController
 import ru.thepirate.bunny.data.RcController
-import ru.thepirate.bunny.data.RcPcSession
-import ru.thepirate.bunny.data.RcSessionsUiState
 import ru.thepirate.bunny.data.RcUiState
 
-/** Привязка телефона к ПК по 4-значному коду Remote Control, проверка связи и диалоги ПК. */
+/** Связь телефона с ПК по 4-значному коду Remote Control и поиск главного диалога ПК. */
 @Composable
-fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> Unit) {
+fun RemoteControlScreen(controller: BunnyController) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
     if (!loggedIn) {
         Box(Modifier.fillMaxSize())
@@ -66,14 +61,10 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
     LaunchedEffect(state.bindings.size) {
         if (state.bindings.isNotEmpty()) {
             code = ""
+            // Список диалогов ПК нужен проверке главного диалога, но в разделе не показывается.
             rcChat.loadSessions()
         }
     }
-    val sessionsState = rcChat.sessionsState
-    val sessions = (sessionsState as? RcSessionsUiState.Ready)
-        ?.sessions
-        ?.distinctBy { it.sessionId }
-        .orEmpty()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -85,81 +76,6 @@ fun RemoteControlScreen(controller: BunnyController, onOpenSession: (String) -> 
         } else {
             item(key = "bound") { BoundSection(controller) }
             item(key = "main") { MainChatSection(rcCheck) }
-            item(key = "sessions-header") {
-                SessionsHeader(
-                    rcChat = rcChat,
-                    state = sessionsState,
-                    count = if (sessionsState is RcSessionsUiState.Ready) sessions.size else null,
-                )
-            }
-            when (sessionsState) {
-                RcSessionsUiState.Idle, RcSessionsUiState.Loading -> {
-                    item(key = "sessions-loading") { LoadingRow() }
-                }
-
-                is RcSessionsUiState.Failed -> {
-                    item(key = "sessions-failed") {
-                        Column(Modifier.padding(vertical = 8.dp)) {
-                            Text(
-                                text = errorText(sessionsState.error),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            TextButton(onClick = { rcChat.loadSessions() }) {
-                                Text(stringResource(R.string.chat_retry))
-                            }
-                        }
-                    }
-                }
-
-                is RcSessionsUiState.Ready -> {
-                    if (sessions.isEmpty()) {
-                        item(key = "sessions-empty") {
-                            Text(
-                                text = stringResource(R.string.rc_sessions_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
-                    }
-                    items(sessions, key = { it.sessionId }) { session ->
-                        SessionRow(
-                            session = session,
-                            onClick = { onOpenSession(session.sessionId) },
-                        )
-                        HorizontalDivider()
-                    }
-                    when {
-                        sessionsState.loadingMore -> {
-                            item(key = "sessions-more-loading") { LoadingMoreRow() }
-                        }
-
-                        sessionsState.moreError != null -> {
-                            item(key = "sessions-more-error") {
-                                Column(Modifier.padding(vertical = 8.dp)) {
-                                    Text(
-                                        text = errorText(sessionsState.moreError),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    TextButton(onClick = { rcChat.loadMoreSessions() }) {
-                                        Text(stringResource(R.string.chat_retry))
-                                    }
-                                }
-                            }
-                        }
-
-                        sessionsState.hasMore -> {
-                            item(key = "sessions-more") {
-                                TextButton(onClick = { rcChat.loadMoreSessions() }) {
-                                    Text(stringResource(R.string.chat_load_more))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -365,63 +281,6 @@ private fun failureText(failure: RcCheckFailure): String = when (failure) {
 }
 
 @Composable
-private fun SessionsHeader(rcChat: RcChatController, state: RcSessionsUiState, count: Int?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (count != null) {
-                stringResource(R.string.rc_sessions_title_count, count)
-            } else {
-                stringResource(R.string.rc_sessions_title)
-            },
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(
-            onClick = { rcChat.loadSessions() },
-            enabled = state !is RcSessionsUiState.Loading,
-        ) {
-            if (state is RcSessionsUiState.Loading) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.rc_checking))
-                }
-            } else {
-                Text(stringResource(R.string.rc_refresh))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SessionRow(
-    session: RcPcSession,
-    onClick: () -> Unit,
-) {
-    val details = buildList {
-        if (session.isMain) add(stringResource(R.string.rc_sessions_main_badge))
-        if (session.running) add(stringResource(R.string.rc_sessions_running))
-        session.updatedAtMs?.let { add(formatTimestamp(it)) }
-    }.joinToString(" · ")
-    ListItem(
-        headlineContent = {
-            Text(session.title.ifBlank { stringResource(R.string.chat_untitled) })
-        },
-        supportingContent = if (details.isNotBlank()) {
-            { Text(details) }
-        } else {
-            null
-        },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
 private fun LoadingRow() {
     Row(
         modifier = Modifier.padding(vertical = 8.dp),
@@ -430,17 +289,5 @@ private fun LoadingRow() {
         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.rc_checking), style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun LoadingMoreRow() {
-    Row(
-        modifier = Modifier.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.chat_loading_more), style = MaterialTheme.typography.bodySmall)
     }
 }
