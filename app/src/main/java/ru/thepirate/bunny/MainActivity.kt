@@ -41,10 +41,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun localizedContext(base: Context, language: UiLanguage): Context {
-        val config = Configuration(base.resources.configuration)
-        config.setLocale(language.locale)
-        config.setLocales(android.os.LocaleList(language.locale))
-        return base.createConfigurationContext(config)
-    }
+    private fun localizedContext(base: Context, language: UiLanguage): Context =
+        base.createConfigurationContext(localizedConfiguration(base.resources.configuration, language))
+}
+
+
+/**
+ * Чистая часть локализации контекста: конфигурация с локалью выбранного языка.
+ * Проверяется unit-тестом без устройства; сама проводка attachBaseContext
+ * остаётся Android-кодом и unit-тестом не покрывается.
+ */
+internal fun appliedLocales(language: UiLanguage): List<Locale> = listOf(language.locale)
+
+internal fun localizedConfiguration(base: Configuration, language: UiLanguage): Configuration {
+    val config = Configuration(base)
+    val locales = appliedLocales(language)
+    config.setLocale(locales.first())
+    config.setLocales(android.os.LocaleList(locales.first()))
+    return config
 }

@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -218,20 +219,40 @@ private fun LanguageRow(
             )
         }
         Spacer(Modifier.height(8.dp))
-        LanguageOption(
-            labelRes = R.string.settings_language_english,
-            descRes = R.string.settings_language_english_desc,
-            selected = current == UiLanguage.ENGLISH,
-            onClick = { onSelect(UiLanguage.ENGLISH) },
-        )
-        LanguageOption(
-            labelRes = R.string.settings_language_russian,
-            descRes = R.string.settings_language_russian_desc,
-            selected = current == UiLanguage.RUSSIAN,
-            onClick = { onSelect(UiLanguage.RUSSIAN) },
-        )
+        languageOptions(current).forEach { option ->
+            LanguageOption(
+                labelRes = option.labelRes,
+                descRes = option.descRes,
+                selected = option.selected,
+                onClick = { onSelect(option.language) },
+            )
+        }
     }
 }
+
+/** Чистое состояние переключателя языка: метки, описания и выбранность для обеих локалей. */
+internal data class LanguageOptionState(
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val descRes: Int,
+    val language: UiLanguage,
+    val selected: Boolean,
+)
+
+/** Опции переключателя языка в порядке English, русский; выбрана ровно одна. */
+internal fun languageOptions(current: UiLanguage): List<LanguageOptionState> = listOf(
+    LanguageOptionState(
+        labelRes = R.string.settings_language_english,
+        descRes = R.string.settings_language_english_desc,
+        language = UiLanguage.ENGLISH,
+        selected = current == UiLanguage.ENGLISH,
+    ),
+    LanguageOptionState(
+        labelRes = R.string.settings_language_russian,
+        descRes = R.string.settings_language_russian_desc,
+        language = UiLanguage.RUSSIAN,
+        selected = current == UiLanguage.RUSSIAN,
+    ),
+)
 
 @Composable
 private fun LanguageOption(

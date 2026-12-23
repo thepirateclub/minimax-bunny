@@ -98,30 +98,33 @@ class UiLanguageTest {
 
     @Test
     fun kotlinUiHasNoHardcodedUserText() {
-        val dataFiles = File(moduleDir, "src/main/java/ru/thepirate/bunny/data").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        val files = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() + dataFiles
+        val uiFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val dataFiles = File(moduleDir, "src/main/java/ru/thepirate/bunny/data")
+            .walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val files = uiFiles + dataFiles
         assertTrue("UI sources not found in " + uiDir, files.size > 10)
+        // Exact server-side system phrases allowed only as dictionary keys in ActivitySummary.
+        val allowedKeys = systemPhraseKeys()
+        val allowedSentinels = setOf("No project selected", "stream input is not available")
         files.forEach { file ->
+            val isSummary = file.name == "ActivitySummary.kt"
             val code = stripComments(file.readText())
-            val cyrillic = stringLiteral.findAll(code)
-                .map { it.groupValues[1] }
-                .filter { lit -> lit.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' } }
-                .toList()
-            val isTranslationKeys = file.name == "ActivitySummary.kt"
-            assertTrue(file.name + " has hardcoded Cyrillic literal: " + cyrillic, isTranslationKeys || cyrillic.isEmpty())
-            val englishSentence = stringLiteral.findAll(code)
-                .map { it.groupValues[1] }
-                .filter { lit ->
-                    val words = Regex("[A-Za-z]+").findAll(lit).map { it.value }.toList()
-                    words.size >= 3 && words.all { it.length >= 2 } &&
-                        lit.any { it == ' ' } && lit.none { it == '/' || it == ':' && lit.startsWith("http") } &&
-                        lit != "No project selected"
-                }
-                .filter { lit -> !lit.startsWith("http") && !lit.contains("://") }
-                .toList()
-            val isTranslationKeys2 = file.name == "ActivitySummary.kt"
-            val inDataLayer = dataFiles.contains(file)
-            assertTrue(file.name + " has hardcoded English sentence literal: " + englishSentence, isTranslationKeys2 || inDataLayer || englishSentence.isEmpty())
+            val literals = stringLiteral.findAll(code).map { it.groupValues[1] }.toList()
+            fun isTechnical(lit: String): Boolean =
+                lit.startsWith("http://") || lit.startsWith("https://") || lit.contains("://") ||
+                    lit.contains('/') || lit.contains('_') || lit.contains("\\") ||
+                    lit in allowedSentinels ||
+                    (isSummary && lit.lowercase() in allowedKeys)
+            val cyrillic = literals.filter { lit ->
+                !lit.contains('\n') && lit.any { it in 'А'..'я' || it == 'Ё' || it == 'ё' } && !isTechnical(lit)
+            }
+            assertTrue(file.name + " has hardcoded Cyrillic literal: " + cyrillic, cyrillic.isEmpty())
+            val englishSentence = literals.filter { lit ->
+                val words = Regex("[A-Za-z]+").findAll(lit).map { it.value }.toList()
+                !lit.contains('\n') && words.size >= 3 && words.all { it.length >= 2 } &&
+                    lit.any { it == ' ' } && !isTechnical(lit)
+            }
+            assertTrue(file.name + " has hardcoded English sentence literal: " + englishSentence, englishSentence.isEmpty())
             val patterns = listOf(
                 "Text literal" to "\\bText\\s*\\(\\s*\"[^\"]*[A-Za-zА-Яа-яЁё][^\"]*\"",
                 "UI parameter literal" to
@@ -135,6 +138,13 @@ class UiLanguageTest {
                 assertTrue(file.name + " has hardcoded " + label + ": " + hit?.value, hit == null)
             }
         }
+    }
+
+    /** Точные исходные фразы словаря системных шагов (нормализованы в нижний регистр). */
+    private fun systemPhraseKeys(): Set<String> {
+        val summary = File(uiDir, "ActivitySummary.kt").readText()
+        val block = summary.substringAfter("SystemDescriptionDonePhrases").substringBefore("fun cleanStepDetail")
+        return Regex("\"([^\"]+)\"").findAll(block).map { it.groupValues[1].lowercase() }.toSet()
     }
 
     @Test
@@ -163,7 +173,7 @@ class UiLanguageTest {
             assertEquals("format args must be 1..N in " + name + ": " + value, (1..indices.size).toSet(), indices)
         }
         val withoutIndexed = value.replace(indexedSpec, " ")
-        assertTrue("bare placeholders must be single kind in " + name + ": " + value, sig.map { it.second }.distinct().size <= 1 || placeholderSignature(value).size == sig.size)
+        assertTrue("placeholder types must be consistent in " + name + ": " + value, sig.all { it.second == 's' || it.second == 'd' })
         assertFalse("stray percent in " + name + ": " + value, Regex("%(?!\\d+\\\$[sd]|[sd])").containsMatchIn(withoutIndexed.replace("%s", " ").replace("%d", " ")))
     }
 

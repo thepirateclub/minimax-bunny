@@ -13,9 +13,9 @@ enum class UiLanguage(val tag: String, val locale: Locale) {
     ;
 
     companion object {
-        fun fromTag(tag: String?): UiLanguage = when (tag?.trim()?.lowercase()) {
-            RUSSIAN.tag -> RUSSIAN
-            else -> ENGLISH
+        fun fromTag(tag: String?): UiLanguage {
+            val language = tag?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')
+            return if (language == RUSSIAN.tag) RUSSIAN else ENGLISH
         }
     }
 }

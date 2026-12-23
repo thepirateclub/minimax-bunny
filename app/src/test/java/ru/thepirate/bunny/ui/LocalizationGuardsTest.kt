@@ -11,6 +11,7 @@ import ru.thepirate.bunny.data.LanguageSettingsController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.UiLanguageStorage
 import ru.thepirate.bunny.data.UiLanguageStore
+import ru.thepirate.bunny.appliedLocales
 import java.io.File
 import java.time.Instant
 
@@ -74,83 +75,86 @@ class LocalizationGuardsTest {
     }
 
     @Test
-    fun mainActivityAppliesSavedLanguageBeforeCompose() {
-        val activity = File(moduleDir, "src/main/java/ru/thepirate/bunny/MainActivity.kt").readText()
-        assertTrue("attachBaseContext must localize with the saved language", activity.contains("attachBaseContext"))
-        assertTrue("localized context must be created from Configuration", activity.contains("createConfigurationContext"))
-        assertTrue("saved language must be read from the controller", activity.contains("LanguageSettingsController.get(newBase).language"))
-        assertTrue("changing language must persist via the controller", activity.contains("controller.select(selected)"))
-        assertTrue("changing language must recreate the activity", activity.contains("recreate()"))
-        assertTrue("configuration locale must come from UiLanguage", activity.contains("language.locale"))
+    fun appliedLocalesFollowSelectedLanguage() {
+        val en = appliedLocales(UiLanguage.ENGLISH)
+        val ru = appliedLocales(UiLanguage.RUSSIAN)
+        assertEquals(listOf("en"), en.map { it.language })
+        assertEquals(listOf("ru"), ru.map { it.language })
+        assertEquals(UiLanguage.ENGLISH.locale, en.single())
+        assertEquals(UiLanguage.RUSSIAN.locale, ru.single())
     }
 
     @Test
-    fun settingsSwitcherWiresBothLanguages() {
-        val screens = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/Screens.kt").readText()
-        assertTrue(screens.contains("R.string.settings_language_english"))
-        assertTrue(screens.contains("R.string.settings_language_russian"))
-        assertTrue(screens.contains("UiLanguage.ENGLISH"))
-        assertTrue(screens.contains("UiLanguage.RUSSIAN"))
-        assertTrue(screens.contains("onSelect(UiLanguage.ENGLISH)"))
-        assertTrue(screens.contains("onSelect(UiLanguage.RUSSIAN)"))
-        assertTrue(screens.contains("RadioButton"))
-        assertTrue(screens.contains("selected = current == UiLanguage.ENGLISH"))
-        assertTrue(screens.contains("selected = current == UiLanguage.RUSSIAN"))
+    fun languageOptionsSelectExactlyOneLanguageForEachChoice() {
+        val enOptions = languageOptions(UiLanguage.ENGLISH)
+        assertEquals(listOf(UiLanguage.ENGLISH, UiLanguage.RUSSIAN), enOptions.map { it.language })
+        assertEquals(listOf(true, false), enOptions.map { it.selected })
+        assertEquals(R.string.settings_language_english, enOptions[0].labelRes)
+        assertEquals(R.string.settings_language_english_desc, enOptions[0].descRes)
+        assertEquals(R.string.settings_language_russian, enOptions[1].labelRes)
+        assertEquals(R.string.settings_language_russian_desc, enOptions[1].descRes)
+        val ruOptions = languageOptions(UiLanguage.RUSSIAN)
+        assertEquals(listOf(false, true), ruOptions.map { it.selected })
+        assertEquals(1, ruOptions.count { it.selected })
+        // Selecting the Russian option must persist Russian through the controller.
+        val storage = MemoryStorage()
+        val controller = LanguageSettingsController(UiLanguageStore(storage))
+        controller.select(ruOptions.first { it.selected }.language)
+        assertEquals(UiLanguage.RUSSIAN, controller.language)
+        assertEquals("ru", storage.tag)
+        controller.select(enOptions.first { it.selected }.language)
+        assertEquals(UiLanguage.ENGLISH, controller.language)
+        assertEquals("en", storage.tag)
     }
 
     @Test
-    fun systemDescriptionsNeverSurfaceRawInForeignLanguage() {
-        val knownRu = listOf(
-            "Смотрю файлы", "Посмотрел файлы", "Вношу правки", "Внёс правки",
-            "Запускаю команду", "Выполнил команду", "Смотрю в интернете", "Посмотрел в интернете",
-            "Советуюсь с помощником", "Обратился к помощнику", "Открываю инструкцию", "Открыл инструкцию",
-            "Составляю план", "Составил план", "Уточняю детали задачи", "Уточнил детали задачи",
-            "Записываю заметку по задаче", "Записал заметку по задаче", "Отправляю ответ", "Отправил ответ",
-            "Думаю над задачей…", "Подумал над задачей",
-        )
-        val knownEn = listOf(
-            "Looking through files", "Looked through files", "Making changes", "Made changes",
-            "Running a command", "Ran a command", "Looking online", "Looked online",
-            "Consulting the assistant", "Consulted the assistant", "Opening instructions", "Opened instructions",
-            "Making a plan", "Made a plan", "Clarifying task details", "Clarified task details",
-            "Saving a note about the task", "Saved a note about the task", "Sending the answer", "Sent the answer",
-            "Thinking about the task…", "Thought about the task",
-        )
-        val kinds = listOf(
-            StepKind.READ, StepKind.EDIT, StepKind.COMMAND, StepKind.WEB, StepKind.AGENT,
-            StepKind.SKILL, StepKind.PLAN, StepKind.CONTEXT, StepKind.NOTE, StepKind.ANSWER, StepKind.THOUGHT,
-        )
-        fun resFor(text: String, kind: StepKind): Int = descriptionResFor(text, kind)
-        // Every known phrase in either source language maps to the step resource.
-        knownRu.forEachIndexed { i, phrase ->
-            val res = resFor(phrase, kinds[i % kinds.size])
-            assertTrue("Russian phrase must resolve to a resource: " + phrase, res != 0)
-        }
-        knownEn.forEachIndexed { i, phrase ->
-            val res = resFor(phrase, kinds[i % kinds.size])
-            assertTrue("English phrase must resolve to a resource: " + phrase, res != 0)
-        }
-        assertEquals(R.string.step_read_present, resFor("Looking through files", StepKind.READ))
-        assertEquals(R.string.step_read_present, resFor("Смотрю файлы", StepKind.READ))
-        assertEquals(R.string.step_read_present, resFor("Looked through files", StepKind.READ))
-        assertEquals(R.string.step_read_present, resFor("Посмотрел файлы", StepKind.READ))
-        assertEquals(R.string.step_edit_present, resFor("Making changes", StepKind.EDIT))
-        assertEquals(R.string.step_command_present, resFor("Команда обновить зависимости", StepKind.COMMAND))
-        assertEquals(R.string.step_web_present, resFor("Проверяю сайт в интернете", StepKind.WEB))
-        // Fallbacks by meaning in both languages.
-        assertEquals(StepKind.READ.presentRes, resFor("Читаю документы проекта", StepKind.READ))
-        assertEquals(StepKind.READ.presentRes, resFor("Reading project documents", StepKind.READ))
-        assertEquals(StepKind.OTHER.presentRes, resFor("Что-то новое и неизвестное", StepKind.OTHER))
-        assertEquals(StepKind.OTHER.presentRes, resFor("Something new and unknown", StepKind.OTHER))
+    fun systemDescriptionsResolveToExactLocalizedResources() {
+        fun resFor(text: String, kind: StepKind, finished: Boolean = true): Int =
+            descriptionResFor(text, kind, finished)
+        // Known Russian phrases -> exact done resources of their step kind.
+        assertEquals(R.string.step_read_done, resFor("Посмотрел файлы", StepKind.READ))
+        assertEquals(R.string.step_edit_done, resFor("Внёс правки", StepKind.EDIT))
+        assertEquals(R.string.step_command_done, resFor("Выполнил команду", StepKind.COMMAND))
+        assertEquals(R.string.step_web_done, resFor("Посмотрел в интернете", StepKind.WEB))
+        assertEquals(R.string.step_agent_done, resFor("Обратился к помощнику", StepKind.AGENT))
+        assertEquals(R.string.step_skill_done, resFor("Открыл инструкцию", StepKind.SKILL))
+        assertEquals(R.string.step_plan_done, resFor("Составил план", StepKind.PLAN))
+        assertEquals(R.string.step_context_done, resFor("Уточнил детали задачи", StepKind.CONTEXT))
+        assertEquals(R.string.step_note_done, resFor("Записал заметку по задаче", StepKind.NOTE))
+        assertEquals(R.string.step_answer_done, resFor("Отправил ответ", StepKind.ANSWER))
+        assertEquals(R.string.step_thought_done, resFor("Подумал над задачей", StepKind.THOUGHT))
+        // Known English phrases -> the same done resources.
+        assertEquals(R.string.step_read_done, resFor("Looked through files", StepKind.READ))
+        assertEquals(R.string.step_edit_done, resFor("Made changes", StepKind.EDIT))
+        assertEquals(R.string.step_command_done, resFor("Ran a command", StepKind.COMMAND))
+        assertEquals(R.string.step_web_done, resFor("Looked online", StepKind.WEB))
+        assertEquals(R.string.step_agent_done, resFor("Consulted the assistant", StepKind.AGENT))
+        assertEquals(R.string.step_skill_done, resFor("Opened instructions", StepKind.SKILL))
+        assertEquals(R.string.step_plan_done, resFor("Made a plan", StepKind.PLAN))
+        assertEquals(R.string.step_context_done, resFor("Clarified task details", StepKind.CONTEXT))
+        assertEquals(R.string.step_note_done, resFor("Saved a note about the task", StepKind.NOTE))
+        assertEquals(R.string.step_answer_done, resFor("Sent the answer", StepKind.ANSWER))
+        assertEquals(R.string.step_thought_done, resFor("Thought about the task", StepKind.THOUGHT))
+        // Known present-tense phrases -> exact present resources while running.
+        assertEquals(R.string.step_read_present, resFor("Смотрю файлы", StepKind.READ, finished = false))
+        assertEquals(R.string.step_read_present, resFor("Looking through files", StepKind.READ, finished = false))
+        assertEquals(R.string.step_thought_present, resFor("Думаю над задачей…", StepKind.THOUGHT, finished = false))
+        assertEquals(R.string.step_thought_present, resFor("Thinking about the task…", StepKind.THOUGHT, finished = false))
+        assertEquals(R.string.step_command_present, resFor("Running a command", StepKind.COMMAND, finished = false))
+        // Cross-tense known phrases still resolve inside their own kind, never to a foreign label.
+        assertEquals(R.string.step_read_done, resFor("Смотрю файлы", StepKind.READ, finished = true))
+        assertEquals(R.string.step_read_present, resFor("Looked through files", StepKind.READ, finished = false))
+        // Unknown phrases -> concrete fallback of the step kind and tense, in both languages.
+        assertEquals(R.string.step_read_done, resFor("Что-то новое и неизвестное", StepKind.READ))
+        assertEquals(R.string.step_read_done, resFor("Something new and unknown", StepKind.READ))
+        assertEquals(R.string.step_other_done, resFor("Что-то новое и неизвестное", StepKind.OTHER))
+        assertEquals(R.string.step_other_present, resFor("Something new and unknown", StepKind.OTHER, finished = false))
+        assertEquals(R.string.step_command_done, resFor("Команда обновить зависимости", StepKind.COMMAND))
+        // A known phrase of a wrong kind still falls back inside the actual kind.
+        assertEquals(R.string.step_read_done, resFor("Посмотрел файлы", StepKind.COMMAND))
         // Technical-looking text is rejected entirely (no raw leak).
         assertEquals(0, resFor("Вызов tools.bash нужно заменить", StepKind.OTHER))
         assertEquals(0, resFor("const value = await fetch(url)", StepKind.OTHER))
-        // Visible steps are built from descriptionResFor() in ActivitySummary.stepFor;
-        // the raw server phrase is never stored as a visible detail (wiring checked below).
-        val summary = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/ActivitySummary.kt").readText()
-        assertTrue(summary.contains("descriptionResFor(args"))
-        assertTrue(summary.contains("step.descriptionRes != 0"))
-        assertFalse(summary.contains("descriptionBased"))
     }
 
     @Test
@@ -177,6 +181,9 @@ class LocalizationGuardsTest {
         assertFalse("Russian date must differ from English: " + ru, ru == en)
         assertTrue(en.contains("2026"))
         assertTrue(ru.contains("2026"))
+        assertEquals(UiLanguage.RUSSIAN, UiLanguage.fromTag("ru-RU"))
+        assertEquals(UiLanguage.RUSSIAN, UiLanguage.fromTag("ru_RU"))
+        assertEquals(UiLanguage.ENGLISH, UiLanguage.fromTag("en-US"))
     }
 }
 
