@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.PcStatus
 
 private data class SettingsItem(
     val titleRes: Int,
@@ -36,6 +37,7 @@ private data class SettingsItem(
     val route: String,
     val subtitle: String? = null,
     val subtitleRes: Int? = null,
+    val status: PcStatus? = null,
     val colorIcon: Boolean = false,
 )
 
@@ -55,7 +57,10 @@ fun EmptyScreen(icon: ImageVector, titleRes: Int, messageRes: Int) {
 @Composable
 fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
     LaunchedEffect(Unit) {
-        if (controller.authState is AuthUiState.LoggedIn) controller.models.ensureLoaded()
+        if (controller.authState is AuthUiState.LoggedIn) {
+            controller.models.ensureLoaded()
+            controller.rc.ensureBindingsLoaded()
+        }
     }
     val models = controller.models.state
     // В списке только настройки с готовой функцией. Model mode, Schedule task
@@ -88,7 +93,7 @@ fun SettingsScreen(controller: BunnyController, onOpen: (String) -> Unit) {
                     titleRes = R.string.settings_remote_control,
                     icon = ChatIcons.Link,
                     route = Routes.REMOTE_CONTROL,
-                    subtitleRes = R.string.settings_remote_control_subtitle,
+                    status = controller.pcStatus,
                 ),
             ),
         ),
@@ -141,16 +146,22 @@ private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
-            val subtitle = item.subtitle ?: item.subtitleRes?.let { stringResource(it) }
-            if (subtitle != null) {
+            val status = item.status
+            if (status != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                PcStatusInline(status = status)
+            } else {
+                val subtitle = item.subtitle ?: item.subtitleRes?.let { stringResource(it) }
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Icon(

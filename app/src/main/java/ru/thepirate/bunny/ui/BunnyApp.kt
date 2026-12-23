@@ -244,11 +244,18 @@ fun BunnyApp() {
                                 },
                                 label = "screenTitle",
                             ) { title ->
-                                Text(
-                                    text = title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Column {
+                                    Text(
+                                        text = title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (currentRoute == Routes.CHAT &&
+                                        controller.authState is AuthUiState.LoggedIn
+                                    ) {
+                                        PcStatusInline(status = controller.pcStatus)
+                                    }
+                                }
                             }
                         },
                         navigationIcon = {
@@ -297,12 +304,16 @@ fun BunnyApp() {
                 },
             ) {
                 composable(Routes.CHAT) {
-                    ChatScreen(controller = controller)
+                    ChatScreen(
+                        controller = controller,
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                    )
                 }
                 composable(Routes.CHATS) {
                     PcChatsScreen(
                         controller = controller,
                         onOpenSession = { id -> navController.navigate(Routes.rcSession(id)) },
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
                         onSessionExpired = backToLogin,
                     )
                 }

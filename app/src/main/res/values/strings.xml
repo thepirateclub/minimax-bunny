@@ -34,11 +34,6 @@
     <string name="chat_loading_more">Loading more…</string>
     <string name="chat_untitled">Untitled chat</string>
     <string name="chat_main_title">Главный чат</string>
-    <string name="chat_checking_pc">Проверяем компьютер…</string>
-    <string name="chat_off_pc_title">Работа без ПК</string>
-    <string name="chat_off_pc_no_pc">Компьютер не подключён. Задачи выполняет облачный Bunny. Подключите компьютер в настройках Remote control (PC).</string>
-    <string name="chat_off_pc_no_main">Главный чат на компьютере ещё не найден. Задачи выполняет облачный Bunny. Настройте его в разделе Remote control (PC).</string>
-    <string name="chat_off_pc_check_failed">Не удалось проверить подключение к компьютеру. Задачи выполняет облачный Bunny. Откройте Remote control (PC) в настройках и повторите проверку.</string>
     <string name="chats_title">Chats</string>
     <string name="chat_empty_title">Start a chat with Bunny</string>
     <string name="chat_waiting">Waiting for Bunny…</string>
@@ -118,8 +113,6 @@
     <string name="rc_connect">Connect</string>
     <string name="rc_checking">Checking…</string>
     <string name="rc_refresh">Refresh</string>
-    <string name="rc_bound_title">PC connected</string>
-    <string name="rc_bound_hint">PC is connected. Chats from the PC are in the Chats section.</string>
     <string name="rc_sessions_title">Chats on the PC</string>
     <string name="rc_sessions_title_count">Chats on the PC · %1$d</string>
     <string name="rc_sessions_empty">No chats on the PC yet.</string>
@@ -140,14 +133,8 @@
     <string name="rc_wizard_target_chat">the PC chat</string>
     <string name="rc_wizard_retry">Попробовать снова</string>
     <string name="rc_wizard_start">Start connection</string>
-    <string name="rc_wizard_pc_offline_hint">Компьютер сейчас выключен. Включите компьютер и приложение на нём.</string>
-    <string name="rc_wizard_pc_loading">Loading the connected PC…</string>
-    <string name="rc_wizard_pc_load_failed">Не удалось проверить компьютер. %1$s</string>
     <string name="rc_wizard_sessions_failed">Не удалось загрузить диалоги с компьютера. %1$s</string>
     <string name="rc_wizard_success_title">Всё готово</string>
-    <string name="rc_wizard_success_message">Телефон подключён к компьютеру, главный чат готов.</string>
-    <string name="rc_wizard_pc_caption_online">Телефон подключён к этому компьютеру. Главный чат на связи.</string>
-    <string name="rc_wizard_pc_caption_offline">Телефон привязан к этому компьютеру, но компьютер сейчас выключен. Включите его, чтобы пользоваться главным чатом.</string>
     <string name="rc_main_error_notarget">На компьютере нет диалогов, куда отправить проверку. Откройте любой диалог на компьютере и повторите попытку.</string>
     <string name="rc_main_error_timeout">Проверка не дождалась ответа Bunny. Убедитесь, что компьютер включён и приложение на нём работает, затем повторите попытку.</string>
     <string name="rc_main_error_nocode">В ответе Bunny нет кода проверки. Дождитесь, пока Bunny закончит ответ, и повторите попытку.</string>
@@ -157,9 +144,21 @@
     <string name="rc_check_message">Это проверка связи из приложения MiniMax Bunny. Код проверки: %1$s. Ответь одним сообщением и не задавай встречных вопросов. Напиши в ответе этот код и служебный номер этого диалога.</string>
     <string name="nav_menu_open">Open menu</string>
     <string name="rc_pc_name">Компьютер</string>
-    <string name="rc_device_online">На связи</string>
-    <string name="rc_device_offline">Не в сети</string>
-    <string name="rc_status_unknown">Статус неизвестен</string>
+
+    <string name="pc_status_not_paired_label">Компьютер не подключён</string>
+    <string name="pc_status_not_paired_text">Телефон ещё не привязан к компьютеру. Подключите компьютер, чтобы задачи выполнялись на нём.</string>
+    <string name="pc_status_checking_label">Проверяем компьютер…</string>
+    <string name="pc_status_checking_text">Смотрим, отвечает ли компьютер и готов ли главный чат.</string>
+    <string name="pc_status_connected_label">Компьютер на связи</string>
+    <string name="pc_status_connected_text">Главный чат готов: задачи с телефона выполняются на компьютере.</string>
+    <string name="pc_status_offline_label">Компьютер выключен</string>
+    <string name="pc_status_offline_text">Телефон привязан к компьютеру, но компьютер сейчас выключен или недоступен. Включите компьютер и приложение на нём.</string>
+    <string name="pc_status_no_main_label">Главный чат не найден</string>
+    <string name="pc_status_no_main_text">Компьютер на связи, но главный чат ещё не подключён. Откройте Remote control (PC) и подключите главный чат.</string>
+    <string name="pc_status_unknown_label">Статус неизвестен</string>
+    <string name="pc_status_unknown_text">Не удалось проверить компьютер. Проверьте интернет на телефоне и повторите проверку.</string>
+    <string name="pc_status_action_open">Открыть Remote control (PC)</string>
+    <string name="pc_status_action_retry">Проверить снова</string>
 
     <string name="models_sign_in_required">Sign in to load models.</string>
     <string name="models_empty">No models yet</string>
@@ -175,7 +174,6 @@
     <string name="settings_section_interface">Interface</string>
     <string name="settings_model_mode_subtitle">How Bunny picks a model</string>
     <string name="settings_schedule_task_subtitle">Planned tasks</string>
-    <string name="settings_remote_control_subtitle">Pair a PC and connect the main chat</string>
     <string name="settings_icon_check">Icon check</string>
     <string name="settings_icon_check_subtitle">All icons and states at real sizes</string>
 

@@ -82,6 +82,22 @@ class BunnyController private constructor(context: Context) {
     val pairedPcMainDialogId: String?
         get() = if (rc.state.bindings.isNotEmpty()) mainDialogId else null
 
+    /** Единый честный статус ПК по уже полученным состояниям: без новых флагов и опроса. */
+    val pcStatus: PcStatus
+        get() = resolvePcStatus(rc.state, rcCheck.state, rcChat.sessionsState)
+
+    /** Ручная повторная проверка статуса существующими запросами, без фонового опроса. */
+    fun retryPcStatus() {
+        val bindings = rc.state
+        val online = bindings.selectedBinding()?.online
+        when {
+            bindings.error != null || online != true -> rc.loadBindings()
+            rcCheck.state is RcCheckUiState.Failed -> rcCheck.retry()
+            rcChat.sessionsState is RcSessionsUiState.Failed -> rcChat.loadSessions()
+            else -> rc.loadBindings()
+        }
+    }
+
     /** Относится ли диалог к главному диалогу ПК. */
     fun isMainDialogSession(sessionId: String?): Boolean =
         sessionId != null && sessionId == mainDialogId

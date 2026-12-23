@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.PcStatus
 import ru.thepirate.bunny.data.RcChatController
 import ru.thepirate.bunny.data.RcPcSession
 import ru.thepirate.bunny.data.RcSessionsUiState
@@ -41,6 +42,7 @@ import ru.thepirate.bunny.data.RcSessionsUiState
 fun PcChatsScreen(
     controller: BunnyController,
     onOpenSession: (String) -> Unit,
+    onOpenRemoteControl: () -> Unit,
     onSessionExpired: () -> Unit,
 ) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
@@ -52,7 +54,19 @@ fun PcChatsScreen(
         return
     }
     val rcChat = controller.rcChat
-    LaunchedEffect(Unit) { rcChat.loadSessions() }
+    val rc = controller.rc
+    LaunchedEffect(Unit) {
+        rc.ensureBindingsLoaded()
+        rcChat.loadSessions()
+    }
+    val status = controller.pcStatus
+    val onStatusAction: (PcStatusAction) -> Unit = { action ->
+        when (action) {
+            PcStatusAction.OpenRemoteControl -> onOpenRemoteControl()
+            PcStatusAction.Retry -> controller.retryPcStatus()
+            PcStatusAction.None -> Unit
+        }
+    }
     val sessionsState = rcChat.sessionsState
     val sessions = (sessionsState as? RcSessionsUiState.Ready)
         ?.sessions
@@ -71,20 +85,27 @@ fun PcChatsScreen(
                 count = if (sessionsState is RcSessionsUiState.Ready) sessions.size else null,
             )
         }
+        item(key = "pc-status") {
+            PcStatusCard(status = status, onAction = onStatusAction)
+        }
         when (sessionsState) {
             RcSessionsUiState.Idle, RcSessionsUiState.Loading -> {
-                item(key = "sessions-loading") {
-                    LoadingState(text = stringResource(R.string.chats_loading))
+                if (status != PcStatus.Checking) {
+                    item(key = "sessions-loading") {
+                        LoadingState(text = stringResource(R.string.chats_loading))
+                    }
                 }
             }
 
             is RcSessionsUiState.Failed -> {
-                item(key = "sessions-failed") {
-                    ErrorState(
-                        message = errorText(sessionsState.error),
-                        retryLabel = stringResource(R.string.chat_retry),
-                        onRetry = { rcChat.loadSessions() },
-                    )
+                if (status == PcStatus.Connected) {
+                    item(key = "sessions-failed") {
+                        ErrorState(
+                            message = errorText(sessionsState.error),
+                            retryLabel = stringResource(R.string.chat_retry),
+                            onRetry = { rcChat.loadSessions() },
+                        )
+                    }
                 }
             }
 

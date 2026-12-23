@@ -37,15 +37,15 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.PcStatus
 import ru.thepirate.bunny.data.RcCheckController
 import ru.thepirate.bunny.data.RcCheckFailure
 import ru.thepirate.bunny.data.RcCheckStage
 import ru.thepirate.bunny.data.RcCheckUiState
 import ru.thepirate.bunny.data.RcController
-import ru.thepirate.bunny.data.RcDeviceBinding
 import ru.thepirate.bunny.data.RcSessionsUiState
 import ru.thepirate.bunny.data.RcUiState
-import ru.thepirate.bunny.data.UiError
+import ru.thepirate.bunny.data.selectedBinding
 import ru.thepirate.bunny.data.stage
 
 /** Связь телефона с ПК по 4-значному коду Remote Control и мастер подключения главного чата. */
@@ -60,7 +60,15 @@ fun RemoteControlScreen(controller: BunnyController) {
     val rcChat = controller.rcChat
     val rcCheck = controller.rcCheck
     val state = rc.state
+    val status = controller.pcStatus
     val confirmed = rcCheck.state is RcCheckUiState.Confirmed
+    val onStatusAction: (PcStatusAction) -> Unit = { action ->
+        when (action) {
+            PcStatusAction.Retry -> controller.retryPcStatus()
+            PcStatusAction.OpenRemoteControl -> rc.loadBindings()
+            PcStatusAction.None -> Unit
+        }
+    }
     var code by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { rc.loadBindings() }
     LaunchedEffect(confirmed, state.bindings.size) {
@@ -70,32 +78,32 @@ fun RemoteControlScreen(controller: BunnyController) {
             if (!confirmed) rcChat.loadSessions()
         }
     }
-    val pc = selectedBinding(state.bindings)
-    val loadError = state.error
+    val pc = state.selectedBinding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
         when {
-            confirmed && pc != null -> {
-                item(key = "wizard-done") { ConnectedPcScreen(pc) }
-            }
-            confirmed && loadError != null -> {
-                item(key = "pc-error") { PcLoadError(loadError) { rc.loadBindings() } }
-            }
-            confirmed && (state.loading || !state.loaded) -> {
-                item(key = "pc-loading") {
-                    LoadingRow(stringResource(R.string.rc_wizard_pc_loading))
-                }
-            }
+            // Нет привязок: форма кода доступна всегда, даже если загрузка привязок
+            // не удалась; статус и повторная проверка при этом остаются на карточке.
             state.bindings.isEmpty() -> {
                 item(key = "pairing") {
-                    PairingSection(rc, state, code) { value -> code = value }
+                    PairingSection(rc, state, status, onStatusAction, code) { value -> code = value }
+                }
+            }
+            confirmed && pc != null -> {
+                item(key = "wizard-done") {
+                    ConnectedPcScreen(status = status, onAction = onStatusAction)
                 }
             }
             else -> {
                 item(key = "wizard") {
-                    MainChatWizard(check = rcCheck, sessionsState = rcChat.sessionsState, pc = pc)
+                    MainChatWizard(
+                        check = rcCheck,
+                        sessionsState = rcChat.sessionsState,
+                        status = status,
+                        onStatusAction = onStatusAction,
+                    )
                 }
             }
         }
@@ -106,10 +114,14 @@ fun RemoteControlScreen(controller: BunnyController) {
 private fun PairingSection(
     rc: RcController,
     state: RcUiState,
+    status: PcStatus,
+    onStatusAction: (PcStatusAction) -> Unit,
     code: String,
     onCodeChange: (String) -> Unit,
 ) {
     Column {
+        PcStatusCard(status = status, onAction = retryAction(status, onStatusAction))
+        Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.rc_title), style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
         Text(
@@ -171,7 +183,8 @@ private fun PairingSection(
 private fun MainChatWizard(
     check: RcCheckController,
     sessionsState: RcSessionsUiState,
-    pc: RcDeviceBinding?,
+    status: PcStatus,
+    onStatusAction: (PcStatusAction) -> Unit,
 ) {
     val state = check.state
     val connectionStep = connectionStep(state, sessionsState)
@@ -184,25 +197,12 @@ private fun MainChatWizard(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (pc != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.rc_pc_name),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.width(12.dp))
-                PcStatusLine(pc)
-            }
-            if (pc.online == false) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.rc_wizard_pc_offline_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
+        Spacer(Modifier.height(12.dp))
+        PcStatusCard(
+            status = status,
+            subject = stringResource(R.string.rc_pc_name),
+            onAction = retryAction(status, onStatusAction),
+        )
         Spacer(Modifier.height(16.dp))
         StepRow(1, stringResource(R.string.rc_wizard_step_connection_title), connectionStep)
         Spacer(Modifier.height(12.dp))
@@ -243,99 +243,34 @@ private fun MainChatWizard(
 }
 
 @Composable
-private fun ConnectedPcScreen(pc: RcDeviceBinding) {
+private fun ConnectedPcScreen(status: PcStatus, onAction: (PcStatusAction) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon = ChatIcons.Check, size = 34.dp, iconSize = 18.dp)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.rc_wizard_success_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.rc_wizard_success_message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(20.dp))
-        BunnyCard(modifier = Modifier.fillMaxWidth()) {
+        if (status == PcStatus.Connected) {
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(
-                    icon = ChatIcons.Monitor,
-                    size = 42.dp,
-                    iconSize = 20.dp,
+                IconBadge(icon = ChatIcons.Check, size = 34.dp, iconSize = 18.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.rc_wizard_success_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.rc_pc_name),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    PcStatusLine(pc)
-                }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = when (pc.online) {
-                    false -> stringResource(R.string.rc_wizard_pc_caption_offline)
-                    else -> stringResource(R.string.rc_wizard_pc_caption_online)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(12.dp))
         }
-    }
-}
-
-@Composable
-private fun PcStatusLine(pc: RcDeviceBinding) {
-    val online = pc.online
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(
-                    color = when (online) {
-                        true -> MaterialTheme.colorScheme.primary
-                        false -> MaterialTheme.colorScheme.error
-                        null -> MaterialTheme.colorScheme.outline
-                    },
-                    shape = CircleShape,
-                ),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = when (online) {
-                true -> stringResource(R.string.rc_device_online)
-                false -> stringResource(R.string.rc_device_offline)
-                null -> stringResource(R.string.rc_status_unknown)
-            },
-            style = MaterialTheme.typography.bodyMedium,
+        PcStatusCard(
+            status = status,
+            subject = stringResource(R.string.rc_pc_name),
+            onAction = onAction,
         )
     }
 }
 
-@Composable
-private fun PcLoadError(error: UiError, onRetry: () -> Unit) {
-    Column(modifier = Modifier.padding(top = 12.dp)) {
-        Text(
-            text = stringResource(R.string.rc_wizard_pc_load_failed, errorText(error)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        Spacer(Modifier.height(8.dp))
-        BunnyButton(
-            text = stringResource(R.string.rc_wizard_retry),
-            onClick = onRetry,
-            icon = ChatIcons.Refresh,
-        )
-    }
-}
+private fun retryAction(
+    status: PcStatus,
+    onStatusAction: (PcStatusAction) -> Unit,
+): ((PcStatusAction) -> Unit)? =
+    if (pcStatusAction(status) == PcStatusAction.Retry) onStatusAction else null
 
 private enum class StepStatus { Pending, Active, Done, Failed }
 
@@ -481,9 +416,6 @@ private fun failureText(failure: RcCheckFailure): String = when (failure) {
     is RcCheckFailure.Ui -> errorText(failure.error)
     is RcCheckFailure.Verify -> errorText(failure.error)
 }
-
-private fun selectedBinding(bindings: List<RcDeviceBinding>): RcDeviceBinding? =
-    bindings.firstOrNull { it.online == true } ?: bindings.firstOrNull()
 
 @Composable
 private fun LoadingRow(text: String = stringResource(R.string.rc_checking)) {
