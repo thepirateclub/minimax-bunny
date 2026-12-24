@@ -1,6 +1,7 @@
 package ru.thepirate.bunny.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +19,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.thepirate.bunny.data.ReplyStats
+import kotlin.math.max
+import kotlin.math.min
 
 private val GameRoundSaver = listSaver<GameRound, Int>(
     save = { round ->
@@ -70,6 +75,29 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
 /** Предел высоты карточки игры в dp: на коротком экране карточка прокручивается и помещается над полем ввода. */
 internal fun gameCardMaxHeightDp(screenHeightDp: Int): Int = (screenHeightDp - 240).coerceAtLeast(260)
 
+private const val PAD_GAP_DP = 6f
+private const val PAD_CROSS_HEIGHT_DP = 92f
+private const val PAD_ROW_HEIGHT_DP = 44f
+private const val BOARD_TOP_MARGIN_DP = 6f
+private const val MIN_BOARD_WIDTH_FRACTION = 0.6f
+
+/**
+ * Короткая ли карточка для блока стрелок: если поле и блок крестом (92 dp) не помещаются
+ * в доступную высоту, стрелки встают в один ряд (44 dp), и после прокрутки видны и всё поле, и все четыре кнопки.
+ */
+internal fun gamePadCompact(availableHeightDp: Float, boardWidthDp: Float): Boolean =
+    availableHeightDp < gameBoardHeightDp(boardWidthDp) + PAD_GAP_DP + PAD_CROSS_HEIGHT_DP
+
+/**
+ * Ширина поля в dp. Не шире карточки; а когда стрелки стоят в ряд, ещё и не шире, чем нужно, чтобы после
+ * прокрутки карточки до низа поле целиком было над кнопками. Ниже 60 % ширины карточки поле не сжимается.
+ */
+internal fun gameBoardWidthDp(availableHeightDp: Float, cardWidthDp: Float, padCompact: Boolean): Float {
+    if (!padCompact) return cardWidthDp
+    val budget = availableHeightDp - PAD_GAP_DP - PAD_ROW_HEIGHT_DP - BOARD_TOP_MARGIN_DP
+    return min(cardWidthDp, max(gameBoardWidthForHeightDp(budget), cardWidthDp * MIN_BOARD_WIDTH_FRACTION))
+}
+
 /** Идёт ли время раунда: на открытом окне правил и после победы таймер стоит. */
 internal fun gameTimerTicks(playing: Boolean, won: Boolean, rulesOpen: Boolean): Boolean =
     playing && !won && !rulesOpen
@@ -102,11 +130,10 @@ internal fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier, seed: Long
             stats.recordBest(round.best)
             return@LaunchedEffect
         }
+        // Ключ эффекта содержит rulesOpen, поэтому при открытии и закрытии окна эффект перезапускается.
         while (gameTimerTicks(round.playing, round.won, rulesOpenNow)) {
             delay(1000)
-            if (gameTimerTicks(round.playing, round.won, rulesOpenNow)) {
-                round = GameRules.tick(round)
-            }
+            round = GameRules.tick(round)
         }
     }
     val latestRound by rememberUpdatedState(round)
@@ -125,23 +152,31 @@ internal fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier, seed: Long
     val move: (GameDir) -> Unit = { dir ->
         if (round.playing) round = GameRules.move(round, dir)
     }
-    val maxHeight = gameCardMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp
+    val heightCap = gameCardMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = maxHeight)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        GameContent(
-            round = round,
-            onMove = move,
-            onClose = closeAndSave,
-            onAgain = { round = GameRules.restart(round, seed = System.nanoTime()) },
-            modifier = Modifier.fillMaxWidth(),
-            rulesOpen = rulesOpen,
-            onRulesOpenChange = { rulesOpen = it },
-        )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Доступная высота карточки: не больше предела и не больше места, которое дал чат.
+        val available = if (maxHeight < heightCap) maxHeight else heightCap
+        val padCompact = gamePadCompact(available.value, maxWidth.value)
+        val boardWidth = gameBoardWidthDp(available.value, maxWidth.value, padCompact).dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = available)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            GameContent(
+                round = round,
+                onMove = move,
+                onClose = closeAndSave,
+                onAgain = { round = GameRules.restart(round, seed = System.nanoTime()) },
+                modifier = Modifier.fillMaxWidth(),
+                padCompact = padCompact,
+                boardMaxWidth = boardWidth,
+                rulesOpen = rulesOpen,
+                onRulesOpenChange = { rulesOpen = it },
+            )
+        }
     }
 }
 
@@ -158,14 +193,21 @@ internal fun GameContent(
     modifier: Modifier = Modifier,
     initialRulesOpen: Boolean = false,
     swipeEnabled: Boolean = true,
+    padCompact: Boolean = false,
+    boardMaxWidth: Dp? = null,
     rulesOpen: Boolean? = null,
     onRulesOpenChange: ((Boolean) -> Unit)? = null,
 ) {
     var localRulesOpen by rememberSaveable { mutableStateOf(initialRulesOpen) }
     val dialogOpen = rulesOpen ?: localRulesOpen
+    // Пока владелец не передал rulesOpen, окно живёт внутри и владельца не оповещает:
+    // пауза таймера держится на переданном состоянии, без него она не наступит.
     val setDialogOpen: (Boolean) -> Unit = { open ->
-        if (rulesOpen == null) localRulesOpen = open
-        onRulesOpenChange?.invoke(open)
+        if (rulesOpen == null) {
+            localRulesOpen = open
+        } else {
+            onRulesOpenChange?.invoke(open)
+        }
     }
     Column(modifier = modifier) {
         GameHeader(round = round, onClose = onClose)
@@ -179,9 +221,15 @@ internal fun GameContent(
                 onOpenRules = { setDialogOpen(true) },
             )
             Spacer(Modifier.height(8.dp))
-            GameBoard(round = round, onSwipe = onMove, swipeEnabled = swipeEnabled)
+            GameBoard(
+                round = round,
+                onSwipe = onMove,
+                swipeEnabled = swipeEnabled,
+                boardWidth = boardMaxWidth,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
             Spacer(Modifier.height(6.dp))
-            GamePad(onMove = onMove)
+            GamePad(onMove = onMove, compact = padCompact)
         }
     }
     if (dialogOpen && !round.won) {

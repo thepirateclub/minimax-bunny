@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import kotlin.math.abs
@@ -40,6 +42,12 @@ private const val BOARD_W = 1098f
 private const val BOARD_H = 948f
 private const val BOARD_BORDER = 24f
 private const val BOARD_CELL = 150f
+
+/** Высота поля в dp по его ширине: пропорции подложки 1098x948. */
+internal fun gameBoardHeightDp(widthDp: Float): Float = widthDp * BOARD_H / BOARD_W
+
+/** Ширина поля в dp по его высоте: пропорции подложки 1098x948. */
+internal fun gameBoardWidthForHeightDp(heightDp: Float): Float = heightDp * BOARD_W / BOARD_H
 
 /** Метка поля для поведенческого теста геометрии: размеры поля сверяются с PNG и сеткой генератора. */
 internal const val GAME_BOARD_TAG = "game_board"
@@ -51,6 +59,7 @@ internal fun GameBoard(
     onSwipe: (GameDir) -> Unit,
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
+    boardWidth: Dp? = null,
 ) {
     val currentOnSwipe by rememberUpdatedState(onSwipe)
     val gesture = if (swipeEnabled) {
@@ -92,7 +101,7 @@ internal fun GameBoard(
     }
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (boardWidth != null) Modifier.width(boardWidth) else Modifier.fillMaxWidth())
             .aspectRatio(BOARD_W / BOARD_H)
             .testTag(GAME_BOARD_TAG)
             .then(gesture),
@@ -241,8 +250,24 @@ private fun GameImage(resId: Int, contentDescription: String?, modifier: Modifie
     )
 }
 
+/**
+ * Блок стрелок: крестом на высоком экране, в один ряд на коротком.
+ * В один ряд блок занимает 44 dp вместо 92 dp, поэтому поле и все четыре кнопки видны вместе.
+ */
 @Composable
-internal fun GamePad(onMove: (GameDir) -> Unit, modifier: Modifier = Modifier) {
+internal fun GamePad(onMove: (GameDir) -> Unit, compact: Boolean, modifier: Modifier = Modifier) {
+    if (compact) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        ) {
+            PadButton(ChatIcons.Back, R.string.chat_game_left, onClick = { onMove(GameDir.LEFT) })
+            PadButton(ChatIcons.ArrowUp, R.string.chat_game_up, onClick = { onMove(GameDir.UP) })
+            PadButton(ChatIcons.ChevronDown, R.string.chat_game_down, onClick = { onMove(GameDir.DOWN) })
+            PadButton(ChatIcons.ChevronRight, R.string.chat_game_right, onClick = { onMove(GameDir.RIGHT) })
+        }
+        return
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,

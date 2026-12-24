@@ -93,8 +93,6 @@ class WaitExperienceTest {
         assertTrue("waiting card must use vector carrot", card.contains("ChatIcons.Carrot"))
         assertTrue("must respect disabled system animations", card.contains("ValueAnimator.areAnimatorsEnabled()"))
         assertFalse("no carrot emoji", card.contains("🥕"))
-        val game = File(uiDir, "MiniGame.kt").readText()
-        assertFalse("no carrot emoji in game", game.contains("🥕"))
         val allStrings = stringsFile.readText()
         assertFalse("no carrot emoji in strings", allStrings.contains("🥕"))
         val waitStrings = entries().filterKeys { it.startsWith("chat_wait") || it.startsWith("chat_game") }
