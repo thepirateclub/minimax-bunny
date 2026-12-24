@@ -67,6 +67,17 @@ class ReplyStats(context: Context) {
                 instance ?: ReplyStats(context.applicationContext).also { instance = it }
             }
 
+        /** Сброс состояния хранилища между тестами; в приложении не вызывается. */
+        internal fun resetForTests(context: Context) {
+            instance = null
+            recorded.clear()
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+
         /** Учитывает ответ один раз, даже если экран перерисовался несколько раз. */
         fun recordOnce(context: Context, messageId: String, durationMs: Long) {
             val key = messageId + ":" + durationMs

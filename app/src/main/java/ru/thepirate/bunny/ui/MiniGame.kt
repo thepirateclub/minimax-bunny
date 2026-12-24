@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +89,9 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
     },
 )
 
+/** Тестовый шов: наблюдатель уровня игры; приложение оставляет null и не меняет поведение. */
+internal val LocalGameLevelObserver = staticCompositionLocalOf<((GameLevelGenerator.Level) -> Unit)?> { null }
+
 /**
  * Мини-игра во время ожидания: клеточное поле, собрать морковки, дойти до выхода.
  * Рекорд читается из ReplyStats.bestScore и при старте нормализуется в том же хранилище.
@@ -98,6 +102,10 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val stats = remember { ReplyStats.get(context) }
     var round by rememberSaveable(stateSaver = GameRoundSaver) {
         mutableStateOf(GameRules.start(seed = System.nanoTime(), best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
+    }
+    val levelObserver = LocalGameLevelObserver.current
+    LaunchedEffect(round.level) {
+        levelObserver?.invoke(round.level)
     }
     val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
 

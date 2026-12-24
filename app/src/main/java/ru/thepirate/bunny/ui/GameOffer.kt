@@ -51,6 +51,7 @@ fun ChatGameEasterEgg(
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    val timeSource = LocalBunnyTimeSource.current
     val nowMs = rememberTickingNowMs()
     val host = hostUi(turnUi, nowMs)
     val gameOpen = host.gameOpen
@@ -62,7 +63,7 @@ fun ChatGameEasterEgg(
     var waitStartedAt by remember(chatKey) { mutableStateOf<Long?>(null) }
     LaunchedEffect(chatKey, waiting) {
         if (waiting) {
-            waitStartedAt = waitStartedAt ?: System.currentTimeMillis()
+            waitStartedAt = waitStartedAt ?: timeSource.nowMs()
         } else {
             waitStartedAt = null
         }
@@ -70,7 +71,7 @@ fun ChatGameEasterEgg(
     val waitStartMs = streamingAssistant?.timestampMs ?: waitStartedAt ?: nowMs
     val waitElapsed = elapsedSecondsSince(nowMs, waitStartMs)
 
-    var idleStartMs by remember(chatKey) { mutableStateOf(System.currentTimeMillis()) }
+    var idleStartMs by remember(chatKey) { mutableStateOf(timeSource.nowMs()) }
     var waitDismissed by rememberSaveable(chatKey) { mutableStateOf(false) }
     var idleSuppressedUntil by rememberSaveable(chatKey) { mutableStateOf(0L) }
 
@@ -84,7 +85,7 @@ fun ChatGameEasterEgg(
         lastMessage?.streaming ?: false,
     )
     LaunchedEffect(chatKey, activitySignature) {
-        idleStartMs = System.currentTimeMillis()
+        idleStartMs = timeSource.nowMs()
         if (gameOpen && !gameInWait) {
             onGameOpenChange(false, false)
         }
@@ -140,7 +141,7 @@ fun ChatGameEasterEgg(
                                 if (gameInWait) {
                                     waitDismissed = true
                                 } else {
-                                    idleSuppressedUntil = suppressGameUntil(System.currentTimeMillis())
+                                    idleSuppressedUntil = suppressGameUntil(timeSource.nowMs())
                                 }
                                 onGameOpenChange(false, false)
                             },
@@ -169,7 +170,7 @@ fun ChatGameEasterEgg(
                         title = stringResource(R.string.chat_game_idle_title),
                         text = stringResource(R.string.chat_game_idle_text),
                         onPlay = { onGameOpenChange(true, false) },
-                        onDismiss = { idleSuppressedUntil = suppressGameUntil(System.currentTimeMillis()) },
+                        onDismiss = { idleSuppressedUntil = suppressGameUntil(timeSource.nowMs()) },
                     )
                 }
             }

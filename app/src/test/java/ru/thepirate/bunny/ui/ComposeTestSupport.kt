@@ -3,7 +3,6 @@ package ru.thepirate.bunny.ui
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
@@ -37,6 +36,17 @@ abstract class RoboComposeTest {
     }
 }
 
+/** Controlled clock for Robolectric Compose tests; production uses system time by default. */
+class FakeBunnyTimeSource(startMs: Long) : BunnyTimeSource {
+    private var currentMs = startMs
+
+    override fun nowMs(): Long = currentMs
+
+    fun advanceBy(deltaMs: Long) {
+        currentMs += deltaMs
+    }
+}
+
 /** In-memory chat controller: screens observe real ConversationState updates without network. */
 class FakeChatUiController : ChatUiController {
     override val conversations = mutableStateMapOf<String, ConversationState>()
@@ -63,30 +73,4 @@ class FakeChatUiController : ChatUiController {
     override fun newChat(key: String) {
         conversations.remove(key)
     }
-}
-
-/** Captures rememberSaveable values registered below it, without restoring anything. */
-class CapturingSaveableRegistry : SaveableStateRegistry {
-    private val providers = mutableMapOf<String, () -> Any?>()
-    var consumeRestoredCount: Int = 0
-        private set
-
-    override fun canBeSaved(value: Any): Boolean = true
-
-    override fun consumeRestored(key: String): Any? {
-        consumeRestoredCount++
-        return null
-    }
-
-    override fun registerProvider(key: String, valueProvider: () -> Any?): SaveableStateRegistry.Entry {
-        providers[key] = valueProvider
-        return object : SaveableStateRegistry.Entry {
-            override fun unregister() {
-                providers.remove(key)
-            }
-        }
-    }
-
-    override fun performSave(): Map<String, List<Any?>> =
-        providers.mapValues { (_, provider) -> listOf(provider()) }
 }

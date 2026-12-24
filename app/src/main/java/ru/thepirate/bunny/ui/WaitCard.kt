@@ -271,10 +271,11 @@ fun BunnyTypingRow(message: ChatMessage, modifier: Modifier = Modifier) {
 /** Единый тикер времени карточки ожидания и хоста игры: дедлайны пересчитываются сами, без родителя. */
 @Composable
 fun rememberTickingNowMs(): Long {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    val timeSource = LocalBunnyTimeSource.current
+    var nowMs by remember { mutableStateOf(timeSource.nowMs()) }
     LaunchedEffect(Unit) {
         while (true) {
-            nowMs = System.currentTimeMillis()
+            nowMs = timeSource.nowMs()
             delay(500)
         }
     }
@@ -283,13 +284,14 @@ fun rememberTickingNowMs(): Long {
 
 @Composable
 private fun rememberElapsedSeconds(startMs: Long?): Int {
-    val start = remember(startMs) { startMs ?: System.currentTimeMillis() }
+    val timeSource = LocalBunnyTimeSource.current
+    val start = remember(startMs) { startMs ?: timeSource.nowMs() }
     var seconds by remember(start) {
-        mutableStateOf(((System.currentTimeMillis() - start) / 1000L).toInt().coerceAtLeast(0))
+        mutableStateOf(((timeSource.nowMs() - start) / 1000L).toInt().coerceAtLeast(0))
     }
     LaunchedEffect(start) {
         while (true) {
-            seconds = ((System.currentTimeMillis() - start) / 1000L).toInt().coerceAtLeast(0)
+            seconds = ((timeSource.nowMs() - start) / 1000L).toInt().coerceAtLeast(0)
             delay(500)
         }
     }

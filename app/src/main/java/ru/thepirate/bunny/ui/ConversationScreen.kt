@@ -76,6 +76,7 @@ fun ConversationScreen(
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
+    val timeSource = LocalBunnyTimeSource.current
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
     var turnState by remember(chatKey) { mutableStateOf(TurnState()) }
@@ -87,7 +88,7 @@ fun ConversationScreen(
         historySeedReady = historySeedReady,
         latestId = state.messages.lastOrNull()?.id.orEmpty(),
         preparing = state.refreshingAnswer || state.needsAnswerRefresh(),
-        nowMs = System.currentTimeMillis(),
+        nowMs = timeSource.nowMs(),
     )
     LaunchedEffect(chatKey, TurnOwner.effectKey(turnInput)) {
         turnState = TurnOwner.reduce(turnState, turnInput)

@@ -4,14 +4,13 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,23 +33,51 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
+    @Before
+    fun resetReplyStats() {
+        ReplyStats.resetForTests(context)
+    }
+
     private fun setChatContent(content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent { BunnyTheme(darkTheme = false) { content() } }
     }
 
-    private fun chatScreen(chat: FakeChatUiController, key: (() -> String)) {
+    private fun setClockContent(clock: FakeBunnyTimeSource, content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent {
-            BunnyTheme(darkTheme = false) {
-                ConversationScreen(
-                    chat = chat,
-                    loggedIn = true,
-                    chatKey = key(),
-                    sessionId = null,
-                    onNewChat = null,
-                    onSessionExpired = {},
-                )
+            CompositionLocalProvider(LocalBunnyTimeSource provides clock) {
+                BunnyTheme(darkTheme = false) { content() }
             }
         }
+    }
+
+    private fun chatScreen(chat: FakeChatUiController, clock: FakeBunnyTimeSource? = null, key: () -> String) {
+        compose.setContent {
+            val screen: @androidx.compose.runtime.Composable () -> Unit = {
+                BunnyTheme(darkTheme = false) {
+                    ConversationScreen(
+                        chat = chat,
+                        loggedIn = true,
+                        chatKey = key(),
+                        sessionId = null,
+                        onNewChat = null,
+                        onSessionExpired = {},
+                    )
+                }
+            }
+            if (clock == null) {
+                screen()
+            } else {
+                CompositionLocalProvider(LocalBunnyTimeSource provides clock) { screen() }
+            }
+        }
+    }
+
+    private fun advanceClock(clock: FakeBunnyTimeSource, deltaMs: Long) {
+        clock.advanceBy(deltaMs)
+        compose.mainClock.advanceTimeBy(600L)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
     }
 
     private fun assistantStreaming(content: String, timestampMs: Long?) = ChatMessage(
@@ -72,16 +99,17 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
 
     @Test
     fun switchingChatResetsTurnStateAndClosesOpenGame() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
         val chat = FakeChatUiController()
         chat.conversations["a"] = ConversationState(
             messages = listOf(
                 ChatMessage(id = "u1", role = "user", content = "hello"),
-                assistantStreaming("Partial", System.currentTimeMillis() - 25_000L),
+                assistantStreaming("Partial", clock.nowMs() - 25_000L),
             ),
         )
         chat.conversations["b"] = ConversationState()
         var key by mutableStateOf("a")
-        chatScreen(chat) { key }
+        chatScreen(chat, clock) { key }
         settle()
         compose.onNodeWithText(context.getString(R.string.chat_game_play)).assertExists().performClick()
         settle()
@@ -93,6 +121,8 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
         compose.onNodeWithText(context.getString(R.string.chat_game_offer_title)).assertDoesNotExist()
     }
 
+    // Продукт передаёт в StepsBlock live = message.streaming:
+    // завершённый пустой ответ не живой, а потоковый ответ с текстом живой.
     @Test
     fun completedAssistantWithEmptyTextKeepsStepsCollapsed() {
         val chat = FakeChatUiController()
@@ -115,26 +145,27 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
 
     @Test
     fun waitOfferUsesStreamingMessageTimestamp() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
         val state = ConversationState(
-            messages = listOf(assistantStreaming("Partial answer", System.currentTimeMillis() - 25_000L)),
+            messages = listOf(assistantStreaming("Partial answer", clock.nowMs() - 25_000L)),
         )
-        setChatContent { ChatGameEasterEgg(chatKey = "c", state = state, enabled = true) }
+        setClockContent(clock) { ChatGameEasterEgg(chatKey = "c", state = state, enabled = true) }
         settle()
         compose.onNodeWithText(context.getString(R.string.chat_game_offer_title)).assertExists()
     }
 
     @Test
     fun waitStartedAtResetsAfterWaitingEnds() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
         val state = mutableStateOf(ConversationState(sending = true))
-        setChatContent { ChatGameEasterEgg(chatKey = "c", state = state.value, enabled = true) }
+        setClockContent(clock) { ChatGameEasterEgg(chatKey = "c", state = state.value, enabled = true) }
         compose.waitForIdle()
         state.value = ConversationState(messages = listOf(ChatMessage("u1", "user", "hello")))
         compose.waitForIdle()
-        Thread.sleep(20_500L)
+        clock.advanceBy(20_500L)
         state.value = ConversationState(messages = listOf(assistantStreaming("Partial", null)))
         compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(700L)
-        settle()
+        advanceClock(clock, 0L)
         compose.onNodeWithText(context.getString(R.string.chat_game_offer_title)).assertDoesNotExist()
     }
 
@@ -160,21 +191,19 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
 
     @Test
     fun hostNoticeFollowsTickingTime() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
         val turnUi = mutableStateOf(TurnUi())
         val state = ConversationState(messages = listOf(ChatMessage("u1", "user", "hello")))
-        setChatContent {
+        setClockContent(clock) {
             ChatGameEasterEgg(chatKey = "c", state = state, enabled = true, turnUi = turnUi.value)
         }
         settle()
-        val deadline = System.currentTimeMillis() + 3_000L
+        val deadline = clock.nowMs() + 3_000L
         turnUi.value = TurnUi(noticeUntilMs = deadline)
         settle()
         val arrived = context.getString(R.string.chat_answer_arrived_title)
         compose.onNodeWithText(arrived).assertExists()
-        val remaining = deadline - System.currentTimeMillis() + 150L
-        if (remaining > 0L) Thread.sleep(remaining)
-        compose.mainClock.advanceTimeBy(1_200L)
-        compose.waitForIdle()
+        advanceClock(clock, 3_001L)
         compose.onNodeWithText(arrived).assertDoesNotExist()
     }
 
@@ -194,18 +223,55 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
     }
 
     @Test
+    fun waitCardOfferAppearsAtTwentySecondsWithoutStartedText() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
+        val chat = FakeChatUiController()
+        chat.conversations["c"] = ConversationState(
+            messages = listOf(assistantStreaming("", clock.nowMs())),
+        )
+        chatScreen(chat, clock) { "c" }
+        settle()
+        val offer = context.getString(R.string.chat_game_offer_title)
+        compose.onNodeWithText(offer).assertDoesNotExist()
+        advanceClock(clock, 19_000L)
+        compose.onNodeWithText(offer).assertDoesNotExist()
+        advanceClock(clock, 1_000L)
+        compose.onNodeWithText(offer).assertExists()
+    }
+
+    @Test
+    fun idleOfferAppearsAfterFortyFiveSecondsOfQuietChat() {
+        val clock = FakeBunnyTimeSource(1_000_000L)
+        val chat = FakeChatUiController()
+        chat.conversations["c"] = ConversationState(messages = listOf(ChatMessage("u1", "user", "hello")))
+        chatScreen(chat, clock) { "c" }
+        settle()
+        val idle = context.getString(R.string.chat_game_idle_title)
+        compose.onNodeWithText(idle).assertDoesNotExist()
+        advanceClock(clock, 44_000L)
+        compose.onNodeWithText(idle).assertDoesNotExist()
+        advanceClock(clock, 1_000L)
+        compose.onNodeWithText(idle).assertExists()
+    }
+
+    @Test
     fun answerArrivalClosesGameShowsNoticeAndSavesBest() {
-        val registry = CapturingSaveableRegistry()
+        assertEquals("record must be reset before the test", 0, ReplyStats.get(context).bestScore())
+        val clock = FakeBunnyTimeSource(1_000_000L)
+        var observedLevel: GameLevelGenerator.Level? = null
         val chat = FakeChatUiController()
         chat.conversations["c"] = ConversationState(
             messages = listOf(
                 ChatMessage(id = "u1", role = "user", content = "hello"),
-                assistantStreaming("Partial", System.currentTimeMillis() - 25_000L),
+                assistantStreaming("Partial", clock.nowMs() - 25_000L),
             ),
         )
         compose.setContent {
-            BunnyTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+            CompositionLocalProvider(
+                LocalBunnyTimeSource provides clock,
+                LocalGameLevelObserver provides { level: GameLevelGenerator.Level -> observedLevel = level },
+            ) {
+                BunnyTheme(darkTheme = false) {
                     ConversationScreen(
                         chat = chat,
                         loggedIn = true,
@@ -221,7 +287,7 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
         compose.onNodeWithText(context.getString(R.string.chat_game_play)).assertExists().performClick()
         settle()
         compose.onNodeWithText(context.getString(R.string.chat_game_title)).assertExists()
-        val level = savedGameLevel(registry)
+        val level = observedLevel ?: error("CarrotCatchGame must report started level")
         val solution = GameSolver.shortestSolution(level) ?: error("generated level must be solvable")
         var simulated = GameRound(level = level, x = level.startX, y = level.startY)
         val prefix = mutableListOf<GameDir>()
@@ -259,28 +325,5 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
         compose.onNodeWithText(context.getString(R.string.chat_game_title)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.chat_answer_arrived_title)).assertExists()
         assertEquals("closing the game on answer must save the record", 1, ReplyStats.get(context).bestScore())
-    }
-
-    private fun savedGameLevel(registry: CapturingSaveableRegistry): GameLevelGenerator.Level {
-        val cellCount = GameLevelGenerator.COLS * GameLevelGenerator.ROWS
-        val expectedSize = 11 + cellCount
-        val round = registry.performSave().values
-            .mapNotNull { entry ->
-                when (val raw = entry.firstOrNull()) {
-                    is List<*> -> raw
-                    is androidx.compose.runtime.State<*> -> raw.value as? List<*>
-                    else -> null
-                }
-            }
-            .firstOrNull { list ->
-                list.size >= expectedSize &&
-                    list.all { it is Int } &&
-                    list[10] == cellCount
-            }
-            ?: error("game round not found in saveable state")
-        val cells = (11 until expectedSize).map { index ->
-            GameCell.entries[round[index] as Int]
-        }
-        return GameLevelGenerator.Level(cells = cells, startX = round[0] as Int, startY = round[1] as Int)
     }
 }
