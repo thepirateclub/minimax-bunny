@@ -2,7 +2,8 @@ package ru.thepirate.bunny.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,11 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -44,31 +48,41 @@ internal fun GameBoard(
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
 ) {
+    val currentOnSwipe by rememberUpdatedState(onSwipe)
     val gesture = if (swipeEnabled) {
-        Modifier.pointerInput(round.x, round.y, round.playing) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                down.consume()
                 var totalX = 0f
                 var totalY = 0f
-                detectDragGestures(
-                    onDragStart = { totalX = 0f; totalY = 0f },
-                    onDragEnd = { totalX = 0f; totalY = 0f },
-                    onDrag = { change, dragAmount ->
+                val pointerId = down.id
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    if (!change.pressed) {
                         change.consume()
-                        totalX += dragAmount.x
-                        totalY += dragAmount.y
-                        val threshold = 48.dp.toPx()
-                        if (abs(totalX) > threshold || abs(totalY) > threshold) {
-                            val dir = if (abs(totalX) > abs(totalY)) {
-                                if (totalX > 0) GameDir.RIGHT else GameDir.LEFT
-                            } else {
-                                if (totalY > 0) GameDir.DOWN else GameDir.UP
-                            }
-                            onSwipe(dir)
-                            totalX = 0f
-                            totalY = 0f
+                        break
+                    }
+                    val dx = change.position.x - change.previousPosition.x
+                    val dy = change.position.y - change.previousPosition.y
+                    change.consume()
+                    totalX += dx
+                    totalY += dy
+                    val threshold = 48.dp.toPx()
+                    if (abs(totalX) > threshold || abs(totalY) > threshold) {
+                        val dir = if (abs(totalX) > abs(totalY)) {
+                            if (totalX > 0) GameDir.RIGHT else GameDir.LEFT
+                        } else {
+                            if (totalY > 0) GameDir.DOWN else GameDir.UP
                         }
-                    },
-                )
+                        currentOnSwipe(dir)
+                        totalX = 0f
+                        totalY = 0f
+                    }
+                }
             }
+        }
     } else {
         Modifier
     }

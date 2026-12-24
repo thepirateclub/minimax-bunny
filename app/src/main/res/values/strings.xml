@@ -174,6 +174,7 @@
     <string name="settings_section_tasks">Tasks</string>
     <string name="settings_section_connection">Connection</string>
     <string name="settings_section_interface">Interface</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
     <string name="settings_section_language">Interface</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_english">English</string>
@@ -213,11 +214,8 @@
     <string name="chat_game_play">Play</string>
     <string name="chat_game_dismiss">Not now</string>
     <string name="chat_game_title">Carrot garden</string>
-    <string name="chat_game_hint_collect">Collect every carrot, then step on the target to win.</string>
-    <string name="chat_game_hint_goal">All carrots collected! Step on the target to win.</string>
     <string name="chat_game_carrots">%1$d of %2$d</string>
     <string name="chat_game_time">%1$d s</string>
-    <string name="chat_game_finished">Garden cleared in %1$d s</string>
     <string name="chat_game_best">Best: %1$d</string>
     <string name="chat_game_again">Play again</string>
     <string name="chat_game_close">Close</string>

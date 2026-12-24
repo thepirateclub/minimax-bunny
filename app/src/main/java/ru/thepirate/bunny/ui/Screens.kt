@@ -72,8 +72,8 @@ fun SettingsScreen(
         }
     }
     val models = controller.models.state
-    // В списке только настройки с готовой функцией. Model mode, Schedule task
-    // и Icon check остаются спящими маршрутами в NavHost до реализации.
+    // В списке только настройки с готовой функцией. Model mode и Schedule task
+    // остаются спящими маршрутами в NavHost до реализации.
     val sections = listOf(
         SettingsSection(
             R.string.settings_section_models,
@@ -103,6 +103,17 @@ fun SettingsScreen(
                     icon = ChatIcons.Link,
                     route = Routes.REMOTE_CONTROL,
                     status = controller.pcStatus,
+                ),
+            ),
+        ),
+        SettingsSection(
+            R.string.settings_section_diagnostics,
+            listOf(
+                SettingsItem(
+                    titleRes = R.string.settings_icon_check,
+                    icon = ChatIcons.View,
+                    route = Routes.ICON_CHECK,
+                    subtitleRes = R.string.settings_icon_check_subtitle,
                 ),
             ),
         ),

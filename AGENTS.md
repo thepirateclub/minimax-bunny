@@ -46,7 +46,7 @@
 
 - `app/src/main/java/ru/thepirate/bunny/MainActivity.kt` - точка входа, одна Activity.
 - `app/src/main/java/ru/thepirate/bunny/ui/BunnyApp.kt` - маршруты (`Routes`), `NavHost` с анимациями переходов, шторка меню, верхняя панель (стрелка «назад» вектором `ChatIcons.Back`, анимированный заголовок).
-- `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - спящие пустые экраны Tasks и настроек, список настроек по секциям (Models, Connection).
+- `app/src/main/java/ru/thepirate/bunny/ui/Screens.kt` - спящие пустые экраны Tasks и настроек, список настроек по секциям (Models, Connection, Diagnostics с открытием Icon check, Interface).
 - `app/src/main/java/ru/thepirate/bunny/ui/theme/Theme.kt` - светлая и тёмная схемы Material 3, `BunnyShapes`.
 - `app/src/main/java/ru/thepirate/bunny/ui/ChatIcons.kt` - собственный набор линейных иконок в сетке 24x24 (штрих 2 dp, круглые концы; заполненные только Stop и Play) и многоцветная векторная морковка `ChatIcons.Carrot`; эмодзи и текстовые глифы в интерфейсе не используются.
 - `app/src/main/java/ru/thepirate/bunny/ui/Design.kt` - общие элементы дизайна: `BunnyButton`, `BunnyCard`, `IconBadge`, `TypingDots`, `StateMessage`/`EmptyState`/`ErrorState`, `InlineError`, `LoadingState`, `SectionTitle`, `Modifier.bouncyClickable`.
@@ -65,8 +65,8 @@
 - Remote control (PC) - мастер связывания ПК, экран подключённого ПК и переписка с главным чатом ПК. Компьютер подписан «Компьютер» без имени машины; проверочное сообщение мастеру - простыми словами, без служебных ID; итог подключения - «Всё готово».
 - Шторка меню - только готовые разделы: Bunny, Проекты, История, Настройки.
 - Tasks, Model mode, Schedule task - пустые заглушки: маршруты и экраны остаются в `NavHost` спящими до реализации и из меню и настроек не открываются.
-- Icon check - экран проверки всех иконок на реальных размерах и фонах и превью состояний (пустое, ошибка, встроенная ошибка, ожидание с мини-игрой), а также сверка игрового героя с иконкой приложения, тайлы атласа, размер новой морковки, превью поля (сбор, открытая мишень) и экрана победы; отладочный экран, в меню и настройках не открывается, код и маршрут остаются для разработки.
-- Settings - список секций: Models (Bunny assistant model, Task model), Connection (Remote control (PC)).
+- Icon check - экран проверки всех иконок на реальных размерах и фонах и превью состояний (пустое, ошибка, встроенная ошибка, ожидание с мини-игрой), а также сверка игрового героя с иконкой приложения, тайлы атласа, размер новой морковки, превью поля (сбор, открытая мишень) и экрана победы; открывается из настроек в секции Diagnostics, в шторке меню его нет.
+- Settings - список секций: Models (Bunny assistant model, Task model), Connection (Remote control (PC)), Diagnostics (Icon check), Interface (Language).
 
 ## Правила
 

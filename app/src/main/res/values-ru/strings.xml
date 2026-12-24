@@ -183,6 +183,7 @@
     <string name="settings_section_tasks">Задачи</string>
     <string name="settings_section_connection">Подключение</string>
     <string name="settings_section_interface">Интерфейс</string>
+    <string name="settings_section_diagnostics">Диагностика</string>
     <string name="settings_language">Язык</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_russian">Русский</string>
@@ -226,11 +227,8 @@
     <string name="chat_game_play">Играть</string>
     <string name="chat_game_dismiss">Не сейчас</string>
     <string name="chat_game_title">Морковный огород</string>
-    <string name="chat_game_hint_collect">Собери все морковки и встань на мишень, чтобы победить.</string>
-    <string name="chat_game_hint_goal">Все морковки собраны! Встань на мишень, чтобы победить.</string>
     <string name="chat_game_carrots">%1$d из %2$d</string>
     <string name="chat_game_time">%1$d с</string>
-    <string name="chat_game_finished">Огород собран за %1$d с</string>
     <string name="chat_game_best">Рекорд: %1$d</string>
     <string name="chat_game_again">Ещё раз</string>
     <string name="chat_game_close">Закрыть</string>

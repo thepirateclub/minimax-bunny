@@ -3,6 +3,7 @@ package ru.thepirate.bunny.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.awt.image.BufferedImage
 import java.io.File
@@ -125,18 +126,82 @@ class GameAssetsTest {
     @Test
     fun atlasManifestMatchesDrawablesAndBoard() {
         val atlas = ImageIO.read(File(assetsDir, "atlas.png")) ?: error("atlas.png missing")
-        assertEquals(1024, atlas.width)
-        assertEquals(768, atlas.height)
-        val manifest = File(assetsDir, "atlas-manifest.json").readText()
-        val frames = listOf("hero", "carrot", "stone", "fence", "arrow", "pit", "goal", "grass", "bed")
-        frames.forEach { name ->
-            assertTrue("manifest frame " + name, manifest.contains("\"" + name + "\": {"))
-            assertEquals(240, readDrawable("game_" + name + ".png").width)
+        val manifest = JsonReader(File(assetsDir, "atlas-manifest.json").readText()).parse().jsonObject()
+        assertEquals("atlas.png", manifest.jsonString("atlas"))
+        val atlasSize = manifest.jsonObject("atlasSize")
+        val cell = manifest.jsonObject("cell")
+        val cols = manifest.jsonInt("cols")
+        val rows = manifest.jsonInt("rows")
+        val cellW = cell.jsonInt("w")
+        val cellH = cell.jsonInt("h")
+        val margin = manifest.jsonInt("margin")
+        val extrude = manifest.jsonInt("extrude")
+        assertEquals("atlas width matches atlasSize", atlasSize.jsonInt("w"), atlas.width)
+        assertEquals("atlas height matches atlasSize", atlasSize.jsonInt("h"), atlas.height)
+        assertEquals("atlas width matches cell grid", cols * cellW, atlas.width)
+        assertEquals("atlas height matches cell grid", rows * cellH, atlas.height)
+        assertTrue("margin and extrude must be positive", margin > 0 && extrude in 1..margin)
+        val frames = manifest.jsonObject("frames")
+        val expected = listOf("hero", "carrot", "stone", "fence", "arrow", "pit", "goal", "grass", "bed")
+        assertEquals("frame names", expected.toSet(), frames.keys)
+        val usedCells = mutableSetOf<Int>()
+        expected.forEachIndexed { expectedCell, name ->
+            val frame = frames.jsonObject(name)
+            val cellIndex = frame.jsonInt("cell")
+            assertEquals(name + " cell index", expectedCell, cellIndex)
+            assertTrue(name + " cell must be unique", usedCells.add(cellIndex))
+            val x = frame.jsonInt("x")
+            val y = frame.jsonInt("y")
+            val w = frame.jsonInt("w")
+            val h = frame.jsonInt("h")
+            assertEquals(name + " x from grid", margin + (cellIndex % cols) * cellW, x)
+            assertEquals(name + " y from grid", margin + (cellIndex / cols) * cellH, y)
+            assertEquals(name + " width from cell and margin", cellW - 2 * margin, w)
+            assertEquals(name + " height from cell and margin", cellH - 2 * margin, h)
+            assertTrue(name + " frame must be inside atlas with extrude", x >= extrude && y >= extrude && x + w + extrude <= atlas.width && y + h + extrude <= atlas.height)
+            val sprite = readDrawable("game_" + name + ".png")
+            assertEquals(name + " sprite width", w, sprite.width)
+            assertEquals(name + " sprite height", h, sprite.height)
+            for (py in 0 until h) {
+                for (px in 0 until w) {
+                    if (!samePixel(atlas.getRGB(x + px, y + py), sprite.getRGB(px, py))) {
+                        fail("atlas frame " + name + " differs from game_" + name + ".png at " + px + "," + py)
+                    }
+                }
+            }
+            for (d in 1..extrude) {
+                assertTrue(name + " extrude left " + d, samePixel(atlas.getRGB(x - d, y + h / 2), atlas.getRGB(x, y + h / 2)))
+                assertTrue(name + " extrude right " + d, samePixel(atlas.getRGB(x + w - 1 + d, y + h / 2), atlas.getRGB(x + w - 1, y + h / 2)))
+                assertTrue(name + " extrude top " + d, samePixel(atlas.getRGB(x + w / 2, y - d), atlas.getRGB(x + w / 2, y)))
+                assertTrue(name + " extrude bottom " + d, samePixel(atlas.getRGB(x + w / 2, y + h - 1 + d), atlas.getRGB(x + w / 2, y + h - 1)))
+            }
+            val source = frame.jsonString("source")
+            assertTrue("missing source " + source, File(assetsDir, "src-original/" + source).isFile)
         }
-        assertTrue("manifest must describe the board", manifest.contains("\"drawable\": \"game_board_bg\""))
-        val board = readDrawable("game_board_bg.png")
-        assertEquals(1098, board.width)
-        assertEquals(948, board.height)
+        val board = manifest.jsonObject("board")
+        val boardDrawable = board.jsonString("drawable")
+        assertEquals("game_board_bg", boardDrawable)
+        val boardImage = readDrawable(boardDrawable + ".png")
+        val gameBoardSource = File(uiDir, "GameBoard.kt").readText()
+        fun boardConst(name: String): Int {
+            val match = Regex("""const\s+val\s+BOARD_""" + name + """\s*=\s*(\d+(?:\.\d+)?)f""").find(gameBoardSource)
+                ?: error("GameBoard.BOARD_" + name + " not found")
+            return match.groupValues[1].toDouble().toInt()
+        }
+        val boardW = boardConst("W")
+        val boardH = boardConst("H")
+        val boardBorder = boardConst("BORDER")
+        val boardCell = boardConst("CELL")
+        assertEquals("board w vs GameBoard", boardW, board.jsonInt("w"))
+        assertEquals("board h vs GameBoard", boardH, board.jsonInt("h"))
+        assertEquals("board border vs GameBoard", boardBorder, board.jsonInt("border"))
+        assertEquals("board cell vs GameBoard", boardCell, board.jsonInt("cell"))
+        assertEquals("board cols vs GameLevelGenerator", GameLevelGenerator.COLS, board.jsonInt("cols"))
+        assertEquals("board rows vs GameLevelGenerator", GameLevelGenerator.ROWS, board.jsonInt("rows"))
+        assertEquals("board drawable width", board.jsonInt("w"), boardImage.width)
+        assertEquals("board drawable height", board.jsonInt("h"), boardImage.height)
+        assertEquals("board w geometry", board.jsonInt("cols") * boardCell + 2 * boardBorder, board.jsonInt("w"))
+        assertEquals("board h geometry", board.jsonInt("rows") * boardCell + 2 * boardBorder, board.jsonInt("h"))
         assertTrue(File(assetsDir, "src-original/icon_hero.png").isFile)
         assertTrue(!File(assetsDir, "src-original/icon_hero.jpg").exists())
         assertFalse("stale normalized folder must be gone", File(assetsDir, "normalized").exists())
@@ -144,7 +209,7 @@ class GameAssetsTest {
 
     @Test
     fun gameUiWiresGoalRulesWinAndIconCheck() {
-        val referenced = Regex("R\\.drawable\\.(game_[a-z0-9_]+)")
+        val referenced = Regex("""R\s*\.\s*drawable\s*\.\s*(game_[a-z0-9_]+)""")
         val files = uiDir.listFiles().orEmpty().filter { it.isFile && it.extension == "kt" }
         val used = mutableSetOf<String>()
         files.forEach { file ->
@@ -156,25 +221,36 @@ class GameAssetsTest {
         }
         assertTrue("game board background must be used", "game_board_bg" in used)
         assertTrue("garden bed must be used", "game_bed" in used)
-        val mini = File(uiDir, "MiniGame.kt").readText()
-        assertTrue(mini.contains("GameGoalPanel("))
-        assertTrue(mini.contains("GameRulesDialog("))
-        assertTrue(mini.contains("GameWonPanel("))
-        assertTrue(mini.contains("GameBoard("))
-        val hud = File(uiDir, "GameHud.kt").readText()
-        assertTrue(hud.contains("chat_game_goal_open_hint"))
-        assertTrue(hud.contains("GameGoalPanel("))
-        assertTrue(hud.contains("chat_game_rules_show"))
-        assertTrue(hud.contains("chat_game_rule_target"))
-        assertTrue(hud.contains("chat_game_won_title"))
-        assertTrue(hud.contains("ChatIcons.Lock"))
-        assertTrue(hud.contains("ChatIcons.Help"))
-        val check = File(uiDir, "GameAtlasCheck.kt").readText()
-        assertTrue(check.contains("game_icon_ref"))
-        assertTrue(check.contains("game_hero"))
-        assertTrue(check.contains("GameContent("))
-        assertTrue(check.contains("swipeEnabled = false"))
-        assertTrue(File(uiDir, "IconCheckScreen.kt").readText().contains("GameAtlasShowcase()"))
+        val mini = codeOf(File(uiDir, "MiniGame.kt"))
+        assertTrue("MiniGame must show goal panel", Regex("""\bGameGoalPanel\s*\(""").containsMatchIn(mini))
+        assertTrue("MiniGame must open rules dialog", Regex("""\bGameRulesDialog\s*\(""").containsMatchIn(mini))
+        assertTrue("MiniGame must show win panel", Regex("""\bGameWonPanel\s*\(""").containsMatchIn(mini))
+        assertTrue("MiniGame must render board", Regex("""\bGameBoard\s*\(""").containsMatchIn(mini))
+        val hud = codeOf(File(uiDir, "GameHud.kt"))
+        assertTrue("goal open hint must be used", Regex("""R\s*\.\s*string\s*\.\s*chat_game_goal_open_hint\b""").containsMatchIn(hud))
+        assertTrue("GameHud must define goal panel", Regex("""fun\s+GameGoalPanel\s*\(""").containsMatchIn(hud))
+        assertTrue("rules label must be used", Regex("""R\s*\.\s*string\s*\.\s*chat_game_rules_show\b""").containsMatchIn(hud))
+        assertTrue("win rule must be used", Regex("""R\s*\.\s*string\s*\.\s*chat_game_rule_target\b""").containsMatchIn(hud))
+        assertTrue("win title must be used", Regex("""R\s*\.\s*string\s*\.\s*chat_game_won_title\b""").containsMatchIn(hud))
+        assertTrue("lock icon must be used", Regex("""\bChatIcons\s*\.\s*Lock\b""").containsMatchIn(hud))
+        assertTrue("help icon must be used", Regex("""\bChatIcons\s*\.\s*Help\b""").containsMatchIn(hud))
+        val check = codeOf(File(uiDir, "GameAtlasCheck.kt"))
+        assertTrue("icon reference must be used", Regex("""R\s*\.\s*drawable\s*\.\s*game_icon_ref\b""").containsMatchIn(check))
+        assertTrue("hero must be shown", Regex("""R\s*\.\s*drawable\s*\.\s*game_hero\b""").containsMatchIn(check))
+        assertTrue("preview must render GameContent", Regex("""\bGameContent\s*\(""").containsMatchIn(check))
+        assertTrue("preview must disable board swipe capture", previewSwipeDisabled(check))
+        val iconCheck = codeOf(File(uiDir, "IconCheckScreen.kt"))
+        assertTrue("IconCheckScreen must render GameAtlasShowcase", Regex("""\bGameAtlasShowcase\s*\(""").containsMatchIn(iconCheck))
+    }
+
+    @Test
+    fun settingsOpensIconCheckScreen() {
+        val screens = codeOf(File(uiDir, "Screens.kt"))
+        assertTrue("settings item must route to Routes.ICON_CHECK", Regex("""\bRoutes\s*\.\s*ICON_CHECK\b""").containsMatchIn(screens))
+        assertTrue("settings item must show settings_icon_check", Regex("""R\s*\.\s*string\s*\.\s*settings_icon_check\b""").containsMatchIn(screens))
+        assertTrue("settings item must show subtitle", Regex("""R\s*\.\s*string\s*\.\s*settings_icon_check_subtitle\b""").containsMatchIn(screens))
+        val app = codeOf(File(uiDir, "BunnyApp.kt"))
+        assertTrue("NavHost must keep ICON_CHECK route", Regex("""composable\s*\(\s*Routes\s*\.\s*ICON_CHECK\s*\)""").containsMatchIn(app))
     }
 
     @Test
@@ -203,7 +279,7 @@ class GameAssetsTest {
         val enFile = File(resDir, "values/strings.xml")
         val ruFile = File(resDir, "values-ru/strings.xml")
         fun entries(file: File): Map<String, String> =
-            Regex("<string name=\"([^\"]+)\">([^<]*)</string>")
+            Regex("""<string name="([^"]+)">([^<]*)</string>""")
                 .findAll(file.readText())
                 .associate { it.groupValues[1] to it.groupValues[2] }
         val en = entries(enFile)
@@ -238,6 +314,7 @@ class GameAssetsTest {
             "icon_check_game_preview_won",
             "icon_name_lock",
             "icon_name_help",
+            "settings_section_diagnostics",
         )
         keys.forEach { key ->
             assertTrue("missing English string " + key, !en[key].isNullOrBlank())
@@ -246,5 +323,63 @@ class GameAssetsTest {
         }
         assertTrue(en["chat_game_rules_show"] == "How to play")
         assertTrue(ru["chat_game_rules_show"] == "Как играть")
+        listOf("chat_game_finished", "chat_game_hint_collect", "chat_game_hint_goal").forEach { key ->
+            assertTrue("unused key " + key + " must be removed from English", key !in en)
+            assertTrue("unused key " + key + " must be removed from Russian", key !in ru)
+        }
     }
+
+    private fun previewSwipeDisabled(code: String): Boolean {
+        val args = Regex("""\bswipeEnabled\s*=\s*([A-Za-z_][A-Za-z0-9_]*)""").findAll(code).toList()
+        if (args.isEmpty()) return false
+        return args.all { arg ->
+            val value = arg.groupValues[1]
+            when {
+                value == "false" -> true
+                value == "true" -> false
+                Regex("""\b(?:val|var|const\s+val)\s+""" + Regex.escape(value) + """\s*(?::\s*Boolean\s*)?=\s*false\b""").containsMatchIn(code) -> true
+                Regex("""\b""" + Regex.escape(value) + """\s*:\s*Boolean\s*=\s*false\b""").containsMatchIn(code) -> true
+                else -> false
+            }
+        }
+    }
+}
+
+private fun codeOf(file: File): String = stripKotlinComments(file.readText()).replace(Regex("""\s+"""), " ").trim()
+
+private fun stripKotlinComments(source: String): String {
+    val out = StringBuilder()
+    var i = 0
+    var state = 0
+    while (i < source.length) {
+        val c = source[i]
+        val next = source.getOrNull(i + 1)
+        when (state) {
+            0 -> when {
+                c == '/' && next == '/' -> { state = 1; i += 2 }
+                c == '/' && next == '*' -> { state = 2; i += 2 }
+                c == '"' -> { out.append(c); state = 3; i++ }
+                c == '\'' -> { out.append(c); state = 4; i++ }
+                else -> { out.append(c); i++ }
+            }
+            1 -> if (c == '\n') { out.append(c); state = 0; i++ } else i++
+            2 -> if (c == '*' && next == '/') { state = 0; i += 2 } else i++
+            3 -> {
+                out.append(c)
+                if (c == '\\' && next != null) { out.append(next); i += 2 } else {
+                    if (c == '"') state = 0
+                    i++
+                }
+            }
+            4 -> {
+                out.append(c)
+                if (c == '\\' && next != null) { out.append(next); i += 2 } else {
+                    if (c == '\'') state = 0
+                    i++
+                }
+            }
+            else -> i++
+        }
+    }
+    return out.toString()
 }

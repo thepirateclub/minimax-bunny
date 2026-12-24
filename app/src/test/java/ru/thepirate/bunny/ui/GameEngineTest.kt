@@ -200,8 +200,6 @@ class GameEngineTest {
         val ru = File(moduleDir, "src/main/res/values-ru/strings.xml").readText()
         listOf(
             "chat_game_carrots",
-            "chat_game_hint_collect",
-            "chat_game_hint_goal",
             "chat_game_up",
             "chat_game_down",
             "chat_game_left",
