@@ -175,11 +175,10 @@ private fun LoginPane(controller: BunnyController) {
         when (state) {
             AuthUiState.LoggedOut -> {
                 IconBadge(
-                    icon = ChatIcons.Carrot,
+                    icon = UiIcon.Picture(R.drawable.game_carrot),
                     size = 104.dp,
                     iconSize = 58.dp,
                     background = MaterialTheme.colorScheme.primaryContainer,
-                    colorIcon = true,
                 )
                 Spacer(Modifier.height(26.dp))
                 Text(

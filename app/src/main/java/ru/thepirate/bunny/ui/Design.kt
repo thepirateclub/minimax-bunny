@@ -187,7 +187,26 @@ fun IconBadge(
     iconSize: Dp = 20.dp,
     background: Color = MaterialTheme.colorScheme.primaryContainer,
     tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    colorIcon: Boolean = false,
+) {
+    IconBadge(
+        icon = UiIcon.Vector(icon),
+        modifier = modifier,
+        size = size,
+        iconSize = iconSize,
+        background = background,
+        tint = tint,
+    )
+}
+
+/** Круглый бейдж с иконкой: вектор тонируется, готовая картинка показывается как есть. */
+@Composable
+fun IconBadge(
+    icon: UiIcon,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp,
+    background: Color = MaterialTheme.colorScheme.primaryContainer,
+    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     Box(
         modifier = modifier
@@ -196,11 +215,10 @@ fun IconBadge(
             .background(background),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
+        UiIconImage(
+            icon = icon,
             modifier = Modifier.size(iconSize),
-            tint = if (colorIcon) Color.Unspecified else tint,
+            tint = tint,
         )
     }
 }
@@ -244,7 +262,32 @@ fun StateMessage(
     modifier: Modifier = Modifier,
     badgeBackground: Color = MaterialTheme.colorScheme.primaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.primary,
-    colorIcon: Boolean = false,
+    actionLabel: String? = null,
+    actionIcon: ImageVector? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    StateMessage(
+        icon = UiIcon.Vector(icon),
+        title = title,
+        message = message,
+        modifier = modifier,
+        badgeBackground = badgeBackground,
+        iconTint = iconTint,
+        actionLabel = actionLabel,
+        actionIcon = actionIcon,
+        onAction = onAction,
+    )
+}
+
+/** Вариант с готовой картинкой: бейдж показывает её без тонирования. */
+@Composable
+fun StateMessage(
+    icon: UiIcon,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    badgeBackground: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
     actionLabel: String? = null,
     actionIcon: ImageVector? = null,
     onAction: (() -> Unit)? = null,
@@ -269,7 +312,6 @@ fun StateMessage(
                 iconSize = 32.dp,
                 background = badgeBackground,
                 tint = iconTint,
-                colorIcon = colorIcon,
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -302,14 +344,33 @@ fun EmptyState(
     actionLabel: String? = null,
     actionIcon: ImageVector? = null,
     onAction: (() -> Unit)? = null,
-    colorIcon: Boolean = false,
 ) {
     StateMessage(
         icon = icon,
         title = title,
         message = message,
         modifier = modifier,
-        colorIcon = colorIcon,
+        actionLabel = actionLabel,
+        actionIcon = actionIcon,
+        onAction = onAction,
+    )
+}
+
+@Composable
+fun EmptyState(
+    icon: UiIcon,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    actionIcon: ImageVector? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    StateMessage(
+        icon = icon,
+        title = title,
+        message = message,
+        modifier = modifier,
         actionLabel = actionLabel,
         actionIcon = actionIcon,
         onAction = onAction,

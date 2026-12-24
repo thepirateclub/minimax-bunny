@@ -38,12 +38,11 @@ import ru.thepirate.bunny.data.PcStatus
 
 private data class SettingsItem(
     val titleRes: Int,
-    val icon: ImageVector,
+    val icon: UiIcon,
     val route: String,
     val subtitle: String? = null,
     val subtitleRes: Int? = null,
     val status: PcStatus? = null,
-    val colorIcon: Boolean = false,
 )
 
 private data class SettingsSection(val titleRes: Int, val items: List<SettingsItem>)
@@ -80,15 +79,14 @@ fun SettingsScreen(
             listOf(
                 SettingsItem(
                     titleRes = R.string.settings_bunny_assistant_model,
-                    icon = ChatIcons.Carrot,
+                    icon = UiIcon.Picture(R.drawable.game_carrot),
                     route = Routes.BUNNY_ASSISTANT_MODEL,
                     subtitle = models.assistant?.let { humanModelName(it) },
                     subtitleRes = R.string.chat_model_default,
-                    colorIcon = true,
                 ),
                 SettingsItem(
                     titleRes = R.string.settings_task_model,
-                    icon = ChatIcons.Sparkle,
+                    icon = UiIcon.Vector(ChatIcons.Sparkle),
                     route = Routes.TASK_MODEL,
                     subtitle = models.task?.let { humanModelName(it) },
                     subtitleRes = R.string.chat_model_default,
@@ -100,7 +98,7 @@ fun SettingsScreen(
             listOf(
                 SettingsItem(
                     titleRes = R.string.settings_remote_control,
-                    icon = ChatIcons.Link,
+                    icon = UiIcon.Vector(ChatIcons.Link),
                     route = Routes.REMOTE_CONTROL,
                     status = controller.pcStatus,
                 ),
@@ -111,7 +109,7 @@ fun SettingsScreen(
             listOf(
                 SettingsItem(
                     titleRes = R.string.settings_icon_check,
-                    icon = ChatIcons.View,
+                    icon = UiIcon.Vector(ChatIcons.View),
                     route = Routes.ICON_CHECK,
                     subtitleRes = R.string.settings_icon_check_subtitle,
                 ),
@@ -168,7 +166,6 @@ private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
             icon = item.icon,
             size = 40.dp,
             iconSize = 20.dp,
-            colorIcon = item.colorIcon,
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

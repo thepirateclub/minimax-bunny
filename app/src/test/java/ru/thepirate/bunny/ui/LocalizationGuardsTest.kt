@@ -217,7 +217,7 @@ class LocalizationGuardsTest {
             assertTrue("$name must exist in English", en.contains("name=\"$name\""))
             assertTrue("$name must exist in Russian", ru.contains("name=\"$name\""))
         }
-        // Эмодзи в интерфейсе запрещены: морковка интерфейса - вектор ChatIcons.Carrot в стиле игровой.
+        // Эмодзи в интерфейсе запрещены: морковка интерфейса - готовая картинка game_carrot.png.
         assertFalse("no carrot emoji anywhere", (en + ru).contains("\uD83E\uDD55"))
         assertFalse("no emoji anywhere", Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(en + ru))
     }

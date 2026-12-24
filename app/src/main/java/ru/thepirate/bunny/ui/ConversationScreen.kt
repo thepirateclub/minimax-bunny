@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -149,11 +148,10 @@ fun ConversationScreen(
                         )
                     } else {
                         EmptyState(
-                            icon = ChatIcons.Carrot,
+                            icon = UiIcon.Picture(R.drawable.game_carrot),
                             title = stringResource(R.string.chat_empty_title),
                             message = stringResource(R.string.chat_empty_message),
                             modifier = Modifier.align(Alignment.Center),
-                            colorIcon = true,
                         )
                     }
                 }

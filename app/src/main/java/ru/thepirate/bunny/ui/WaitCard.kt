@@ -36,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -172,7 +171,7 @@ fun BunnyWaitCard(
     }
 }
 
-/** Векторная морковка проекта: тихо дышит только на реальном ожидании и при включённых анимациях. */
+/** Морковка проекта: готовая картинка тихо дышит только на реальном ожидании и при включённых анимациях. */
 @Composable
 fun BreathingCarrot(waiting: Boolean, modifier: Modifier = Modifier) {
     val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
@@ -192,14 +191,13 @@ fun BreathingCarrot(waiting: Boolean, modifier: Modifier = Modifier) {
     } else {
         1f
     }
-    Icon(
-        imageVector = ChatIcons.Carrot,
-        contentDescription = stringResource(R.string.chat_game_carrot),
+    UiIconImage(
+        icon = UiIcon.Picture(R.drawable.game_carrot),
         modifier = modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
         },
-        tint = Color.Unspecified,
+        contentDescription = stringResource(R.string.chat_game_carrot),
     )
 }
 

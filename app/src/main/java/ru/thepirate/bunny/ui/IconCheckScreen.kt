@@ -2,7 +2,6 @@ package ru.thepirate.bunny.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,9 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -47,12 +44,13 @@ import ru.thepirate.bunny.data.MessageOutcome
 
 private data class IconEntry(
     @param:StringRes val nameRes: Int,
-    val icon: ImageVector,
-    val colorIcon: Boolean = false,
-)
+    val icon: UiIcon,
+) {
+    constructor(nameRes: Int, icon: ImageVector) : this(nameRes, UiIcon.Vector(icon))
+}
 
 private val menuIcons = listOf(
-    IconEntry(R.string.icon_name_carrot, ChatIcons.Carrot, colorIcon = true),
+    IconEntry(R.string.icon_name_carrot, UiIcon.Picture(R.drawable.game_carrot)),
     IconEntry(R.string.icon_name_chats, ChatIcons.Chats),
     IconEntry(R.string.icon_name_projects, ChatIcons.Projects),
     IconEntry(R.string.icon_name_history, ChatIcons.History),
@@ -172,11 +170,9 @@ private fun RowScope.CarrotSample(label: String, size: Dp, background: Color, bo
             modifier = Modifier.padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = ChatIcons.Carrot,
-                contentDescription = null,
+            UiIconImage(
+                icon = UiIcon.Picture(R.drawable.game_carrot),
                 modifier = Modifier.size(size).testTag(CARROT_SAMPLE_TAG),
-                tint = Color.Unspecified,
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -215,11 +211,10 @@ private fun IconGrid(items: List<IconEntry>, iconSize: Dp) {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                imageVector = entry.icon,
-                                contentDescription = null,
+                            UiIconImage(
+                                icon = entry.icon,
                                 modifier = Modifier.size(iconSize),
-                                tint = if (entry.colorIcon) Color.Unspecified else MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -243,12 +238,12 @@ private fun SizeShowcase() {
         modifier = Modifier.fillMaxWidth(),
         padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        SizeRow(stringResource(R.string.icon_name_carrot), ChatIcons.Carrot, colorIcon = true)
-        SizeRow(stringResource(R.string.icon_name_back), ChatIcons.Back)
-        SizeRow(stringResource(R.string.icon_name_menu), ChatIcons.Menu)
-        SizeRow(stringResource(R.string.icon_name_send), ChatIcons.ArrowUp)
-        SizeRow(stringResource(R.string.icon_name_stop), ChatIcons.Stop)
-        SizeRow(stringResource(R.string.icon_name_alert), ChatIcons.Alert)
+        SizeRow(stringResource(R.string.icon_name_carrot), UiIcon.Picture(R.drawable.game_carrot))
+        SizeRow(stringResource(R.string.icon_name_back), UiIcon.Vector(ChatIcons.Back))
+        SizeRow(stringResource(R.string.icon_name_menu), UiIcon.Vector(ChatIcons.Menu))
+        SizeRow(stringResource(R.string.icon_name_send), UiIcon.Vector(ChatIcons.ArrowUp))
+        SizeRow(stringResource(R.string.icon_name_stop), UiIcon.Vector(ChatIcons.Stop))
+        SizeRow(stringResource(R.string.icon_name_alert), UiIcon.Vector(ChatIcons.Alert))
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BackgroundSample(stringResource(R.string.icon_check_bg_surface), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
@@ -259,7 +254,7 @@ private fun SizeShowcase() {
 }
 
 @Composable
-private fun SizeRow(name: String, icon: ImageVector, colorIcon: Boolean = false) {
+private fun SizeRow(name: String, icon: UiIcon) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -278,11 +273,10 @@ private fun SizeRow(name: String, icon: ImageVector, colorIcon: Boolean = false)
             verticalAlignment = Alignment.CenterVertically,
         ) {
             sampleSizes.forEach { s ->
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
+                UiIconImage(
+                    icon = icon,
                     modifier = Modifier.size(s.dp),
-                    tint = if (colorIcon) Color.Unspecified else MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

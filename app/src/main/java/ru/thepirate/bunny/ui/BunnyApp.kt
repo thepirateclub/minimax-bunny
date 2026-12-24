@@ -46,8 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,16 +91,15 @@ object Routes {
 private data class TopLevelItem(
     val route: String,
     @param:StringRes val titleRes: Int,
-    val icon: ImageVector,
-    val colorIcon: Boolean = false,
+    val icon: UiIcon,
 )
 
 // Пункты шторки: только разделы с готовой функцией. Маршрут Tasks остаётся спящим.
 private val topLevelItems = listOf(
-    TopLevelItem(Routes.CHAT, R.string.nav_bunny, ChatIcons.Carrot, colorIcon = true),
-    TopLevelItem(Routes.PROJECTS, R.string.chats_title, ChatIcons.Projects),
-    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, ChatIcons.History),
-    TopLevelItem(Routes.SETTINGS, R.string.nav_settings, ChatIcons.Settings),
+    TopLevelItem(Routes.CHAT, R.string.nav_bunny, UiIcon.Picture(R.drawable.game_carrot)),
+    TopLevelItem(Routes.PROJECTS, R.string.chats_title, UiIcon.Vector(ChatIcons.Projects)),
+    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, UiIcon.Vector(ChatIcons.History)),
+    TopLevelItem(Routes.SETTINGS, R.string.nav_settings, UiIcon.Vector(ChatIcons.Settings)),
 )
 
 @StringRes
@@ -189,11 +186,9 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = ChatIcons.Carrot,
-                        contentDescription = null,
+                    UiIconImage(
+                        icon = UiIcon.Picture(R.drawable.game_carrot),
                         modifier = Modifier.size(34.dp),
-                        tint = Color.Unspecified,
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -234,11 +229,9 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                             }
                         },
                         icon = {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
+                            UiIconImage(
+                                icon = item.icon,
                                 modifier = Modifier.size(24.dp),
-                                tint = if (item.colorIcon) Color.Unspecified else androidx.compose.material3.LocalContentColor.current,
                             )
                         },
                         colors = NavigationDrawerItemDefaults.colors(

@@ -198,10 +198,9 @@ private fun OnboardingPageContent(page: OnboardingPage) {
     ) {
         when (page.step) {
             OnboardingStep.WHAT_BUNNY_DOES -> IconBadge(
-                icon = ChatIcons.Carrot,
+                icon = UiIcon.Picture(R.drawable.game_carrot),
                 size = 112.dp,
                 iconSize = 64.dp,
-                colorIcon = true,
             )
             OnboardingStep.WHY_PC_IS_OPTIONAL -> IconBadge(
                 icon = ChatIcons.Monitor,

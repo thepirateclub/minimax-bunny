@@ -1,7 +1,5 @@
 package ru.thepirate.bunny.ui
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -13,6 +11,7 @@ import androidx.compose.ui.unit.dp
 /**
  * Единый набор иконок приложения без внешних библиотек.
  * Линейные иконки рисуются в сетке 24x24 одинаковым штрихом 2 dp со скруглениями.
+ * Морковка интерфейса - готовая картинка R.drawable.game_carrot, а не вектор.
  */
 object ChatIcons {
     val Menu: ImageVector = stroke("Menu", "M4 7h16 M4 12h16 M4 17h16")
@@ -206,112 +205,6 @@ object ChatIcons {
         "Play",
         "M8 5.14v13.72a.8.8 0 0 0 1.22.68l11.02-6.86a.8.8 0 0 0 0-1.36L9.22 4.46A.8.8 0 0 0 8 5.14z",
     )
-
-    /**
-     * Морковка интерфейса в стиле игровой: приземистый оранжевый корнеплод
-     * с толстым тёмно-коричневым контуром, тремя зелёными листьями, бликом и складками.
-     * Сетка 24x24, контур общий для маленьких пунктов меню и крупных экранов.
-     */
-    val Carrot: ImageVector = ImageVector.Builder(
-        name = "Carrot",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        val outline = Color(0xFF522D0D)
-        val leafGreen = Color(0xFF16CE0F)
-        val leafShade = Color(0xFF0A9F0A)
-        fun leaf(path: String, shade: String) {
-            addPath(
-                addPathNodes(path),
-                fill = null,
-                stroke = SolidColor(outline),
-                strokeLineWidth = 3.3f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-            addPath(
-                addPathNodes(path),
-                fill = null,
-                stroke = SolidColor(leafGreen),
-                strokeLineWidth = 2.0f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-            addPath(
-                addPathNodes(shade),
-                fill = null,
-                stroke = SolidColor(leafShade),
-                strokeLineWidth = 0.45f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-        }
-        // Листья рисуются от дальнего к ближнему: правый, левый, центральный.
-        leaf("M17.6 9.0 C18.8 8.6 20.0 7.8 20.4 6.9", "M17.9 9.35 C18.9 9.0 19.8 8.35 20.35 7.55")
-        leaf("M16.0 9.2 C15.0 7.4 14.0 5.0 14.2 2.7", "M15.25 7.7 C15.35 6.4 15.15 4.8 14.65 3.4")
-        leaf("M17.2 9.0 C16.6 7.0 17.0 4.2 18.4 2.7", "M17.7 8.4 C17.15 6.6 17.55 4.4 18.85 3.0")
-        addPath(
-            addPathNodes(
-                "M11.25 5.45 C13.35 5.25 15.45 6.45 16.9 8.35 C17.9 9.75 18.3 11.25 18.2 12.8 " +
-                    "C18.05 14.85 16.85 16.9 14.85 18.6 C12.8 20.3 10.0 21.7 6.8 22.15 " +
-                    "C5.25 22.3 4.15 21.5 3.85 19.9 C3.35 17.7 3.45 15.3 4.3 12.95 " +
-                    "C5.25 10.35 6.85 8.05 8.85 6.55 C9.6 6.0 10.4 5.6 11.25 5.45 Z",
-            ),
-            fill = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFCD777),
-                    Color(0xFFFFA51A),
-                    Color(0xFFFA780A),
-                    Color(0xFFE75E08),
-                    Color(0xFFD84A06),
-                ),
-                start = Offset(7.5f, 7f),
-                end = Offset(15.5f, 16f),
-            ),
-            stroke = SolidColor(outline),
-            strokeLineWidth = 1.65f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            addPathNodes("M8.9 6.35 C7.75 6.9 6.85 7.95 6.35 9.35"),
-            fill = null,
-            stroke = SolidColor(Color(0xFFFBD67A)),
-            strokeLineWidth = 0.6f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            addPathNodes("M5.15 11.4 C4.75 12.4 4.55 13.5 4.65 14.6"),
-            fill = null,
-            stroke = SolidColor(Color(0xFFFBD67A)),
-            strokeLineWidth = 0.55f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            addPathNodes("M10.2 6.5 a0.8 0.8 0 1 0 0 1.6 a0.8 0.8 0 1 0 0 -1.6 Z"),
-            fill = SolidColor(Color(0xFFFBD67A)),
-        )
-        addPath(
-            addPathNodes("M12.6 13.9 C13.5 14.3 14.3 15.2 14.8 16.5"),
-            fill = null,
-            stroke = SolidColor(Color(0xFFD24B00)),
-            strokeLineWidth = 0.55f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            addPathNodes("M8.3 18.0 C8.9 18.9 9.6 19.5 10.5 19.9"),
-            fill = null,
-            stroke = SolidColor(Color(0xFFD24B00)),
-            strokeLineWidth = 0.55f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-    }.build()
 
     private fun stroke(name: String, vararg paths: String, width: Float = 2f): ImageVector =
         ImageVector.Builder(
