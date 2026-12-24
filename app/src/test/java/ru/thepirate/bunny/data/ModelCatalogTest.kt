@@ -52,6 +52,31 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun parseModelListReadsProviderNameForGrouping() {
+        val body = JSONObject(
+            """{"models":[
+              {"provider_id":"custom_provider:openrouter","model_id":"fireworks/ember-1","display_name":"Ember-1","provider_name":"OpenRouter"},
+              {"providerId":"custom_provider:deepseek","modelId":"deepseek-flash","displayName":"DeepSeek Flash","providerName":"DeepSeek"},
+              {"provider_id":"minimax","model_id":"MiniMax-M4","display_name":"M4","provider_name":"   "}
+            ]}"""
+        )
+        val parsed = parseModelList(body, ModelOrigin.PC)
+        assertEquals(listOf("OpenRouter", "DeepSeek", null), parsed.map { it.providerName })
+    }
+
+    @Test
+    fun mergeKeepsProviderNameWhenAccountEntryHasNone() {
+        val pcWithName = accountM4.copy(
+            origin = ModelOrigin.PC,
+            fromPcCatalog = true,
+            providerName = "MiniMax",
+        )
+        val merged = mergeModelLists(listOf(accountM4), listOf(pcWithName))
+        assertEquals(1, merged.size)
+        assertEquals("MiniMax", merged.single().providerName)
+    }
+
+    @Test
     fun parseModelListReadsCamelCaseAndKeepsOrigin() {
         val body = JSONObject(
             """{"models":[

@@ -164,6 +164,20 @@ class ModelSettingsControllerTest {
     }
 
     @Test
+    fun selectionKeepsProviderNameForSelectedBlockAfterRestart() {
+        val host = FakeHost()
+        val store = MemoryStore()
+        val namedEmber = pcEmber.copy(providerName = "OpenRouter")
+        val gateway = FakeGateway().apply { pcModels = listOf(namedEmber) }
+        val first = controller(host, store, gateway) { listOf(accountM4) }
+        first.load()
+        first.select(ModelTarget.TASK, namedEmber)
+        assertTrue(store.values["task_model"].orEmpty().contains("provider_name"))
+        val reopened = controller(host, store, gateway) { listOf(accountM4) }
+        assertEquals("OpenRouter", reopened.selected(ModelTarget.TASK)?.providerName)
+    }
+
+    @Test
     fun loadRefreshesCatalogWhenCalledAgain() {
         val host = FakeHost()
         val store = MemoryStore()
