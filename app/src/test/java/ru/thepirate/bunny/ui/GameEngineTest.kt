@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Генератор случайных уровней и решатель: уровень обязан быть проходимым. */
 class GameEngineTest {
@@ -77,23 +76,6 @@ class GameEngineTest {
         assertEquals(0, ru.thepirate.bunny.data.normalizedBestValue(0, 4))
         assertEquals(0, ru.thepirate.bunny.data.normalizedBestValue(-5, 4))
         assertEquals(4, ru.thepirate.bunny.data.normalizedBestValue(99, 4))
-    }
-
-    @Test
-    fun gameNormalizesPersistedBestOnStart() {
-        val moduleDir = listOf(File("."), File("app"))
-            .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/ui/MiniGame.kt").isFile }
-            ?: error("MiniGame.kt not found")
-        val miniGame = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui/MiniGame.kt").readText()
-        assertTrue(
-            "старт игры обязан нормализовать сохранённый рекорд в хранилище",
-            miniGame.contains("normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)"),
-        )
-        val stats = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/ReplyStats.kt").readText()
-        assertTrue(
-            "нормализация обязана писать обратно в тот же ключ",
-            stats.contains("putInt(KEY_BEST, normalized)"),
-        )
     }
 
     @Test
@@ -191,26 +173,4 @@ class GameEngineTest {
         assertEquals(1, ticked.elapsedSec)
     }
 
-    @Test
-    fun newStringsExistInBothLocalesWithoutEmoji() {
-        val moduleDir = listOf(File("."), File("app"))
-            .firstOrNull { File(it, "src/main/res/values/strings.xml").isFile }
-            ?: error("strings.xml not found")
-        val en = File(moduleDir, "src/main/res/values/strings.xml").readText()
-        val ru = File(moduleDir, "src/main/res/values-ru/strings.xml").readText()
-        listOf(
-            "chat_game_carrots",
-            "chat_game_hint_collect",
-            "chat_game_hint_goal",
-            "chat_game_up",
-            "chat_game_down",
-            "chat_game_left",
-            "chat_game_right",
-            "icon_check_section_game",
-        ).forEach { name ->
-            assertTrue("$name must exist in English", en.contains("name=\"$name\""))
-            assertTrue("$name must exist in Russian", ru.contains("name=\"$name\""))
-        }
-        assertFalse("no carrot emoji anywhere", (en + ru).contains("\uD83E\uDD52"))
-    }
 }

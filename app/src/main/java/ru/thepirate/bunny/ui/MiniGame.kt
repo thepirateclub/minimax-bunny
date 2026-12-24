@@ -1,24 +1,14 @@
 package ru.thepirate.bunny.ui
 
-import android.animation.ValueAnimator
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,20 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ReplyStats
-import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 private val GameRoundSaver = listSaver<GameRound, Int>(
     save = { round ->
@@ -92,29 +76,70 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
 /** Тестовый шов: наблюдатель уровня игры; приложение оставляет null и не меняет поведение. */
 internal val LocalGameLevelObserver = staticCompositionLocalOf<((GameLevelGenerator.Level) -> Unit)?> { null }
 
+/** Предел высоты карточки игры в dp: на коротком экране карточка прокручивается и помещается над полем ввода. */
+internal fun gameCardMaxHeightDp(screenHeightDp: Int): Int = (screenHeightDp - 240).coerceAtLeast(260)
+
+private const val PAD_GAP_DP = 6f
+private const val PAD_CROSS_HEIGHT_DP = 92f
+private const val PAD_ROW_HEIGHT_DP = 44f
+private const val BOARD_TOP_MARGIN_DP = 6f
+private const val MIN_BOARD_WIDTH_FRACTION = 0.6f
+
 /**
- * Мини-игра во время ожидания: клеточное поле, собрать морковки, дойти до выхода.
+ * Короткая ли карточка для блока стрелок: если поле и блок крестом (92 dp) не помещаются
+ * в доступную высоту, стрелки встают в один ряд (44 dp), и после прокрутки видны и всё поле, и все четыре кнопки.
+ */
+internal fun gamePadCompact(availableHeightDp: Float, boardWidthDp: Float): Boolean =
+    availableHeightDp < gameBoardHeightDp(boardWidthDp) + PAD_GAP_DP + PAD_CROSS_HEIGHT_DP
+
+/**
+ * Ширина поля в dp. Не шире карточки; а когда стрелки стоят в ряд, ещё и не шире, чем нужно, чтобы после
+ * прокрутки карточки до низа поле целиком было над кнопками. Ниже 60 % ширины карточки поле не сжимается.
+ */
+internal fun gameBoardWidthDp(availableHeightDp: Float, cardWidthDp: Float, padCompact: Boolean): Float {
+    if (!padCompact) return cardWidthDp
+    val budget = availableHeightDp - PAD_GAP_DP - PAD_ROW_HEIGHT_DP - BOARD_TOP_MARGIN_DP
+    return min(cardWidthDp, max(gameBoardWidthForHeightDp(budget), cardWidthDp * MIN_BOARD_WIDTH_FRACTION))
+}
+
+/** Идёт ли время раунда: на открытом окне правил и после победы таймер стоит. */
+internal fun gameTimerTicks(playing: Boolean, won: Boolean, rulesOpen: Boolean): Boolean =
+    playing && !won && !rulesOpen
+
+/**
+ * Мини-игра во время ожидания: клеточное поле, собрать морковки, потом встать на мишень.
  * Рекорд читается из ReplyStats.bestScore и при старте нормализуется в том же хранилище.
  */
 @Composable
 fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    CarrotCatchGame(onClose = onClose, modifier = modifier, seed = System.nanoTime())
+}
+
+/**
+ * Та же игра с заданным seed первого уровня: уровень детерминирован, поэтому поведенческий тест
+ * проходит его решателем по кнопкам. В приложении seed случайный, поведение не меняется.
+ */
+@Composable
+internal fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier, seed: Long) {
     val context = LocalContext.current
     val stats = remember { ReplyStats.get(context) }
     var round by rememberSaveable(stateSaver = GameRoundSaver) {
-        mutableStateOf(GameRules.start(seed = System.nanoTime(), best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
+        mutableStateOf(GameRules.start(seed = seed, best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
     }
-    val levelObserver = LocalGameLevelObserver.current
+val levelObserver = LocalGameLevelObserver.current
     LaunchedEffect(round.level) {
         levelObserver?.invoke(round.level)
     }
-    val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
+    var rulesOpen by rememberSaveable { mutableStateOf(false) }
+    val rulesOpenNow by rememberUpdatedState(rulesOpen)
 
-    LaunchedEffect(round.playing, round.won) {
+    LaunchedEffect(round.playing, round.won, rulesOpen) {
         if (!round.playing) {
             stats.recordBest(round.best)
             return@LaunchedEffect
         }
-        while (round.playing && !round.won) {
+        // Ключ эффекта содержит rulesOpen, поэтому при открытии и закрытии окна эффект перезапускается.
+        while (gameTimerTicks(round.playing, round.won, rulesOpenNow)) {
             delay(1000)
             round = GameRules.tick(round)
         }
@@ -135,294 +160,87 @@ fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val move: (GameDir) -> Unit = { dir ->
         if (round.playing) round = GameRules.move(round, dir)
     }
+    val heightCap = gameCardMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp
 
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.chat_game_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Image(
-                painter = painterResource(R.drawable.game_carrot),
-                contentDescription = stringResource(R.string.chat_game_carrot),
-                modifier = Modifier.size(22.dp),
-                contentScale = ContentScale.Fit,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(
-                    R.string.chat_game_carrots,
-                    round.carrotsGot,
-                    round.level.carrotTotal,
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.chat_game_time, round.elapsedSec),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .bouncyClickable(onClick = closeAndSave),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ChatIcons.Close,
-                    contentDescription = stringResource(R.string.chat_game_close),
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (!round.won && round.playing) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(
-                    if (round.goalOpen) R.string.chat_game_hint_goal else R.string.chat_game_hint_collect,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        if (round.won) {
-            GameWonPanel(
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Доступная высота карточки: не больше предела и не больше места, которое дал чат.
+        val available = if (maxHeight < heightCap) maxHeight else heightCap
+        val padCompact = gamePadCompact(available.value, maxWidth.value)
+        val boardWidth = gameBoardWidthDp(available.value, maxWidth.value, padCompact).dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = available)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            GameContent(
                 round = round,
-                onAgain = { round = GameRules.restart(round, seed = System.nanoTime()) },
+                onMove = move,
                 onClose = closeAndSave,
+                onAgain = { round = GameRules.restart(round, seed = System.nanoTime()) },
+                modifier = Modifier.fillMaxWidth(),
+                padCompact = padCompact,
+                boardMaxWidth = boardWidth,
+                rulesOpen = rulesOpen,
+                onRulesOpenChange = { rulesOpen = it },
             )
+        }
+    }
+}
+
+/**
+ * Отрисовка раунда без таймера и записи рекорда: используется в игре и в превью экрана проверки иконок.
+ * Правила можно держать снаружи через rulesOpen/onRulesOpenChange, чтобы владелец таймера знал о паузе.
+ */
+@Composable
+internal fun GameContent(
+    round: GameRound,
+    onMove: (GameDir) -> Unit,
+    onClose: () -> Unit,
+    onAgain: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialRulesOpen: Boolean = false,
+    swipeEnabled: Boolean = true,
+    padCompact: Boolean = false,
+    boardMaxWidth: Dp? = null,
+    rulesOpen: Boolean? = null,
+    onRulesOpenChange: ((Boolean) -> Unit)? = null,
+) {
+    var localRulesOpen by rememberSaveable { mutableStateOf(initialRulesOpen) }
+    val dialogOpen = rulesOpen ?: localRulesOpen
+    // Пока владелец не передал rulesOpen, окно живёт внутри и владельца не оповещает:
+    // пауза таймера держится на переданном состоянии, без него она не наступит.
+    val setDialogOpen: (Boolean) -> Unit = { open ->
+        if (rulesOpen == null) {
+            localRulesOpen = open
         } else {
+            onRulesOpenChange?.invoke(open)
+        }
+    }
+    Column(modifier = modifier) {
+        GameHeader(round = round, onClose = onClose)
+        if (round.won) {
+            Spacer(Modifier.height(8.dp))
+            GameWonPanel(round = round, onAgain = onAgain, onClose = onClose)
+        } else {
+            Spacer(Modifier.height(6.dp))
+            GameGoalPanel(
+                round = round,
+                onOpenRules = { setDialogOpen(true) },
+            )
+            Spacer(Modifier.height(8.dp))
             GameBoard(
                 round = round,
-                onSwipe = move,
+                onSwipe = onMove,
+                swipeEnabled = swipeEnabled,
+                boardWidth = boardMaxWidth,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
             Spacer(Modifier.height(6.dp))
-            GamePad(onMove = move)
-        }
-        if (!animationsEnabled && round.playing) {
-            Spacer(Modifier.height(2.dp))
+            GamePad(onMove = onMove, compact = padCompact)
         }
     }
-}
-
-@Composable
-private fun GameWonPanel(round: GameRound, onAgain: () -> Unit, onClose: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.game_hero),
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            contentScale = ContentScale.Fit,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.chat_game_finished, round.elapsedSec),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = stringResource(R.string.chat_game_best, round.best),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BunnyButton(
-                text = stringResource(R.string.chat_game_again),
-                onClick = onAgain,
-                icon = ChatIcons.Play,
-                compact = true,
-            )
-            BunnyButton(
-                text = stringResource(R.string.chat_game_close),
-                onClick = onClose,
-                primary = false,
-                compact = true,
-            )
-        }
-    }
-}
-
-@Composable
-private fun GameBoard(round: GameRound, onSwipe: (GameDir) -> Unit) {
-    val dirt = MaterialTheme.colorScheme.surfaceVariant
-    val dirtAlt = MaterialTheme.colorScheme.surfaceContainerLowest
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(dirt)
-            .pointerInput(round.x, round.y, round.playing) {
-                var totalX = 0f
-                var totalY = 0f
-                detectDragGestures(
-                    onDragStart = { totalX = 0f; totalY = 0f },
-                    onDragEnd = { totalX = 0f; totalY = 0f },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        totalX += dragAmount.x
-                        totalY += dragAmount.y
-                        val threshold = 48.dp.toPx()
-                        if (abs(totalX) > threshold || abs(totalY) > threshold) {
-                            val dir = if (abs(totalX) > abs(totalY)) {
-                                if (totalX > 0) GameDir.RIGHT else GameDir.LEFT
-                            } else {
-                                if (totalY > 0) GameDir.DOWN else GameDir.UP
-                            }
-                            onSwipe(dir)
-                            totalX = 0f
-                            totalY = 0f
-                        }
-                    },
-                )
-            },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            for (row in 0 until GameLevelGenerator.ROWS) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    for (col in 0 until GameLevelGenerator.COLS) {
-                        GameTile(
-                            cell = round.level.cellAt(col, row),
-                            index = row * GameLevelGenerator.COLS + col,
-                            collected = indexOf(col, row) in round.collected,
-                            isHero = col == round.x && row == round.y,
-                            goalOpen = round.goalOpen,
-                            checker = (col + row) % 2 == 0,
-                            dirt = dirt,
-                            dirtAlt = dirtAlt,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun indexOf(col: Int, row: Int): Int = row * GameLevelGenerator.COLS + col
-
-@Composable
-private fun GameTile(
-    cell: GameCell,
-    index: Int,
-    collected: Boolean,
-    isHero: Boolean,
-    goalOpen: Boolean,
-    checker: Boolean,
-    dirt: androidx.compose.ui.graphics.Color,
-    dirtAlt: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .padding(1.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (checker) dirt else dirtAlt),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (cell) {
-            GameCell.GRASS -> GameImage(R.drawable.game_grass, null, Modifier.fillMaxWidth())
-            GameCell.STONE -> GameImage(R.drawable.game_stone, null, Modifier.fillMaxWidth().padding(2.dp))
-            GameCell.FENCE -> GameImage(R.drawable.game_fence, null, Modifier.fillMaxWidth().padding(3.dp))
-            GameCell.PIT -> GameImage(R.drawable.game_pit, null, Modifier.fillMaxWidth().padding(2.dp))
-            GameCell.CARROT -> if (!collected) {
-                GameImage(R.drawable.game_carrot, null, Modifier.fillMaxWidth().padding(3.dp))
-            }
-            GameCell.GOAL -> GameImage(
-                R.drawable.game_goal,
-                null,
-                Modifier
-                    .fillMaxWidth()
-                    .padding(3.dp)
-                    .graphicsLayer {
-                        alpha = if (goalOpen) 1f else 0.45f
-                    },
-            )
-            GameCell.ARROW_UP, GameCell.ARROW_DOWN, GameCell.ARROW_LEFT, GameCell.ARROW_RIGHT -> {
-                val rotations = mapOf(
-                    GameCell.ARROW_RIGHT to 0f,
-                    GameCell.ARROW_DOWN to 90f,
-                    GameCell.ARROW_LEFT to 180f,
-                    GameCell.ARROW_UP to 270f,
-                )
-                GameImage(
-                    R.drawable.game_arrow,
-                    null,
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp)
-                        .graphicsLayer { rotationZ = rotations.getValue(cell) },
-                )
-            }
-            GameCell.EMPTY -> Unit
-        }
-        if (isHero) {
-            GameImage(
-                R.drawable.game_hero,
-                null,
-                Modifier.fillMaxWidth().padding(1.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun GameImage(resId: Int, contentDescription: String?, modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(resId),
-        contentDescription = contentDescription,
-        modifier = modifier,
-        contentScale = ContentScale.Fit,
-    )
-}
-
-@Composable
-private fun GamePad(onMove: (GameDir) -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        PadButton(ChatIcons.ArrowUp, R.string.chat_game_up, onClick = { onMove(GameDir.UP) })
-        Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-            PadButton(ChatIcons.Back, R.string.chat_game_left, onClick = { onMove(GameDir.LEFT) })
-            PadButton(ChatIcons.ChevronDown, R.string.chat_game_down, onClick = { onMove(GameDir.DOWN) })
-            PadButton(ChatIcons.ChevronRight, R.string.chat_game_right, onClick = { onMove(GameDir.RIGHT) })
-        }
-    }
-}
-
-@Composable
-private fun PadButton(icon: androidx.compose.ui.graphics.vector.ImageVector, labelRes: Int, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .bouncyClickable(scaleDown = 0.9f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = stringResource(labelRes),
-            modifier = Modifier.size(22.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+    if (dialogOpen && !round.won) {
+        GameRulesDialog(onDismiss = { setDialogOpen(false) })
     }
 }

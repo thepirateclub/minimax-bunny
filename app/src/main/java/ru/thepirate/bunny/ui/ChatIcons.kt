@@ -180,6 +180,19 @@ object ChatIcons {
         "M16 3v4",
     )
 
+    val Lock: ImageVector = stroke(
+        "Lock",
+        "M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z",
+        "M8 11V8a4 4 0 0 1 8 0v3",
+    )
+
+    val Help: ImageVector = stroke(
+        "Help",
+        "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z",
+        "M9.4 9.3a2.6 2.6 0 1 1 3.8 2.3c-.7.4-1.2 1-1.2 1.7",
+        "M12 16.7h.01",
+    )
+
     val Tune: ImageVector = stroke(
         "Tune",
         "M4 7h10 M18 7h2 M4 17h4 M12 17h8",

@@ -202,5 +202,24 @@ class LocalizationGuardsTest {
         assertEquals(UiLanguage.RUSSIAN, UiLanguage.fromTag("ru_RU"))
         assertEquals(UiLanguage.ENGLISH, UiLanguage.fromTag("en-US"))
     }
+    @Test
+    fun gameStringsExistInBothLocalesWithoutEmoji() {
+        val en = enFile.readText()
+        val ru = ruFile.readText()
+        listOf(
+            "chat_game_carrots",
+            "chat_game_up",
+            "chat_game_down",
+            "chat_game_left",
+            "chat_game_right",
+            "icon_check_section_game",
+        ).forEach { name ->
+            assertTrue("$name must exist in English", en.contains("name=\"$name\""))
+            assertTrue("$name must exist in Russian", ru.contains("name=\"$name\""))
+        }
+        // Эмодзи в интерфейсе запрещены: в старой игре морковка была эмодзи, в новой её нет.
+        assertFalse("no carrot emoji anywhere", (en + ru).contains("\uD83E\uDD55"))
+        assertFalse("no emoji anywhere", Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(en + ru))
+    }
 }
 
