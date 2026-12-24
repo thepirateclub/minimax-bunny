@@ -53,7 +53,7 @@ internal interface RcJsonHttp {
 }
 
 /** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
-class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway {
+open class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway {
     constructor() : this(OkHttpRcJsonHttp())
 
     override suspend fun listConsumerBindings(
@@ -83,7 +83,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
         return result
     }
 
-    suspend fun confirmPairing(
+    open suspend fun confirmPairing(
         accessToken: String,
         pairingCode: String,
         deviceId: String,
@@ -103,7 +103,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Список диалогов привязанного ПК: GET /remote-control/sidebar/session. */
-    suspend fun listSessions(
+    open suspend fun listSessions(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -135,7 +135,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Все диалоги проектов ПК: GET /remote-control/projects (включая скрытые из sidebar). */
-    suspend fun listProjects(
+    open suspend fun listProjects(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -164,7 +164,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Остальные диалоги одного проекта ПК: GET /remote-control/project/sessions. */
-    suspend fun listProjectSessions(
+    open suspend fun listProjectSessions(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -201,7 +201,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Метаданные одного диалога ПК: GET /remote-control/session/{id}. */
-    suspend fun getSession(
+    open suspend fun getSession(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -219,7 +219,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** История диалога ПК: GET /remote-control/session/{id}/message. */
-    suspend fun listMessages(
+    open suspend fun listMessages(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -295,7 +295,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Отправка в свободный диалог ПК: потоковый POST на agent-stream.minimax.io. */
-    fun sendMessageStream(
+    open fun sendMessageStream(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -308,7 +308,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Поток текущего хода диалога ПК: POST /remote-control/session/{id}/resume. */
-    fun resumeSessionStream(
+    open fun resumeSessionStream(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -320,7 +320,7 @@ class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway
     }
 
     /** Доставка сообщения в диалог ПК, в том числе занятый: POST .../remote-message. */
-    suspend fun sendRemoteMessage(
+    open suspend fun sendRemoteMessage(
         accessToken: String,
         deviceId: String,
         bindingId: Long,

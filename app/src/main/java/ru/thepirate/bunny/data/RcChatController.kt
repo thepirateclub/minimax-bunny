@@ -64,6 +64,20 @@ class RcChatController internal constructor(
         override fun mapError(e: Exception): UiError = owner.mapError(e)
     }
 
+    private val syncGateway = object : RcSyncGateway {
+        override suspend fun fetchPage(sessionId: String, before: String?): CloudPage<CloudMessage> =
+            owner.authorized { token ->
+                val binding = sessions.resolveBinding(token)
+                api.listMessages(token, sessions.deviceId(), binding, sessionId, before, HISTORY_PAGE_SIZE)
+            }
+
+        override suspend fun fetchSession(sessionId: String): RcPcSession? =
+            owner.authorized { token ->
+                val binding = sessions.resolveBinding(token)
+                api.getSession(token, sessions.deviceId(), binding, sessionId)
+            }
+    }
+
     private val sendFlow = RcSendFlow(
         scope = scope,
         gateway = gateway,
@@ -72,10 +86,21 @@ class RcChatController internal constructor(
         visibility = visibility,
     )
 
+    private val sync = RcChatSync(
+        scope = scope,
+        gateway = syncGateway,
+        stateOf = { key -> conversations[key] },
+        update = { key, transform -> update(key, transform) },
+        visibility = visibility,
+        onSessionMeta = { _, meta -> sessions.updateSession(meta) },
+        onNeedLoad = { key, sessionId -> loadHistory(key, sessionId) },
+    )
+
     val sessionsState: RcSessionsUiState get() = sessions.state
     override val conversations = mutableStateMapOf<String, ConversationState>()
 
     fun reset() {
+        sync.reset()
         sessions.reset()
         historyJobs.values.forEach { it.cancel() }
         historyJobs.clear()
@@ -95,6 +120,19 @@ class RcChatController internal constructor(
 
     fun loadMoreSessions() = sessions.loadMore()
 
+    /** Обновление уже загруженного каталога без очистки списка. */
+    fun refreshSessions() = sessions.refreshIfLoaded()
+
+    /** Возврат в приложение: синхронизация открытого диалога возобновляется сразу. */
+    fun onAppResumed() {
+        sync.resume()
+    }
+
+    /** Уход в фон: опрос открытого диалога останавливается. */
+    fun onAppBackgrounded() {
+        sync.pause()
+    }
+
     /** Сохранение проверенного главного диалога: постоянное хранилище и метка в списке. */
     fun adoptMainDialog(meta: RcPcSession) = sessions.adoptMainDialog(meta)
 
@@ -104,7 +142,10 @@ class RcChatController internal constructor(
 
     override fun ensureConversationLoaded(key: String, sessionId: String) {
         val state = conversations[key]
-        if (state != null && (state.historyLoaded || state.loadingHistory)) return
+        if (state != null && (state.historyLoaded || state.loadingHistory)) {
+            sync.requestSync(key, sessionId)
+            return
+        }
         loadHistory(key, sessionId)
     }
 
@@ -240,11 +281,14 @@ class RcChatController internal constructor(
     override fun setConversationVisible(key: String) {
         visibility.enter(key)
         sendFlow.resumeOnVisible(key)
+        val sessionId = conversations[key]?.sessionId?.takeIf { it.isNotBlank() } ?: key
+        sync.onVisible(key, sessionId)
         if (conversations[key]?.needsAnswerRefresh() == true) refreshMissingAnswer(key, "")
     }
 
     override fun clearConversationVisible(key: String) {
         visibility.leave(key)
+        sync.onHidden(key)
         refreshJobs.remove(key)?.cancel()
         sendFlow.onHidden(key)
         val state = conversations[key] ?: return
@@ -279,12 +323,18 @@ class RcChatController internal constructor(
                     isVisible = { isVisible(key) },
                     onProgress = { fresh ->
                         update(key) { current ->
-                            if (current.sending) current else current.copy(messages = fresh)
+                            if (current.sending) {
+                                current
+                            } else {
+                                current.copy(messages = mergeFetchedMessages(current.messages, fresh))
+                            }
                         }
                     },
                 )
                 if (mapped != null) {
-                    update(key) { it.withFetchedHistory(resolved, mapped) }
+                    update(key) {
+                        it.withFetchedHistory(resolved, mergeFetchedMessages(it.messages, mapped))
+                    }
                 } else if (isVisible(key)) {
                     val lastId = conversations[key]?.messages?.lastOrNull()?.id
                     update(key) { current ->

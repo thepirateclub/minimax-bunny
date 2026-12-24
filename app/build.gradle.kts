@@ -37,7 +37,6 @@ android {
             isIncludeAndroidResources = true
         }
     }
-
 }
 
 kotlin {

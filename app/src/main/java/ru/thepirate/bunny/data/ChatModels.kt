@@ -61,4 +61,8 @@ data class ConversationState(
     val blockedModel: CloudModel? = null,
     val blockedFallback: CloudModel? = null,
     val blockedSend: BlockedModelSend? = null,
+    val remoteRunning: Boolean = false,
+    val remoteStatusType: Int? = null,
+    val remoteStatusMessage: String? = null,
+    val remoteUpdatedAtMs: Long? = null,
 )

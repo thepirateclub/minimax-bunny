@@ -59,7 +59,7 @@ private fun BunnyChatPane(
     onOpenRemoteControl: () -> Unit,
     onOpenModels: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { controller.rc.ensureBindingsLoaded() }
+    LaunchedEffect(Unit) { controller.refreshPcState() }
     val status = controller.pcStatus
     val mainId = controller.pairedPcMainDialogId
     val onStatusAction: (PcStatusAction) -> Unit = { action ->
