@@ -59,6 +59,9 @@ class BunnyController internal constructor(
     var sessionsState by mutableStateOf<SessionsUiState>(SessionsUiState.Idle)
         private set
 
+    /** Выбор моделей Bunny assistant и Task model из облачного config. Создаётся до чата: чат при создании читает models. */
+    val models = ModelSettingsController(context.applicationContext, this, api)
+
     /** Общий чат с Bunny и переписка в старых облачных чатах. */
     val chat = chatController(this, api)
 
@@ -126,9 +129,6 @@ class BunnyController internal constructor(
 
     /** Первое знакомство: показывается один раз до прохождения или пропуска. */
     val onboarding = OnboardingController.get(context.applicationContext)
-
-    /** Выбор моделей Bunny assistant и Task model из облачного config. */
-    val models = ModelSettingsController(context.applicationContext, this, api)
 
     init {
         if (store.load() != null) {
