@@ -1,5 +1,8 @@
 package ru.thepirate.bunny.data
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 private const val LOCAL_ID_PREFIX = "local-"
 private const val LOCAL_MATCH_TOLERANCE_MS = 15_000L
 
@@ -14,8 +17,9 @@ internal data class RcSyncedHistory(
 /**
  * Догрузка пропущенного хвоста истории. Сначала берётся последняя страница; если она
  * не пересекается с уже известными сообщениями, запрашиваются следующие страницы, пока
- * не найдётся известный ID или не кончится история. Повтор курсора и пустая страница
- * останавливают обход; незакрытая дыра тогда отдаётся курсором самой старой страницы.
+ * не найдётся известный ID или не кончится история. Повтор курсора, пустая страница и
+ * страница без новых ID останавливают обход; незакрытая дыра тогда отдаётся курсором
+ * самой старой страницы.
  */
 internal suspend fun fetchMissingHistory(
     current: List<ChatMessage>,
@@ -26,11 +30,14 @@ internal suspend fun fetchMissingHistory(
         .map { it.id }
         .toSet()
     val pages = ArrayList<CloudPage<CloudMessage>>()
+    val seenIds = HashSet<String>()
     var page = fetchPage(null)
     pages.add(page)
+    page.items.forEach { seenIds.add(it.msgId) }
     var overlap = page.items.any { it.msgId in known }
     val visited = HashSet<String>()
     while (known.isNotEmpty() && !overlap && page.hasMore && !page.nextCursor.isNullOrBlank()) {
+        currentCoroutineContext().ensureActive()
         val cursor = page.nextCursor
         if (!visited.add(cursor)) break
         val next = fetchPage(cursor)
@@ -39,6 +46,8 @@ internal suspend fun fetchMissingHistory(
             overlap = next.items.any { it.msgId in known }
         }
         if (next.items.isEmpty()) break
+        val newIds = next.items.count { seenIds.add(it.msgId) }
+        if (newIds == 0) break
         page = next
     }
     val items = pages.asReversed().flatMap { it.items }.distinctBy { it.msgId }
@@ -59,7 +68,15 @@ internal fun mergeSyncedHistory(
     synced: RcSyncedHistory,
 ): ConversationState {
     val incoming = synced.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
-    val gapUnresolved = !synced.overlapFound && synced.hasMore && synced.nextCursor != null
+    if (incoming.isEmpty() && current.historyLoaded && current.messages.isNotEmpty()) {
+        return current.copy(
+            sessionId = sessionId,
+            loadingHistory = false,
+            historyError = null,
+        )
+    }
+    val gapUnresolved = incoming.isNotEmpty() &&
+        !synced.overlapFound && synced.hasMore && synced.nextCursor != null
     if (!current.historyLoaded || current.messages.isEmpty() || gapUnresolved) {
         val hasMore = synced.hasMore && synced.nextCursor != null
         return current.copy(
@@ -72,7 +89,7 @@ internal fun mergeSyncedHistory(
             historyError = null,
         )
     }
-    val plan = mergePlan(current.messages, incoming)
+    val plan = mergePlan(current.messages, incoming, keepUnmatchedServer = synced.hasMore)
     val keepPagination = plan.olderCount > 0
     val hasMore = if (keepPagination) {
         current.hasMore
@@ -110,21 +127,25 @@ private data class HistoryMergePlan(
     val olderCount: Int,
 )
 
-private fun mergePlan(existing: List<ChatMessage>, incoming: List<ChatMessage>): HistoryMergePlan {
+private fun mergePlan(
+    existing: List<ChatMessage>,
+    incoming: List<ChatMessage>,
+    keepUnmatchedServer: Boolean = true,
+): HistoryMergePlan {
     val incomingIds = incoming.mapTo(HashSet()) { it.id }
     val existingServer = existing.filterNot { it.id.startsWith(LOCAL_ID_PREFIX) }
     val anchor = existing.indexOfFirst { it.id in incomingIds }
     val firstTimestamp = incoming.firstOrNull()?.timestampMs
-    val older = if (anchor >= 0) {
-        existing.subList(0, anchor).filter {
+    val older = when {
+        anchor >= 0 -> existing.subList(0, anchor).filter {
             !it.id.startsWith(LOCAL_ID_PREFIX) && it.id !in incomingIds
         }
-    } else {
-        existingServer.filter {
+        keepUnmatchedServer -> existingServer.filter {
             it.id !in incomingIds && (
                 firstTimestamp == null || it.timestampMs == null || it.timestampMs <= firstTimestamp
                 )
         }
+        else -> emptyList()
     }
     val server = (older + incoming).distinctBy { it.id }
     val locals = existing.filter { it.id.startsWith(LOCAL_ID_PREFIX) && !it.streaming }

@@ -1,9 +1,12 @@
 package ru.thepirate.bunny.data
 
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class RcChatSyncGapTest {
@@ -19,8 +22,16 @@ class RcChatSyncGapTest {
         timestampMs = timestampMs,
     )
 
+    private fun gapTest(block: suspend () -> Unit) = runBlocking {
+        try {
+            withTimeout(1_000) { block() }
+        } catch (_: TimeoutCancellationException) {
+            fail("history sync test timed out after 1 s: fetch did not stop")
+        }
+    }
+
     @Test
-    fun gapBeyondTenPagesIsFullyBackfilled() = runBlocking {
+    fun gapBeyondTenPagesIsFullyBackfilled() = gapTest {
         val requests = mutableListOf<String?>()
         val synced = fetchMissingHistory(
             current = listOf(message("m1", "user", "Oldest", 1_001L)),
@@ -61,20 +72,17 @@ class RcChatSyncGapTest {
     }
 
     @Test
-    fun unresolvedGapShowsFetchedRangeWithItsOwnCursor() = runBlocking {
+    fun unresolvedGapShowsFetchedRangeWithItsOwnCursor() = gapTest {
         val requests = mutableListOf<String?>()
+        val repeatedItems = listOf(
+            cloud("n1", "user", "New 1", 100L),
+            cloud("n2", "assistant", "New 2", 200L),
+        )
         val synced = fetchMissingHistory(
             current = listOf(message("m0", "user", "Cached old", 1L)),
             fetchPage = { before ->
                 requests += before
-                CloudPage(
-                    listOf(
-                        cloud("n1", "user", "New 1", 100L),
-                        cloud("n2", "assistant", "New 2", 200L),
-                    ),
-                    "loop-cursor",
-                    true,
-                )
+                CloudPage(repeatedItems, "loop-cursor", true)
             },
         )
         assertEquals(listOf(null, "loop-cursor"), requests)
@@ -96,5 +104,188 @@ class RcChatSyncGapTest {
         assertEquals(listOf("n1", "n2"), state.messages.map { it.id })
         assertEquals("loop-cursor", state.nextCursor)
         assertTrue(state.hasMore)
+    }
+
+    @Test
+    fun pageWithoutNewMessagesStopsEvenWithNewCursor() = gapTest {
+        val requests = mutableListOf<String?>()
+        var calls = 0
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { before ->
+                calls++
+                check(calls <= 20) { "fetchMissingHistory kept requesting pages without new messages" }
+                requests += before
+                CloudPage(
+                    listOf(
+                        cloud("n1", "user", "Same 1", 100L),
+                        cloud("n2", "assistant", "Same 2", 200L),
+                    ),
+                    "cursor-$calls",
+                    true,
+                )
+            },
+        )
+        assertEquals(listOf(null, "cursor-1"), requests)
+        assertEquals(listOf("n1", "n2"), synced.items.map { it.msgId })
+        assertFalse(synced.overlapFound)
+        assertTrue(synced.hasMore)
+        assertEquals("cursor-2", synced.nextCursor)
+    }
+
+    @Test
+    fun pageWithAtLeastOneNewMessageContinuesUntilDuplicatePage() = gapTest {
+        val requests = mutableListOf<String?>()
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { before ->
+                requests += before
+                when (before) {
+                    null -> CloudPage(
+                        listOf(
+                            cloud("n2", "user", "New 2", 200L),
+                            cloud("n3", "user", "New 3", 300L),
+                        ),
+                        "cursor-1",
+                        true,
+                    )
+                    "cursor-1" -> CloudPage(
+                        listOf(
+                            cloud("n1", "user", "New 1", 100L),
+                            cloud("n3", "user", "New 3", 300L),
+                        ),
+                        "cursor-2",
+                        true,
+                    )
+                    "cursor-2" -> CloudPage(
+                        listOf(
+                            cloud("n1", "user", "New 1", 100L),
+                            cloud("n3", "user", "New 3", 300L),
+                        ),
+                        "cursor-3",
+                        true,
+                    )
+                    else -> error("unexpected page request: " + before)
+                }
+            },
+        )
+        assertEquals(listOf(null, "cursor-1", "cursor-2"), requests)
+        assertEquals(setOf("n1", "n2", "n3"), synced.items.map { it.msgId }.toSet())
+        assertEquals("cursor-3", synced.nextCursor)
+    }
+
+    @Test
+    fun repeatedCursorWithFreshMessagesStops() = gapTest {
+        var calls = 0
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { _ ->
+                calls++
+                check(calls <= 20) { "fetchMissingHistory kept repeating the same cursor" }
+                val start = calls * 10
+                CloudPage(
+                    (start until start + 2).map {
+                        cloud("p$it", "user", "Message $it", 1_000L + it)
+                    },
+                    "same-cursor",
+                    true,
+                )
+            },
+        )
+        assertEquals(2, calls)
+        assertTrue(synced.hasMore)
+        assertEquals("same-cursor", synced.nextCursor)
+    }
+
+    @Test
+    fun repeatedEmptyPagesDoNotEraseLoadedHistory() = gapTest {
+        val requests = mutableListOf<String?>()
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { before ->
+                requests += before
+                CloudPage(
+                    emptyList(),
+                    if (before == null) "empty-1" else "empty-2",
+                    true,
+                )
+            },
+        )
+        assertEquals(listOf(null, "empty-1"), requests)
+        assertTrue(synced.items.isEmpty())
+        assertFalse(synced.overlapFound)
+        assertTrue(synced.hasMore)
+        assertEquals("empty-2", synced.nextCursor)
+
+        val state = mergeSyncedHistory(
+            ConversationState(
+                sessionId = key,
+                historyLoaded = true,
+                nextCursor = "older-cursor",
+                hasMore = true,
+                messages = listOf(message("m0", "user", "Cached old", 1L)),
+            ),
+            key,
+            synced,
+        )
+        assertEquals(listOf("m0"), state.messages.map { it.id })
+        assertEquals("older-cursor", state.nextCursor)
+        assertTrue(state.hasMore)
+        assertTrue(state.historyLoaded)
+    }
+
+    @Test
+    fun emptyFinalPageDoesNotEraseLoadedHistory() = gapTest {
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { CloudPage(emptyList(), null, false) },
+        )
+        assertTrue(synced.items.isEmpty())
+        assertFalse(synced.overlapFound)
+        assertFalse(synced.hasMore)
+        val state = mergeSyncedHistory(
+            ConversationState(
+                sessionId = key,
+                historyLoaded = true,
+                messages = listOf(message("m0", "user", "Cached old", 1L)),
+            ),
+            key,
+            synced,
+        )
+        assertEquals(listOf("m0"), state.messages.map { it.id })
+        assertTrue(state.historyLoaded)
+    }
+
+    @Test
+    fun finiteReplacementWithoutOverlapDropsStaleServerMessagesAndKeepsPendingLocals() = gapTest {
+        val current = ConversationState(
+            sessionId = key,
+            historyLoaded = true,
+            draft = "draft stays",
+            messages = listOf(
+                message("m0", "user", "Cached old", 1L),
+                ChatMessage("local-u-1", "user", "Unsent", timestampMs = 50L),
+                ChatMessage("local-a-1", "assistant", "", timestampMs = 50L, streaming = true),
+            ),
+        )
+        val synced = fetchMissingHistory(
+            current = current.messages,
+            fetchPage = { _ ->
+                CloudPage(
+                    listOf(
+                        cloud("n1", "user", "New 1", 100L),
+                        cloud("n2", "assistant", "New 2", 200L),
+                    ),
+                    null,
+                    false,
+                )
+            },
+        )
+        assertFalse(synced.overlapFound)
+        assertFalse(synced.hasMore)
+        val state = mergeSyncedHistory(current, key, synced)
+        assertEquals(listOf("n1", "n2", "local-u-1"), state.messages.map { it.id })
+        assertEquals("draft stays", state.draft)
+        assertFalse(state.hasMore)
     }
 }

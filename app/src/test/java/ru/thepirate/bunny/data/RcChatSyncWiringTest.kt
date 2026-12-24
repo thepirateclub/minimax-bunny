@@ -6,17 +6,27 @@ import java.io.File
 
 /**
  * Проводка синхронизации: методы контроллеров и Activity действительно вызывают нужные цели.
- * Проверка не привязана к имени поля движка, к локальным переменным и к порядку независимых
- * вызовов; вызов из helper-метода того же файла засчитывается через граф вызовов.
+ * Тест идёт по графу вызовов всех исходников, поэтому честный вынос в helper-файл и
+ * переименование методов не ломают проверку. Получатель вызова сверяется с типом и
+ * областью видимости: локальная заглушка с именем поля не засчитывается.
  */
 class RcChatSyncWiringTest {
     private val root = listOf(File("."), File("app"))
         .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").isFile }
         ?: error("source root not found")
 
-    private data class Method(val name: String, val body: String)
+    private data class Method(
+        val file: String,
+        val name: String,
+        val params: String,
+        val body: String,
+    )
 
-    private fun source(relative: String): String = File(root, relative).readText()
+    private val sources = HashMap<String, String>()
+
+    private fun source(relative: String): String = sources.getOrPut(relative) {
+        File(root, relative).readText()
+    }
 
     private fun stripCommentsAndStrings(source: String): String {
         val out = StringBuilder(source.length)
@@ -91,7 +101,7 @@ class RcChatSyncWiringTest {
         return -1
     }
 
-    private fun methods(source: String): List<Method> {
+    private fun methods(file: String, source: String): List<Method> {
         val stripped = stripCommentsAndStrings(source)
         val result = ArrayList<Method>()
         val pattern = Regex("""\bfun\s+(?:<[^>]+>\s+)?(?:[\w.]+\.)?(\w+)\s*\(""")
@@ -105,6 +115,7 @@ class RcChatSyncWiringTest {
                 searchFrom = match.range.last + 1
                 continue
             }
+            val params = stripped.substring(openParen + 1, closeParen)
             var index = closeParen + 1
             var paren = 0
             var angle = 0
@@ -150,176 +161,249 @@ class RcChatSyncWiringTest {
                 index++
             }
             if (bodyStart >= 0 && bodyEnd > bodyStart) {
-                result.add(Method(name, stripped.substring(bodyStart, bodyEnd)))
+                result.add(Method(file, name, params, stripped.substring(bodyStart, bodyEnd)))
             }
             searchFrom = maxOf(match.range.last + 1, bodyEnd + 1)
         }
         return result
     }
 
-    private fun reachableBodies(all: List<Method>, entry: String): List<String> {
-        val byName = all.groupBy { it.name }
-        val visited = HashSet<String>()
-        val queue = ArrayDeque<String>()
+    private val allMethods: List<Method> by lazy {
+        val dir = File(root, "src/main/java")
+        dir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .flatMap { file ->
+                val relative = file.relativeTo(root).path.replace('\\', '/')
+                methods(relative, source(relative))
+            }
+            .toList()
+    }
+
+    private val byName: Map<String, List<Method>> by lazy { allMethods.groupBy { it.name } }
+
+    private val methodsByFile: Map<String, List<Method>> by lazy { allMethods.groupBy { it.file } }
+
+    private fun methodIn(relative: String, name: String): Method =
+        methodsByFile[relative].orEmpty().firstOrNull { it.name == name }
+            ?: error("method $name not found in $relative")
+
+    private fun reachable(entry: Method): List<Method> {
+        val visited = HashSet<Method>()
+        val queue = ArrayDeque<Method>()
         queue.add(entry)
-        val bodies = ArrayList<String>()
+        val bodies = ArrayList<Method>()
         while (queue.isNotEmpty()) {
-            val name = queue.removeFirst()
-            if (!visited.add(name)) continue
-            byName[name].orEmpty().forEach { method ->
-                bodies.add(method.body)
-                Regex("""\b([A-Za-z_]\w*)\s*\(""").findAll(method.body).forEach { call ->
-                    val callee = call.groupValues[1]
-                    if (callee in byName && callee != name && callee !in visited) queue.add(callee)
+            val method = queue.removeFirst()
+            if (!visited.add(method)) continue
+            bodies.add(method)
+            Regex("""\b([A-Za-z_]\w*)\s*\(""").findAll(method.body).forEach { call ->
+                byName[call.groupValues[1]].orEmpty().forEach { callee ->
+                    if (callee !in visited) queue.add(callee)
                 }
             }
         }
         return bodies
     }
 
-    private fun fieldsInitializedWith(source: String, pattern: String): Set<String> =
-        Regex(pattern).findAll(stripCommentsAndStrings(source))
-            .map { it.groupValues[1] }
-            .toSet()
+    private fun reachable(relative: String, name: String): List<Method> =
+        reachable(methodIn(relative, name))
 
-    private fun receiverNames(bodies: List<String>, fields: Set<String>): Set<String> {
-        val names = fields.toMutableSet()
-        var changed = true
-        val declaration = Regex(
-            """\b(?:val|var)\s+(\w+)\s*(?::\s*[^=\n]+)?=\s*(?:this\s*\.\s*)?([A-Za-z_]\w*)\b""",
-        )
-        while (changed) {
-            changed = false
-            bodies.forEach { body ->
-                declaration.findAll(body).forEach { decl ->
-                    val variable = decl.groupValues[1]
-                    val target = decl.groupValues[2]
-                    if (target in names && names.add(variable)) changed = true
+    private fun declaredReceivers(relative: String, type: String): Set<String> {
+        val stripped = stripCommentsAndStrings(source(relative))
+        val names = HashSet<String>()
+        val escaped = Regex.escape(type)
+        Regex("""\b(?:val|var)\s+(\w+)\s*(?::\s*$escaped\??(?!\w))?\s*=\s*$escaped\s*\(""")
+            .findAll(stripped).forEach { names.add(it.groupValues[1]) }
+        Regex("""\b(\w+)\s*:\s*$escaped\??(?!\w)""")
+            .findAll(stripped).forEach { names.add(it.groupValues[1]) }
+        return names
+    }
+
+    private data class LocalDecl(val name: String, val type: String?, val init: String)
+
+    private fun receiverNames(method: Method, type: String): Set<String> {
+        val escaped = Regex.escape(type)
+        val base = declaredReceivers(method.file, type).toMutableSet()
+        val typedParam = Regex("""\b(\w+)\s*:\s*$escaped\??(?!\w)""")
+        typedParam.findAll(method.params).forEach { base.add(it.groupValues[1]) }
+        val typedParams = typedParam.findAll(method.params).map { it.groupValues[1] }.toSet()
+        Regex("""(?:^|,)\s*(\w+)\s*:""").findAll(method.params).forEach { param ->
+            val name = param.groupValues[1]
+            if (name !in typedParams) base.remove(name)
+        }
+        val declRegex = Regex("""\b(?:val|var)\s+(\w+)\s*(?::\s*([^=\n]+?))?\s*=\s*([^\n;]*)""")
+        val decls = declRegex.findAll(method.body).map {
+            val rawType = it.groupValues[2].trim()
+            LocalDecl(it.groupValues[1], rawType.ifEmpty { null }, it.groupValues[3].trim())
+        }.toList()
+        val valid = base.toMutableSet()
+        val aliases = HashMap<String, Pair<Boolean, String>>()
+        decls.forEach { decl ->
+            val typed = decl.type != null &&
+                Regex("""(?:^|[^\w])$escaped(?:[^\w]|$)""").containsMatchIn(decl.type)
+            val constructed = Regex("""^$escaped\s*\(""").containsMatchIn(decl.init)
+            if (typed || constructed) {
+                valid.add(decl.name)
+            } else {
+                valid.remove(decl.name)
+                val alias = Regex("""^(?:(this)\s*\.\s*)?([A-Za-z_]\w*)\s*$""").find(decl.init)
+                if (alias != null) {
+                    aliases[decl.name] = alias.groupValues[1].isNotEmpty() to alias.groupValues[2]
                 }
             }
         }
-        return names
-    }
-
-    private fun callsOnReceiver(bodies: List<String>, fields: Set<String>, method: String): Boolean {
-        if (fields.isEmpty()) return false
-        val receivers = receiverNames(bodies, fields)
-        val alternatives = receivers.joinToString("|") { Regex.escape(it) }
-        val pattern = Regex("""\b(?:$alternatives)\s*\.\s*${Regex.escape(method)}\s*\(""")
-        return bodies.any { pattern.containsMatchIn(it) }
-    }
-
-    private fun callsLocal(bodies: List<String>, method: String): Boolean =
-        bodies.any { Regex("""(?<![.\w])(?:this\s*\.\s*)?${Regex.escape(method)}\s*\(""").containsMatchIn(it) }
-
-    private fun callsName(bodies: List<String>, method: String): Boolean =
-        bodies.any { Regex("""\b${Regex.escape(method)}\s*\(""").containsMatchIn(it) }
-
-    private fun bunnyControllerReceivers(source: String): Set<String> {
-        val stripped = stripCommentsAndStrings(source)
-        val names = HashSet<String>()
-        Regex(
-            """\b(?:val|var)\s+(\w+)\s*(?::\s*BunnyController\s*)?=\s*(?:by\s+lazy\s*\{\s*)?BunnyController\s*\.\s*get\s*\(""",
-        ).findAll(stripped).forEach { names.add(it.groupValues[1]) }
-        Regex("""\b(\w+)\s*:\s*BunnyController\b""").findAll(stripped).forEach {
-            names.add(it.groupValues[1])
+        var changed = true
+        while (changed) {
+            changed = false
+            aliases.forEach { (name, target) ->
+                val resolved = target.second in valid || (target.first && target.second in base)
+                if (resolved && valid.add(name)) changed = true
+            }
         }
-        return names
+        return valid
     }
 
-    private fun callsOnBunnyController(bodies: List<String>, receivers: Set<String>, method: String): Boolean {
-        val direct = Regex(
-            """BunnyController\s*\.\s*get\s*\([^()\n]*\)\s*\.\s*${Regex.escape(method)}\s*\(""",
-        )
-        if (bodies.any { direct.containsMatchIn(it) }) return true
-        return receivers.any { receiver ->
-            val pattern = Regex("""\b${Regex.escape(receiver)}\s*\.\s*${Regex.escape(method)}\s*\(""")
-            bodies.any { pattern.containsMatchIn(it) }
+    private fun callsOnReceiver(bodies: List<Method>, type: String, method: String): Boolean {
+        val escapedMethod = Regex.escape(method)
+        return bodies.any { body ->
+            val receivers = receiverNames(body, type)
+            if (receivers.isEmpty()) {
+                false
+            } else {
+                val alternatives = receivers.joinToString("|") { Regex.escape(it) }
+                Regex("""\b(?:$alternatives)\s*\.\s*$escapedMethod\s*\(""")
+                    .containsMatchIn(body.body)
+            }
         }
+    }
+
+    private fun callsName(bodies: List<Method>, method: String): Boolean {
+        val escapedMethod = Regex.escape(method)
+        return bodies.any { Regex("""\b$escapedMethod\s*\(""").containsMatchIn(it.body) }
+    }
+
+    private fun catchBlocks(body: String): List<String> {
+        val result = ArrayList<String>()
+        val regex = Regex("""\bcatch\s*\(""")
+        var from = 0
+        while (from < body.length) {
+            val match = regex.find(body, from) ?: break
+            val open = body.indexOf('(', match.range.first)
+            val close = matching(body, open, '(', ')')
+            if (close < 0) break
+            var i = close + 1
+            while (i < body.length && body[i].isWhitespace()) i++
+            if (i < body.length && body[i] == '{') {
+                val end = matching(body, i, '{', '}')
+                if (end > i) {
+                    result.add(body.substring(i + 1, end))
+                    from = end + 1
+                } else {
+                    break
+                }
+            } else {
+                from = close + 1
+            }
+        }
+        return result
+    }
+
+    private fun callArguments(body: String, name: String): List<List<String>> {
+        val result = ArrayList<List<String>>()
+        val escapedName = Regex.escape(name)
+        val regex = Regex("""\b$escapedName\s*\(""")
+        var from = 0
+        while (from < body.length) {
+            val match = regex.find(body, from) ?: break
+            val open = body.indexOf('(', match.range.first)
+            val close = matching(body, open, '(', ')')
+            if (close < 0) break
+            val inner = body.substring(open + 1, close)
+            val args = ArrayList<String>()
+            var depth = 0
+            var start = 0
+            var i = 0
+            while (i < inner.length) {
+                when (inner[i]) {
+                    '(', '[', '{' -> depth++
+                    ')', ']', '}' -> depth--
+                    ',' -> if (depth == 0) {
+                        args.add(inner.substring(start, i).trim())
+                        start = i + 1
+                    }
+                }
+                i++
+            }
+            val tail = inner.substring(start).trim()
+            if (tail.isNotEmpty() || args.isNotEmpty()) args.add(tail)
+            result.add(args)
+            from = close + 1
+        }
+        return result
+    }
+
+    private companion object {
+        const val RC_CHAT = "src/main/java/ru/thepirate/bunny/data/RcChatController.kt"
+        const val BUNNY = "src/main/java/ru/thepirate/bunny/data/BunnyController.kt"
+        const val RC = "src/main/java/ru/thepirate/bunny/data/RcController.kt"
+        const val ACTIVITY = "src/main/java/ru/thepirate/bunny/MainActivity.kt"
     }
 
     @Test
-    fun remoteChatControllerWiresOpenReturnLeaveAndBackground() {
-        val rc = source("src/main/java/ru/thepirate/bunny/data/RcChatController.kt")
+    fun remoteChatControllerWiresOpenLeaveEnsureAndReset() {
+        val rc = source(RC_CHAT)
         val stripped = stripCommentsAndStrings(rc)
-        val all = methods(rc)
-        val syncFields = fieldsInitializedWith(
-            rc,
-            """\b(?:val|var)\s+(\w+)\s*(?::\s*RcChatSync\s*)?=\s*RcChatSync\s*\(""",
-        )
-        assertTrue("sync engine is constructed", syncFields.isNotEmpty())
+        assertTrue("sync engine is constructed", Regex("""=\s*RcChatSync\s*\(""").containsMatchIn(stripped))
         assertTrue("sync gateway is constructed", stripped.contains("RcSyncGateway"))
         assertTrue("sync reads dialog metadata", Regex("""api\s*\.\s*getSession\s*\(""").containsMatchIn(stripped))
         assertTrue("sync reads dialog pages", Regex("""api\s*\.\s*listMessages\s*\(""").containsMatchIn(stripped))
 
-        val visible = reachableBodies(all, "setConversationVisible")
-        assertTrue("visible enter starts sync", callsOnReceiver(visible, syncFields, "onVisible"))
+        val visible = reachable(RC_CHAT, "setConversationVisible")
+        assertTrue("visible enter starts sync", callsOnReceiver(visible, "RcChatSync", "onVisible"))
 
-        val hidden = reachableBodies(all, "clearConversationVisible")
-        assertTrue("hiding stops sync", callsOnReceiver(hidden, syncFields, "onHidden"))
+        val hidden = reachable(RC_CHAT, "clearConversationVisible")
+        assertTrue("hiding stops sync", callsOnReceiver(hidden, "RcChatSync", "onHidden"))
 
-        val ensure = reachableBodies(all, "ensureConversationLoaded")
-        assertTrue("loaded conversation requests fresh sync", callsOnReceiver(ensure, syncFields, "requestSync"))
-        assertTrue("empty conversation still loads history", callsLocal(ensure, "loadHistory"))
+        val ensure = reachable(RC_CHAT, "ensureConversationLoaded")
+        assertTrue("loaded conversation requests fresh sync", callsOnReceiver(ensure, "RcChatSync", "requestSync"))
+        assertTrue("empty conversation still loads history", callsName(ensure, "loadHistory"))
 
-        val reset = reachableBodies(all, "reset")
-        assertTrue("logout resets sync", callsOnReceiver(reset, syncFields, "reset"))
-
-        val resumed = reachableBodies(all, "onAppResumed")
-        assertTrue("app resume resumes sync", callsOnReceiver(resumed, syncFields, "resume"))
-        val background = reachableBodies(all, "onAppBackgrounded")
-        assertTrue("app background pauses sync", callsOnReceiver(background, syncFields, "pause"))
+        val reset = reachable(RC_CHAT, "reset")
+        assertTrue("logout resets sync", callsOnReceiver(reset, "RcChatSync", "reset"))
     }
 
     @Test
     fun bunnyControllerAndActivityHookAppLifecycle() {
-        val controller = source("src/main/java/ru/thepirate/bunny/data/BunnyController.kt")
-        val controllerMethods = methods(controller)
-        val rcFields = fieldsInitializedWith(
-            controller,
-            """\b(?:val|var)\s+(\w+)\s*(?::\s*RcController\s*)?=\s*RcController\s*\(""",
-        )
-        val chatFields = fieldsInitializedWith(
-            controller,
-            """\b(?:val|var)\s+(\w+)\s*(?::\s*RcChatController\s*)?=\s*RcChatController\s*\(""",
-        )
-        assertTrue("remote control field found", rcFields.isNotEmpty())
-        assertTrue("remote chat field found", chatFields.isNotEmpty())
+        val refresh = reachable(BUNNY, "refreshPcState")
+        assertTrue("bindings refreshed", callsOnReceiver(refresh, "RcController", "loadBindings"))
+        assertTrue("catalog refreshed", callsOnReceiver(refresh, "RcChatController", "refreshSessions"))
 
-        val refresh = reachableBodies(controllerMethods, "refreshPcState")
-        assertTrue("bindings refreshed", callsOnReceiver(refresh, rcFields, "loadBindings"))
-        assertTrue("catalog refreshed", callsOnReceiver(refresh, chatFields, "refreshSessions"))
-        val resumed = reachableBodies(controllerMethods, "onAppResumed")
-        assertTrue("resume refreshes PC state", callsLocal(resumed, "refreshPcState"))
-        assertTrue("resume resumes chat sync", callsOnReceiver(resumed, chatFields, "onAppResumed"))
-        val background = reachableBodies(controllerMethods, "onAppBackgrounded")
-        assertTrue("background pauses chat sync", callsOnReceiver(background, chatFields, "onAppBackgrounded"))
+        val resumed = reachable(ACTIVITY, "onResume")
+        assertTrue("resume refreshes PC state", callsName(resumed, "refreshPcState"))
+        assertTrue("resume reaches chat sync resume", callsOnReceiver(resumed, "RcChatSync", "resume"))
 
-        val activity = source("src/main/java/ru/thepirate/bunny/MainActivity.kt")
-        val activityMethods = methods(activity)
-        val receivers = bunnyControllerReceivers(activity)
-        val onResume = reachableBodies(activityMethods, "onResume")
-        assertTrue(
-            "MainActivity onResume notifies controller",
-            callsOnBunnyController(onResume, receivers, "onAppResumed"),
-        )
-        val onStop = reachableBodies(activityMethods, "onStop")
-        assertTrue(
-            "MainActivity onStop notifies controller",
-            callsOnBunnyController(onStop, receivers, "onAppBackgrounded"),
-        )
+        val background = reachable(ACTIVITY, "onStop")
+        assertTrue("stop reaches chat sync pause", callsOnReceiver(background, "RcChatSync", "pause"))
     }
 
     @Test
     fun bindingsFailurePathKeepsLastStatusForQuietRefresh() {
-        val rc = source("src/main/java/ru/thepirate/bunny/data/RcController.kt")
-        val all = methods(rc)
-        val load = reachableBodies(all, "loadBindings")
+        val load = reachable(RC, "loadBindings")
+        val quietNames = load.flatMap { method ->
+            Regex(
+                """\b(?:val|var)\s+(\w+)\s*(?::\s*[^=\n]+)?=\s*(?:this\s*\.\s*)?state\s*\.\s*isQuietBindingsRefresh\s*\(\s*\)""",
+            ).findAll(method.body).map { it.groupValues[1] }.toList()
+        }.toSet()
+        assertTrue("loadBindings computes quiet refresh flag", quietNames.isNotEmpty())
+        val failureCalls = load.flatMap { method ->
+            catchBlocks(method.body).flatMap { catchBody -> callArguments(catchBody, "bindingsLoadFailed") }
+        }
+        assertTrue("bindingsLoadFailed is called from catch branch", failureCalls.isNotEmpty())
         assertTrue(
-            "loadBindings failure goes through quiet-aware transition",
-            callsName(load, "bindingsLoadFailed"),
+            "bindingsLoadFailed receives quiet flag",
+            failureCalls.any { args -> args.size >= 2 && args[1].trim() in quietNames },
         )
-        assertTrue("loadBindings quiet check is used", callsOnReceiver(load, setOf("state"), "isQuietBindingsRefresh"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.data
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -416,5 +417,78 @@ class RcChatSyncTest {
         )
         assertEquals("local-u-1", unmatched.last().id)
         assertEquals(listOf("older", "u1", "a1", "local-u-1"), unmatched.map { it.id })
+    }
+
+    @Test
+    fun pauseBeforeVisibleKeepsPollingOffUntilResume() = runBlocking {
+        val h = Harness(pollIntervalMs = 20L)
+        h.conversations[KEY] = loaded(message("m0", "user", "Old", 1_000L))
+        h.gateway.pageHandler = { CloudPage(listOf(cloud("m0", "user", "Old", 1_000L)), null, false) }
+        h.gateway.sessionHandler = { meta(running = true) }
+        h.create(this)
+        h.sync.pause()
+        h.open()
+        delay(100)
+        assertEquals("paused app does not start sync on visible", 0, h.gateway.sessionRequests)
+        assertTrue("paused app does not fetch pages on visible", h.gateway.pageRequests.isEmpty())
+        h.gateway.pageHandler = {
+            CloudPage(listOf(cloud("m0", "user", "Old", 1_000L), cloud("m1", "assistant", "Arrived", 2_000L)), null, false)
+        }
+        h.gateway.sessionHandler = { meta(running = false, updatedAtMs = 9_000L) }
+        h.sync.resume()
+        awaitUntil("resume syncs conversation opened while paused") {
+            h.conversations[KEY]?.messages?.any { it.id == "m1" } == true
+        }
+        assertEquals(listOf("m0", "m1"), h.conversations[KEY]!!.messages.map { it.id })
+        assertFalse(h.conversations[KEY]!!.remoteRunning)
+        h.sync.onHidden(KEY)
+    }
+
+    @Test
+    fun pauseDuringPageBackfillStopsFurtherPagesAndKeepsState() = runBlocking {
+        val h = Harness(pollIntervalMs = 60_000L)
+        h.conversations[KEY] = loaded(message("m0", "user", "Oldest", 500L))
+        val secondRequested = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<CloudPage<CloudMessage>>()
+        h.gateway.pageHandler = { before ->
+            when (before) {
+                null -> CloudPage(
+                    listOf(
+                        cloud("m2", "user", "New 1", 2_000L),
+                        cloud("m3", "assistant", "New 2", 3_000L),
+                    ),
+                    "cursor-1",
+                    true,
+                )
+                "cursor-1" -> {
+                    secondRequested.complete(Unit)
+                    release.await()
+                }
+                else -> CloudPage(
+                    listOf(
+                        cloud("m1", "user", "Middle", 1_000L),
+                        cloud("m0", "user", "Oldest", 500L),
+                    ),
+                    "cursor-2",
+                    true,
+                )
+            }
+        }
+        h.gateway.sessionHandler = { meta(running = false) }
+        h.create(this)
+        h.open()
+        awaitUntil("backfill requests second page") { secondRequested.isCompleted }
+        h.sync.pause()
+        release.complete(CloudPage(listOf(cloud("m1", "user", "Middle", 1_000L)), "cursor-2", true))
+        delay(150)
+        assertEquals(
+            "pause cancels unfinished backfill instead of fetching next pages",
+            listOf(null, "cursor-1"),
+            h.gateway.pageRequests,
+        )
+        val state = h.conversations[KEY]!!
+        assertEquals(listOf("m0"), state.messages.map { it.id })
+        assertTrue(state.historyLoaded)
+        h.sync.onHidden(KEY)
     }
 }
