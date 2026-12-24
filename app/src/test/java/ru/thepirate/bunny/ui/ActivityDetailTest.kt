@@ -166,17 +166,17 @@ class ActivityDetailTest {
         assertFalse("строка внутри блока не сворачивает весь блок", block.contains("onExpandedChange"))
         // Key wiring is guarded structurally in BytecodeGuardTest (bytecode chains),
         // not by source substrings here: comments and line splits must not matter.
-        assertTrue("блок синхронизируется по чистой сигнатуре шагов", block.contains("stepsVisibleOnStepsSync(live, collapsedByDefault)"))
+        // Sync-call wiring (effect body calls the pure rule with live and
+        // collapsed fields) is guarded structurally in
+        // BytecodeGuardTest.stepsEffectBodySetsExpandedFromSyncRule.
         assertTrue("показанное состояние одно на заголовок и тело", block.contains("val shownExpanded = expanded"))
         assertFalse("нет принудительного внешнего expanded Boolean", block.contains("expanded: Boolean? = null"))
         assertFalse("видимое состояние не подменяется внешним аргументом", block.contains("expanded ?:"))
         assertTrue("заголовок пишет то же видимое состояние, что читает тело", block.contains("expanded = nextStepsExpanded(expanded)"))
-        assertTrue("StepsBlock синхронизирует видимое состояние через чистую функцию", block.contains("stepsVisibleOnStepsSync(live, collapsedByDefault)"))
         assertTrue("начальное состояние завершённого блока свёрнуто, не развёрнуто", block.contains("mutableStateOf(stepsBlockInitialExpanded(collapsedByDefault))"))
         assertFalse("завершённые шаги свёрнуты по чистой функции", stepsBlockInitialExpanded(collapsedByDefault = true))
         assertTrue("живые шаги развёрнуты по чистой функции", stepsBlockInitialExpanded(collapsedByDefault = false))
         assertFalse("нет принудительного разворачивания завершённых шагов", block.contains("mutableStateOf(true)"))
-        assertTrue("live разворачивает блок при старте работы и сворачивает по завершённым шагам", block.contains("stepsVisibleOnStepsSync(live, collapsedByDefault)"))
         assertTrue("во время live блок виден развёрнутым", stepsVisibleOnSync(live = true, collapsedByDefault = true))
         assertTrue("во время live с живыми шагами блок виден развёрнутым", stepsVisibleOnSync(live = true, collapsedByDefault = false))
         assertFalse("после завершения блок виден свёрнутым", stepsVisibleOnSync(live = false, collapsedByDefault = true))
@@ -186,8 +186,8 @@ class ActivityDetailTest {
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         assertTrue(conversation.contains("StepsBlock(steps = steps"))
-        assertTrue("разговор передаёт живой режим блока из streaming сообщения", conversation.contains("live = message.streaming"))
-        assertFalse("разговор не передаёт принудительный expanded в StepsBlock", conversation.contains("expanded = message.streaming"))
+        // Live wiring (exact streaming value, no inversion/disjunction) is guarded
+        // structurally in BytecodeGuardTest.stepsLiveArgumentIsExactlyStreamingValue.
         val wait = File(uiDir, "WaitCard.kt").readText()
         assertTrue("живой список во время работы остаётся в карточке ожидания", wait.contains("ActivityLine(step = step"))
         assertTrue("карточка ожидания строит презентацию по тикающему времени", wait.contains("waitCardUi(turnUi, liveNowMs, standaloneGamePanel)"))

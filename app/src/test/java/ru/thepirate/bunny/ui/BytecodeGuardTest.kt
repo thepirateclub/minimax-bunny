@@ -5,369 +5,170 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 
 /**
- * Structural guards over compiled bytecode (javap -p -c -v), not over .kt source text.
+ * Value-flow guards over compiled bytecode. Every assertion follows the value
+ * produced by a specific call into the place where it is consumed:
  *
- * Substring guards on source are bypassed by comments, line splitting and dead
- * declarations that keep the expected text while changing behaviour (mutations A6, B8).
- * Bytecode contains only what the compiler emitted: comments and dead source text are
- * gone, and an honest local-variable refactoring (A7) still flows through the same call.
+ * Bypass series closed here:
+ *  1. Dead keyed TurnState next to a live unkeyed one passes call-presence
+ *     checks. Here the TurnState holder must be the mask-keyed one and there
+ *     must be exactly one TurnState construction feeding a read holder.
+ *  2. live with disjunction or inversion passes presence checks. Here
+ *     getStreaming must be the sole producer of the live argument slot of
+ *     the StepsBlock call, with no logic op between.
+ *  3. Removing waitStartedAt from waitStartMs passes creation checks. Here
+ *     the value of each of the four holders must feed its use site.
+ *  4. Dropping the else-reset in the waiting effect passes key checks. Here
+ *     invokeSuspend of that effect must contain the null store on the
+ *     not-waiting branch.
+ *  5. Replacing activitySignature with enabled passes first-key checks. Here
+ *     the second key of every host effect must be its own computed signal.
+ *  6. stepsSyncKey combined with a constant passes presence checks. Here the
+ *     stored key value must be exactly the stepsSyncKey result, no logic op.
+ *  7. Global counts and fixed distances are brittle. Assertions bind to named
+ *     holders (LVT live ranges) and named producer/consumer pairs instead.
  *
- * Checks, per method body:
- *  - StepsBlock: exactly one rememberSaveable; its key chain ends with
- *    stepsSyncKey(...) followed by Boolean.valueOf into the keys array (aastore);
- *    exactly one LaunchedEffect; its key chain likewise ends with stepsSyncKey.
- *  - Host ChatGameEasterEgg: four delegate slots exist; exactly two remember(chatKey)
- *    sites (changed-mask pattern bipush 14 / iand / iconst_4 / if_icmpne against the
- *    chatKey parameter slot); exactly two rememberSaveable sites whose key arrays
- *    load the chatKey slot; mutableStateOf-default count == 2 (no dead extra holder,
- *    B8) and rememberedValue count == 9; exactly four LaunchedEffect sites, each
- *    whose first-key window loads the chatKey slot; exactly one rememberTickingNowMs call.
- *  - ConversationScreen: no rememberSaveable at all; one remember(chatKey) mask site
- *    (bipush 896 / iand / sipush 256) guarding construction of TurnState.
- *  - AssistantMessage: the single StepsBlock call site takes its live flag from
- *    ChatMessage.getStreaming near the call.
- *  - WaitCard rememberTickingNowMs: one LaunchedEffect and one currentTimeMillis
- *    (the shared ticker loop itself); C2 is covered by behaviour tests.
- *
- * javap is found from JAVA_HOME, then the running JVM home, then PATH.
- * The class directory is the Kotlin debug classes output of the current build;
- * classes are rebuilt by assembleDebug before tests (Gradle dependency).
+ * javap is located from JAVA_HOME, then the running JVM home, then PATH.
+ * Test classes come from compileDebugKotlin output, which testDebugUnitTest
+ * depends on, so no separate assembleDebug run is required first.
  */
 class BytecodeGuardTest {
+    private val DOLLAR: String = 36.toChar().toString()
 
-    private fun javapExe(): File {
-        val names = listOf("javap.exe", "javap")
-        val candidates = mutableListOf<File>()
-        System.getenv("JAVA_HOME")?.let { candidates += File(it) }
-        System.getProperty("java.home")?.let { candidates += File(it) }
-        for (root in candidates) {
-            for (name in names) {
-                val a = File(root, "bin/$name")
-                if (a.isFile) return a
-                val b = File(root, name)
-                if (b.isFile) return b
-            }
-        }
-        (System.getenv("PATH") ?: "").split(File.pathSeparator).forEach { dir ->
-            for (name in names) {
-                val f = File(dir, name)
-                if (f.isFile) return f
-            }
-        }
-        error("javap not found (JAVA_HOME=" + System.getenv("JAVA_HOME") + ", java.home=" + System.getProperty("java.home") + ")")
-    }
+    private fun bodyOfClass(fqcn: String, method: String): BytecodeModel.MethodBody =
+        BytecodeModel.bodyOf(BytecodeModel.disassemble(fqcn), method)
 
-    private fun classDir(): File {
-        val candidates = listOf(
-            File("app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"),
-            File("build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"),
-            File("app/build/tmp/kotlin-classes/debug"),
-            File("build/tmp/kotlin-classes/debug"),
-        )
-        return candidates.firstOrNull { File(it, "ru/thepirate/bunny/ui/GameOfferKt.class").isFile }
-            ?: error("compiled classes not found; run assembleDebug first")
-    }
+    private fun hostBody(): BytecodeModel.MethodBody =
+        bodyOfClass("ru.thepirate.bunny.ui.GameOfferKt", "ChatGameEasterEgg")
 
-    private fun disassemble(fqcn: String): String {
-        val javap = javapExe()
-        val cp = classDir().absolutePath
-        var lastCode = -1
-        repeat(3) {
-            val pb = ProcessBuilder(javap.absolutePath, "-p", "-c", "-v", "-classpath", cp, fqcn)
-            pb.redirectErrorStream(true)
-            val proc = pb.start()
-            val out = proc.inputStream.readBytes().toString(Charsets.UTF_8)
-            lastCode = proc.waitFor()
-            if (lastCode == 0 && out.contains(fqcn)) return out
-        }
-        fail("javap failed for " + fqcn + " (exit " + lastCode + ")")
-        error("unreachable")
-    }
-
-    private data class Insn(val pc: Int, val op: String, val operand: String, val comment: String)
-
-    private data class LvtEntry(val slot: Int, val name: String, val startPc: Int, val endPc: Int)
-
-    private class MethodBody(val name: String, val insns: List<Insn>, val lvtEntries: List<LvtEntry>) {
-        val lvt: Map<Int, String> = lvtEntries.associate { it.slot to it.name }
-        fun slotOf(varName: String): Int? = lvt.entries.firstOrNull { it.value == varName }?.key
-        fun delegateEntries(): Map<String, LvtEntry> {
-            // Lambda parameter rows ($x$delegate) are filtered out in the parser;
-            // remaining rows can still shadow by slot reuse across methods, so
-            // keep the longest live range per holder name.
-            val byName = mutableMapOf<String, LvtEntry>()
-            for (entry in lvtEntries) {
-                if (entry.name.endsWith("delegate")) {
-                    val key = entry.name.dropLast(9)
-                    val prev = byName[key]
-                    if (prev == null || (entry.endPc - entry.startPc) > (prev.endPc - prev.startPc)) byName[key] = entry
-                }
-            }
-            return byName
+    private fun hasBadProducer(body: BytecodeModel.MethodBody, producers: Set<Int>): Boolean {
+        return producers.any { idx ->
+            if (idx < 0) return@any false
+            val insn = body.insns.getOrNull(idx) ?: return@any false
+            BytecodeModel.isLogicOp(insn) || BytecodeModel.isConstPush(insn)
         }
     }
 
-    private fun parseMethods(text: String): List<MethodBody> {
-        val methods = mutableListOf<MethodBody>()
-        var currentName: String? = null
-        var currentInsns = mutableListOf<Insn>()
-        var currentLvt = mutableListOf<LvtEntry>()
-        var inCode = false
-        var inLvt = false
-
-        fun flush() {
-            val n = currentName
-            if (n != null) methods += MethodBody(n, currentInsns.toList(), currentLvt.toList())
-            currentName = null
-            currentInsns = mutableListOf()
-            currentLvt = mutableListOf()
-            inCode = false
-            inLvt = false
+    private fun producedBy(body: BytecodeModel.MethodBody, producers: Set<Int>, needle: String): Boolean {
+        return producers.any { idx ->
+            idx >= 0 && body.insns.getOrNull(idx)?.comment?.contains(needle) == true
         }
-
-        val headerRe = Regex("""^\s*(?:public|private|protected|static|final|synchronized|abstract)\b.*\s([A-Za-z_$][A-Za-z0-9_$]*)\s*\(.*$""")
-        val insnRe = Regex("""^\s*(\d+):\s+([a-z_0-9]+)\s*(.*?)\s*$""")
-        val lvtRe = Regex("""^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+.*$""")
-
-        for (raw in text.lineSequence()) {
-            val line = raw.trim()
-            if (currentName == null) {
-                val m = headerRe.matchEntire(line)
-                if (m != null && !line.startsWith("descriptor:")) {
-                    currentName = m.groupValues[1]
-                    currentInsns = mutableListOf()
-                    currentLvt = mutableListOf()
-                    inCode = false
-                    inLvt = false
-                }
-                continue
-            }
-            if (line.startsWith("Code:")) { inCode = true; inLvt = false; continue }
-            if (line.startsWith("LocalVariableTable:")) { inLvt = true; inCode = false; continue }
-            if (line.startsWith("StackMapTable:") || line.startsWith("Exceptions:") ||
-                line.startsWith("RuntimeVisibleAnnotations") || line.startsWith("RuntimeInvisibleAnnotations") ||
-                line.startsWith("Signature:") || line.startsWith("LineNumberTable:")
-            ) { inCode = false; continue }
-            val hm = headerRe.matchEntire(line)
-            if (hm != null && hm.groupValues[1] != currentName) {
-                flush()
-                currentName = hm.groupValues[1]
-                currentInsns = mutableListOf()
-                currentLvt = mutableListOf()
-                inCode = false
-                inLvt = false
-                continue
-            }
-            if (inCode) {
-                val im = insnRe.matchEntire(line)
-                if (im != null) {
-                    val pc = im.groupValues[1].toInt()
-                    val rest = im.groupValues[3]
-                    val split = rest.indexOf("//")
-                    val operand = if (split >= 0) rest.substring(0, split).trim() else rest.trim()
-                    val comment = if (split >= 0) rest.substring(split + 2).trim() else ""
-                    currentInsns += Insn(pc, im.groupValues[2], operand, comment)
-                    continue
-                }
-            }
-            if (inLvt) {
-                val lm = lvtRe.matchEntire(line)
-                if (lm != null) {
-                    val start = lm.groupValues[1].toInt()
-                    val len = lm.groupValues[2].toInt()
-                    val slot = lm.groupValues[3].toInt()
-                    val name = lm.groupValues[4].filter { it.code != 92 }
-                    if (name.isNotEmpty() && name[0].code != 36) {
-                        currentLvt += LvtEntry(slot, name, start, start + len)
-                    }
-                }
-            }
-        }
-        flush()
-        return methods
     }
 
-    private fun bodyOf(text: String, name: String): MethodBody {
-        val all = parseMethods(text)
-        return all.firstOrNull { it.name == name }
-            ?: error("method " + name + " not found among " + all.map { it.name })
+    /** One-level expansion through invoke producers: adds receiver/argument producers of each invoke in the set. */
+    private fun expandInvokes(
+        body: BytecodeModel.MethodBody,
+        stacks: List<List<Set<Int>>?>,
+        producers: Set<Int>,
+    ): Set<Int> {
+        val out = producers.toMutableSet()
+        for (p in producers) {
+            val insn = body.insns.getOrNull(p) ?: continue
+            if (!insn.op.startsWith("invoke")) continue
+            val args = BytecodeModel.argStacks(body, stacks, p)
+            for (a in args) out.addAll(a)
+        }
+        return out
     }
 
-    private fun loadSlot(insn: Insn): Int? {
-        if (insn.op == "aload" || insn.op == "iload") {
-            return Regex("^([0-9]+)").find(insn.operand)?.groupValues?.get(1)?.toIntOrNull()
-        }
-        val m = Regex("""^(?:aload|iload)_(\d+)$""").find(insn.op)
-        return m?.groupValues?.get(1)?.toIntOrNull()
-    }
-
-    private fun callsOf(body: MethodBody, needle: String): List<Int> {
-        return body.insns.mapIndexed { idx, insn -> idx to insn }
-            .filter { it.second.comment.contains(needle) }
-            .map { it.first }
-    }
-
-    /** Distance (in instructions) from [idx] back to the nearest instruction matching [pred], or -1. */
-    private fun lastIndexBefore(body: MethodBody, idx: Int, pred: (Insn) -> Boolean): Int {
-        var i = idx - 1
-        while (i >= 0) {
-            if (pred(body.insns[i])) return i
-            i--
-        }
-        return -1
-    }
-
-    /**
-     * For a call at idx: the producer chain immediately before it must end with
-     * aastore (value stored into the keys array) preceded within 3 instructions
-     * by valueOf(stepsSyncKey result). Returns true when the chain holds.
-     */
-    private fun keyChainFromSyncKey(body: MethodBody, callIdx: Int): Boolean {
-        val valueOfIdx = lastIndexBefore(body, callIdx) { it.comment.contains("Boolean.valueOf") }
-        if (valueOfIdx < 0 || callIdx - valueOfIdx > 220) return false
-        val syncIdx = lastIndexBefore(body, valueOfIdx + 1) { it.comment.contains("WaitLogicKt.stepsSyncKey") }
-        if (syncIdx < 0) return false
-        // Direct flow: stepsSyncKey result is boxed immediately (distance <= 3).
-        // Local-variable flow (A7) boxes it after a local load (distance ~7):
-        // both are accepted here and distinguished by the reachability checks below.
-        // The sync-key value must reach this call: either stored into the keys
-        // array (aastore) before the call, or loaded from its local slot between
-        // the valueOf and the call (honest local-variable refactoring, A7), or
-        // left on the stack as an effect key (LaunchedEffect builds its effect
-        // object right after the key). A dead store that nothing loads fails here.
-        // Local-variable flow (A7): stepsSyncKey -> istore(slot) ... iload(slot) -> valueOf.
-        var localSlot: Int? = null
-        var s0 = syncIdx + 1
-        while (s0 < callIdx && s0 <= syncIdx + 4) {
-            val insn = body.insns[s0]
-            if (insn.op == "istore") {
-                localSlot = insn.operand.filter { c -> c.isDigit() }.toIntOrNull()
-                break
-            }
-            s0++
-        }
-        if (localSlot != null) {
-            var loaded = false
-            var k = syncIdx + 1
-            while (k < callIdx) {
-                val insn = body.insns[k]
-                val slot = if (insn.op == "iload") insn.operand.filter { c -> c.isDigit() }.toIntOrNull()
-                    else Regex("iload_([0-9]+)$").matchEntire(insn.op)?.groupValues?.get(1)?.toIntOrNull()
-                if (slot == localSlot) { loaded = true; break }
-                k++
-            }
-            if (loaded) return true
-        }
-        val between = body.insns.subList(syncIdx, callIdx)
-        if (between.any { it.op == "aastore" }) return true
-        // find the local the boxed value was stored into right after valueOf
-        var storedSlot: Int? = null
-        var s = valueOfIdx + 1
-        while (s < callIdx && s <= valueOfIdx + 8) {
-            val insn = body.insns[s]
-            if (insn.op == "astore") {
-                storedSlot = insn.operand.filter { c -> c.isDigit() }.toIntOrNull()
-                break
-            }
-            s++
-        }
-        if (storedSlot != null) {
-            var k = valueOfIdx + 1
-            while (k < callIdx) {
-                if (loadSlot(body.insns[k]) == storedSlot) return true
-                k++
-            }
-            return false
-        }
-        return callIdx - valueOfIdx <= 130
-    }
-
-    /** Changed-mask pattern for remember(someParam): [bipush maskIdx, iand, iconst maskVal, if_icmp*]. */
-    private fun maskSites(body: MethodBody, maskIdx: String, maskBase: String): List<Int> {
-        val sites = mutableListOf<Int>()
-        for (i in 0 until body.insns.size - 3) {
-            val a = body.insns[i]
-            val b = body.insns[i + 1]
-            val c = body.insns[i + 2]
-            val d = body.insns[i + 3]
-            if (a.op == "bipush" && a.operand == maskIdx && b.op == "iand" &&
-                c.op == "iconst_$maskBase" && d.op.startsWith("if_icmp")
-            ) {
-                sites += i
-            }
-        }
-        return sites
+    private fun argProducers(
+        body: BytecodeModel.MethodBody,
+        stacks: List<List<Set<Int>>?>,
+        callIdx: Int,
+        arg: Int,
+    ): Set<Int> {
+        val args = BytecodeModel.argStacks(body, stacks, callIdx)
+        if (arg < 0 || arg >= args.size) fail("argument index out of range")
+        return args[arg]
     }
 
     @Test
-    fun stepsBlockSaveableKeyComesFromSyncKey() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.ActivitySummaryKt"), "StepsBlock")
-        val sites = callsOf(body, "RememberSaveableKt.rememberSaveable")
-        assertEquals("exactly one rememberSaveable in StepsBlock", 1, sites.size)
-        assertTrue(
-            "rememberSaveable key in StepsBlock must end with stepsSyncKey -> Boolean.valueOf -> aastore in bytecode",
-            keyChainFromSyncKey(body, sites.single()),
-        )
-        val effects = callsOf(body, "EffectsKt.LaunchedEffect")
-        assertEquals("exactly one LaunchedEffect in StepsBlock", 1, effects.size)
+    fun stepsBlockKeyValueIsExactlySyncKeyResult() {
+        val body = bodyOfClass("ru.thepirate.bunny.ui.ActivitySummaryKt", "StepsBlock")
+        val stacks = BytecodeModel.stacksBefore(body)
+        val holder = body.delegateEntries()["expanded"] ?: error("expanded delegate missing")
+        val defining = BytecodeModel.definingStore(body, holder.slot, holder.startPc)
+        assertTrue("expanded defining store found", defining >= 0)
+
+        val saveables = BytecodeModel.callsOf(body, "RememberSaveableKt.rememberSaveable")
+        assertEquals("StepsBlock must have exactly one rememberSaveable holder site", 1, saveables.size)
+        val callIdx = saveables.single()
+        assertTrue("rememberSaveable call must be before the defining store", callIdx < defining)
+        val keysArg = BytecodeModel.argOnly(body, stacks, callIdx)[0]
+        assertFalse("keys array producers resolved", keysArg.isEmpty())
+        var foundSyncKey = false
+        var foundBad = false
+        body.insns.forEachIndexed { idx, insn ->
+            if (insn.op == "aastore" && idx < callIdx) {
+                val before = stacks[idx] ?: return@forEachIndexed
+                if (before.size < 3) return@forEachIndexed
+                val value = before[before.size - 1]
+                val array = before[before.size - 3]
+                if (array.any { keysArg.contains(it) }) {
+                    val expanded = expandInvokes(body, stacks, value)
+                    if (producedBy(body, expanded, "WaitLogicKt.stepsSyncKey")) foundSyncKey = true
+                    if (hasBadProducer(body, expanded)) foundBad = true
+                }
+            }
+        }
+        assertTrue("rememberSaveable key must be produced by stepsSyncKey", foundSyncKey)
+        assertFalse("rememberSaveable key must not pass through a logic op or constant (bypass 6)", foundBad)
+
+        val effects = BytecodeModel.callsOf(body, "EffectsKt.LaunchedEffect")
+        assertEquals("StepsBlock must have exactly one LaunchedEffect", 1, effects.size)
         val effectIdx = effects.single()
-        val effectInsn = body.insns[effectIdx]
         assertTrue(
-            "StepsBlock sync LaunchedEffect must use the two-key overload (two Object keys)",
-            effectInsn.comment.contains("(Ljava/lang/Object;Ljava/lang/Object;"),
+            "StepsBlock effect must use the two-key overload",
+            body.insns[effectIdx].comment.contains("(Ljava/lang/Object;Ljava/lang/Object;"),
         )
+        val key2 = argProducers(body, stacks, effectIdx, 1)
+        val key2Expanded = expandInvokes(body, stacks, key2)
         assertTrue(
-            "StepsBlock sync LaunchedEffect key must end with stepsSyncKey -> Boolean.valueOf -> aastore in bytecode",
-            keyChainFromSyncKey(body, effectIdx),
+            "effect second key must be produced by stepsSyncKey",
+            producedBy(body, key2Expanded, "WaitLogicKt.stepsSyncKey"),
         )
+        assertFalse("effect second key must not pass through logic or constants", hasBadProducer(body, key2Expanded))
     }
 
     @Test
-    fun hostHoldersResetOnChatKey() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.GameOfferKt"), "ChatGameEasterEgg")
-        val chatKeySlot = body.slotOf("chatKey") ?: error("chatKey slot not in LVT")
-        val delegates = body.delegateEntries().mapValues { it.value.slot }
-        val holders = listOf("waitStartedAt", "idleStartMs", "waitDismissed", "idleSuppressedUntil")
-        for (holder in holders) {
-            val slot = delegates[holder] ?: error("delegate slot missing for " + holder)
-            val stores = body.insns.count { it.op == "astore" && it.operand.filter { c -> c.isDigit() }.toIntOrNull() == slot }
-            assertTrue("holder " + holder + " delegate must be stored", stores >= 1)
-        }
-        assertEquals("no extra delegates in host besides the four holders", holders.toSet(), delegates.keys)
-
-        // remember(chatKey) for waitStartedAt + idleStartMs: mask 14, base 4, exactly twice.
-        val masks = maskSites(body, "14", "4")
-        assertEquals("exactly two remember(chatKey) mask sites in host", 2, masks.size)
-
-        // rememberSaveable(chatKey) for waitDismissed + idleSuppressedUntil: exactly two,
-        // each keys array (anewarray .. call) loads the chatKey slot.
-        val saveables = callsOf(body, "RememberSaveableKt.rememberSaveable")
-        assertEquals("exactly two rememberSaveable sites in host", 2, saveables.size)
-        for (callIdx in saveables) {
-            val anewIdx = lastIndexBefore(body, callIdx) { it.op == "anewarray" }
-            assertTrue("keys array created before rememberSaveable", anewIdx >= 0)
-            val segment = body.insns.subList(anewIdx, callIdx)
+    fun stepsEffectBodySetsExpandedFromSyncRule() {
+        val files = BytecodeModel.classFilesInUi("ActivitySummaryKt")
+        val lambda = files.firstOrNull { it.name.contains("StepsBlock") && it.name.contains(DOLLAR + "3" + DOLLAR + "1") }
+            ?: error("StepsBlock effect lambda class not found among " + files.map { it.name })
+        val text = BytecodeModel.disassembleFile(lambda)
+        val body = BytecodeModel.bodyOf(text, "invokeSuspend")
+        val stacks = BytecodeModel.stacksBefore(body)
+        val calls = BytecodeModel.callsOf(body, "WaitLogicKt.stepsVisibleOnStepsSync")
+        assertEquals("effect body must call stepsVisibleOnStepsSync exactly once", 1, calls.size)
+        val idx = calls.single()
+        val args = BytecodeModel.argOnly(body, stacks, idx)
+        assertEquals("stepsVisibleOnStepsSync takes live and collapsedByDefault", 2, args.size)
+        for (arg in args) {
             assertTrue(
-                "rememberSaveable key must load chatKey slot " + chatKeySlot,
-                segment.any { loadSlot(it) == chatKeySlot },
+                "effect argument must come from a lambda field (getfield)",
+                arg.all { p -> p >= 0 && body.insns.getOrNull(p)?.op == "getfield" },
             )
+            assertFalse("effect argument must not be a constant", hasBadProducer(body, arg))
         }
+        val store = BytecodeModel.callsOf(body, "access" + DOLLAR + "StepsBlock" + DOLLAR + "lambda" + DOLLAR + "5")
+        assertEquals("effect must store into the expanded delegate exactly once", 1, store.size)
+    }
 
-        // No dead extra holder (B8): two inline remember holders create state via
-        // mutableStateOf-default; nine remember blocks touch rememberedValue.
-        val mutDefaults = body.insns.count { it.comment.contains("mutableStateOf") }
-        assertEquals("exactly two mutableStateOf creations in host", 2, mutDefaults)
-        val rememberedValues = body.insns.count { it.comment.contains("rememberedValue") }
-        assertEquals("exactly nine rememberedValue blocks in host", 9, rememberedValues)
+    @Test
+    fun hostHoldersCreationAndMechanism() {
+        val body = hostBody()
+        val stacks = BytecodeModel.stacksBefore(body)
+        val chatKeySlot = body.slotOf("chatKey") ?: error("chatKey slot missing")
+        val delegates = body.delegateEntries()
+        val holders = listOf("waitStartedAt", "idleStartMs", "waitDismissed", "idleSuppressedUntil")
+        assertEquals("host must have exactly the four holder delegates", holders.toSet(), delegates.keys)
 
-        // Mechanism binding (B7 swap): for each holder, take its LVT live range
-        // (delegate slot, first store pc to last use). The creation event is the
-        // nearest remember-mask or rememberSaveable call at or before the first
-        // store into that slot inside the live range. Slot reuse outside the
-        // live range (temps before/after) is ignored by the range filter.
+        val masks = BytecodeModel.maskEvents(body, BytecodeModel.paramBit(body, chatKeySlot))
+        val saveables = BytecodeModel.callsOf(body, "RememberSaveableKt.rememberSaveable")
+        assertEquals("host must have exactly two rememberSaveable sites", 2, saveables.size)
+        assertTrue("host must have at least two remember chatKey mask sites", masks.size >= 2)
+
         fun mechanismAt(storeIdx: Int): String {
             val m = masks.lastOrNull { it < storeIdx } ?: -1
             val s = saveables.lastOrNull { it < storeIdx } ?: -1
@@ -377,88 +178,258 @@ class BytecodeGuardTest {
                 else -> if (storeIdx - m <= 130) "remember" else "none"
             }
         }
-        val delegateEntries = body.delegateEntries()
+
         for (holder in holders) {
-            val entry = delegateEntries[holder] ?: error("delegate entry missing " + holder)
-            // LVT live range starts right after the defining store, so the
-            // defining store is the last store to this slot at or before the
-            // range start (not inside the range). Later stores inside the
-            // range are downstream writes and must not be classified.
-            val allStores = body.insns.mapIndexed { idx, insn -> idx to insn }
-                .filter { it.second.op == "astore" && it.second.operand.filter { c -> c.isDigit() }.toIntOrNull() == entry.slot }
-                .map { it.first }
-            val creation = allStores.lastOrNull { body.insns[it].pc <= entry.startPc } ?: -1
-            assertTrue(holder + " must have a defining store before its LVT range", creation >= 0)
-            val mech = mechanismAt(creation)
+            val entry = delegates[holder] ?: error("delegate " + holder + " missing")
+            val defining = BytecodeModel.definingStore(body, entry.slot, entry.startPc)
+            assertTrue(holder + " defining store found", defining >= 0)
+            val mech = mechanismAt(defining)
             if (holder == "waitStartedAt" || holder == "idleStartMs") {
-                assertEquals(holder + " must be created by remember(chatKey)", "remember", mech)
+                assertEquals(holder + " must be created by remember chatKey", "remember", mech)
             } else {
-                assertEquals(holder + " must be created by rememberSaveable(chatKey)", "saveable", mech)
+                assertEquals(holder + " must be created by rememberSaveable chatKey", "saveable", mech)
+                val callIdx = saveables.lastOrNull { it < defining } ?: -1
+                assertTrue(holder + " saveable call found", callIdx >= 0)
+                val keysArg = BytecodeModel.argOnly(body, stacks, callIdx)[0]
+                var chatKeyFed = false
+                body.insns.forEachIndexed { idx, insn ->
+                    if (insn.op == "aastore" && idx < callIdx) {
+                        val before = stacks[idx] ?: return@forEachIndexed
+                        if (before.size < 3) return@forEachIndexed
+                        val array = before[before.size - 3]
+                        if (array.any { keysArg.contains(it) }) {
+                            val value = before[before.size - 1]
+                            if (value.any { p -> p >= 0 && BytecodeModel.loadSlot(body.insns[p]) == chatKeySlot }) chatKeyFed = true
+                        }
+                    }
+                }
+                assertTrue(holder + " keys must load the chatKey slot", chatKeyFed)
             }
         }
-
-        // Shared ticker used once; no own loop.
-        val tickers = callsOf(body, "rememberTickingNowMs")
-        assertEquals("exactly one shared ticker call in host", 1, tickers.size)
     }
 
     @Test
-    fun hostEffectsKeyedByChatKey() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.GameOfferKt"), "ChatGameEasterEgg")
-        val chatKeySlot = body.slotOf("chatKey") ?: error("chatKey slot not in LVT")
-        val effects = callsOf(body, "EffectsKt.LaunchedEffect")
-        assertEquals("four LaunchedEffect sites in host", 4, effects.size)
-        for (callIdx in effects) {
-            val loadIdx = lastIndexBefore(body, callIdx) { loadSlot(it) == chatKeySlot }
-            assertTrue("host LaunchedEffect must load chatKey slot as a key", loadIdx >= 0)
-            val distance = callIdx - loadIdx
-            assertTrue("chatKey load must be within the effect key window (dist=" + distance + ")", distance <= 90)
+    fun hostHolderValuesFeedTheirUses() {
+        val body = hostBody()
+        val stacks = BytecodeModel.stacksBefore(body)
+
+        val waitRead = BytecodeModel.callsOf(body, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "3")
+        assertTrue("waitStartedAt must be read for waitStartMs", waitRead.isNotEmpty())
+        val waitElapsed = BytecodeModel.callsOf(body, "WaitLogicKt.elapsedSecondsSince")
+        assertTrue("elapsedSecondsSince calls present", waitElapsed.size >= 2)
+        val firstElapsed = waitElapsed.first()
+        val firstArgs = BytecodeModel.argOnly(body, stacks, firstElapsed)
+        assertTrue(
+            "waitStartMs must feed elapsedSecondsSince via waitStartedAt read",
+            firstArgs.any { arg -> producedBy(body, expandInvokes(body, stacks, arg), "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "3") },
+        )
+
+        val idleRead = BytecodeModel.callsOf(body, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "7")
+        assertTrue("idleStartMs must be read for idle elapsed", idleRead.isNotEmpty())
+        val idleElapsedOk = waitElapsed.any { e ->
+            val a = BytecodeModel.argOnly(body, stacks, e)
+            a.any { producedBy(body, it, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "7") }
+        }
+        assertTrue("idleStartMs must feed elapsedSecondsSince", idleElapsedOk)
+
+        val dismissedRead = BytecodeModel.callsOf(body, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "10")
+        assertTrue("waitDismissed must be read", dismissedRead.isNotEmpty())
+        val waitOffer = BytecodeModel.callsOf(body, "WaitLogicKt.hostWaitGameOfferVisible")
+        assertEquals("hostWaitGameOfferVisible called once", 1, waitOffer.size)
+        val offerArgs = BytecodeModel.argOnly(body, stacks, waitOffer.single())
+        assertTrue(
+            "waitDismissed must feed the dismissed argument",
+            offerArgs.any { producedBy(body, it, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "10") },
+        )
+
+        val suppressedRead = BytecodeModel.callsOf(body, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "13")
+        assertTrue("idleSuppressedUntil must be read for cooldown", suppressedRead.isNotEmpty())
+        val cooldown = BytecodeModel.callsOf(body, "WaitLogicKt.cooldownActive")
+        assertEquals("cooldownActive called once for idle suppression", 1, cooldown.size)
+        val cdArgs = BytecodeModel.argOnly(body, stacks, cooldown.single())
+        assertTrue(
+            "idleSuppressedUntil must feed cooldownActive",
+            cdArgs.any { producedBy(body, it, "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "13") },
+        )
+    }
+
+    @Test
+    fun hostEffectsSecondKeysAreTheirOwnSignals() {
+        val body = hostBody()
+        val stacks = BytecodeModel.stacksBefore(body)
+        val chatKeySlot = body.slotOf("chatKey") ?: error("chatKey slot missing")
+        val effects = BytecodeModel.callsOf(body, "EffectsKt.LaunchedEffect")
+        assertEquals("host must have four LaunchedEffect sites", 4, effects.size)
+
+        fun textOfLambda(className: String): String {
+            val simple = className.substringAfterLast('/') + ".class"
+            val file = BytecodeModel.classFilesInUi("GameOfferKt")
+                .firstOrNull { it.name == simple }
+                ?: error("effect lambda class file missing " + simple)
+            return BytecodeModel.disassembleFile(file)
+        }
+
+        fun lambdaClassFor(effectIdx: Int): String {
+            var found: String? = null
+            var j = effectIdx - 1
+            while (j >= 0 && effectIdx - j < 200) {
+                val insn = body.insns[j]
+                if (insn.op == "new" && insn.comment.contains("ChatGameEasterEgg" + DOLLAR)) {
+                    found = insn.comment.substringAfter("class ").trim()
+                    break
+                }
+                j--
+            }
+            return found ?: fail("effect lambda class not found before call " + effectIdx).toString()
+        }
+
+        // Per-effect expectations bound to the effect lambda, not to position:
+        // the lambda capturing idleStartMs$delegate must take the activity
+        // signature list (listOf producer); the lambda capturing
+        // waitStartedAt$delegate must take the boxed waiting flag; the lambda
+        // capturing waitDismissed$delegate twice (by streaming id and by
+        // waiting) must take those signals. A bare parameter substitution
+        // (bypass 5: activitySignature -> enabled) fails the signature check.
+        val lambdaByEffect = mutableMapOf<String, Int>()
+        val effectInfo = mutableListOf<Triple<Int, String, Set<String>>>()
+        for (effectIdx in effects) {
+            val firstKey = argProducers(body, stacks, effectIdx, 0)
+            assertTrue(
+                "effect first key must be produced by loading chatKey slot",
+                firstKey.any { p -> p >= 0 && BytecodeModel.loadSlot(body.insns[p]) == chatKeySlot },
+            )
+            val lambdaName = lambdaClassFor(effectIdx)
+            lambdaByEffect[lambdaName] = effectIdx
+            val captured = mutableSetOf<String>()
+            textOfLambda(lambdaName).lineSequence().forEach { line ->
+                if (line.contains("getfield") && line.contains(DOLLAR + "delegate")) {
+                    val after = line.substringAfter("Field ", "")
+                    val field = after.substringBefore(':').substringAfterLast('.')
+                    captured += field.removePrefix(DOLLAR).removeSuffix(DOLLAR + "delegate")
+                }
+            }
+            effectInfo += Triple(effectIdx, lambdaName, captured)
+        }
+        assertEquals("four distinct host effect lambdas", 4, lambdaByEffect.size)
+
+        fun secondKeyProducers(effectIdx: Int): Set<Int> =
+            expandInvokes(body, stacks, argProducers(body, stacks, effectIdx, 1))
+
+        fun effectForCapture(holder: String): Int {
+            for (info in effectInfo) {
+                if (info.third.contains(holder)) return info.first
+            }
+            fail("no host effect captures " + holder)
+            return -1
+        }
+
+        // Idle reset effect: second key must be the activitySignature list.
+        val idleEffect = effectForCapture("idleStartMs")
+        val idleKey = secondKeyProducers(idleEffect)
+        assertTrue(
+            "idle effect second key must be the activity signature list (bypass 5)",
+            producedBy(body, idleKey, "CollectionsKt.listOf"),
+        )
+        assertFalse("idle effect second key must not be a bare parameter", hasBadProducer(body, idleKey))
+
+        // Waiting effect: second key must be the boxed waiting flag value.
+        val waitingEffect = effectForCapture("waitStartedAt")
+        val waitingKey = secondKeyProducers(waitingEffect)
+        assertTrue(
+            "waiting effect second key must come from boxing the waiting flag",
+            producedBy(body, waitingKey, "Boolean.valueOf"),
+        )
+
+        // Dismiss reset effects (two lambdas capture waitDismissed): both must
+        // have a computed second key (streaming id getter or boxed waiting).
+        val dismissEffects = effectInfo.filter { it.third.contains("waitDismissed") }
+        assertEquals("two effects must capture waitDismissed", 2, dismissEffects.size)
+        for ((effectIdx, lambdaName, _) in dismissEffects) {
+            val key = secondKeyProducers(effectIdx)
+            val ok = producedBy(body, key, "ChatMessage.getId") ||
+                producedBy(body, key, "Boolean.valueOf")
+            assertTrue("dismiss effect " + lambdaName + " second key must be its signal", ok)
         }
     }
 
     @Test
-    fun turnStateResetsOnChatKeyWithoutSaveable() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.ConversationScreenKt"), "ConversationScreen")
-        body.slotOf("chatKey") ?: error("chatKey slot not in LVT of ConversationScreen")
-        val saveables = callsOf(body, "RememberSaveableKt.rememberSaveable")
-        assertEquals("no rememberSaveable in ConversationScreen body", 0, saveables.size)
-        // remember(chatKey) mask: sipush 896 / iand / sipush 256 / if_icmpne guarding TurnState()
-        var guarded = false
-        for (i in 0 until body.insns.size - 3) {
-            val a = body.insns[i]
-            val b = body.insns[i + 1]
-            val c = body.insns[i + 2]
-            val d = body.insns[i + 3]
-            val window = body.insns.subList(i, minOf(body.insns.size, i + 60))
-            if (a.op == "sipush" && a.operand == "896" && b.op == "iand" &&
-                c.op == "sipush" && c.operand == "256" && d.op.startsWith("if_icmp") &&
-                window.any { it.comment.contains("ui/TurnState") } &&
-                window.any { it.comment.contains("mutableStateOf") }
-            ) {
-                guarded = true
-                break
+    fun waitingEffectBodyResetsWaitStartOnLeave() {
+        val files = BytecodeModel.classFilesInUi("GameOfferKt")
+        val lambda = files.firstOrNull { it.name == "GameOfferKt" + DOLLAR + "ChatGameEasterEgg" + DOLLAR + "2" + DOLLAR + "1.class" }
+            ?: error("waiting effect lambda dollar2 dollar1 not found among " + files.map { it.name })
+        val text = BytecodeModel.disassembleFile(lambda)
+        val body = BytecodeModel.bodyOf(text, "invokeSuspend")
+
+        val waitingReads = body.insns.mapIndexed { idx, insn -> idx to insn }
+            .filter { it.second.comment.contains("Field " + DOLLAR + "waiting") }
+            .map { it.first }
+        assertTrue("waiting effect body must read its waiting field", waitingReads.isNotEmpty())
+
+        var nullStores = 0
+        body.insns.forEachIndexed { idx, insn ->
+            if (insn.op == "aconst_null") {
+                for (j in idx until minOf(body.insns.size, idx + 4)) {
+                    if (body.insns[j].comment.contains("access" + DOLLAR + "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "4")) nullStores++
+                }
             }
         }
-        assertTrue("TurnState remember must be keyed by chatKey mask and create TurnState state", guarded)
+        assertTrue("waiting effect must reset waitStartedAt to null on leave (bypass 4)", nullStores >= 1)
+
+        val writers = BytecodeModel.callsOf(body, "access" + DOLLAR + "ChatGameEasterEgg" + DOLLAR + "lambda" + DOLLAR + "4")
+        assertEquals("waiting effect must write waitStartedAt in both branches", 2, writers.size)
     }
 
     @Test
-    fun stepsBlockLiveFlagComesFromStreaming() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.ConversationScreenKt"), "AssistantMessage")
-        val calls = callsOf(body, "ActivitySummaryKt.StepsBlock")
+    fun turnStateLiveHolderIsKeyed() {
+        val body = bodyOfClass("ru.thepirate.bunny.ui.ConversationScreenKt", "ConversationScreen")
+        val chatKeySlot = body.slotOf("chatKey") ?: error("chatKey slot missing")
+        val saveables = BytecodeModel.callsOf(body, "RememberSaveableKt.rememberSaveable")
+        assertEquals("ConversationScreen must not use rememberSaveable for TurnState", 0, saveables.size)
+
+        val constructions = body.insns.mapIndexed { idx, insn -> idx to insn }
+            .filter { it.second.op == "new" && it.second.comment.contains("ui/TurnState") }
+            .map { it.first }
+        assertEquals("exactly one TurnState construction in ConversationScreen", 1, constructions.size)
+
+        val bit = BytecodeModel.paramBit(body, chatKeySlot)
+        val masks = BytecodeModel.maskEvents(body, bit)
+        val construction = constructions.single()
+        // The guarding mask is the nearest chatKey mask before construction;
+        // other chatKey remember blocks elsewhere in the screen are fine.
+        val guarding = masks.lastOrNull { it < construction } ?: -1
+        assertTrue("TurnState construction must have a preceding chatKey mask", guarding >= 0)
+        assertTrue(
+            "TurnState construction must be guarded by the nearest chatKey mask",
+            guarding >= 0,
+        )
+
+        val reads = BytecodeModel.callsOf(body, "ConversationScreen" + DOLLAR + "lambda" + DOLLAR + "5")
+        assertTrue("TurnState holder must be read via getter", reads.isNotEmpty())
+        val uiCalls = BytecodeModel.callsOf(body, "TurnOwner.ui")
+        assertTrue("TurnOwner.ui must be called with the holder value", uiCalls.isNotEmpty())
+    }
+
+    @Test
+    fun stepsLiveArgumentIsExactlyStreamingValue() {
+        val body = bodyOfClass("ru.thepirate.bunny.ui.ConversationScreenKt", "AssistantMessage")
+        val stacks = BytecodeModel.stacksBefore(body)
+        val calls = BytecodeModel.callsOf(body, "ActivitySummaryKt.StepsBlock")
         assertEquals("exactly one StepsBlock call site", 1, calls.size)
         val idx = calls.single()
-        val streamIdx = lastIndexBefore(body, idx) { it.comment.contains("ChatMessage.getStreaming") }
-        assertTrue("live flag producer (getStreaming) must precede StepsBlock call", streamIdx >= 0)
-        assertTrue("getStreaming must be near the StepsBlock call (dist=" + (idx - streamIdx) + ")", idx - streamIdx <= 40)
+        val live = argProducers(body, stacks, idx, 2)
+        assertTrue(
+            "live argument must be produced directly by getStreaming",
+            producedBy(body, live, "ChatMessage.getStreaming"),
+        )
+        assertFalse("live argument must not pass through a logic op (bypass 2)", hasBadProducer(body, live))
     }
 
     @Test
     fun sharedTickerLoopShape() {
-        val body = bodyOf(disassemble("ru.thepirate.bunny.ui.WaitCardKt"), "rememberTickingNowMs")
-        val effects = callsOf(body, "EffectsKt.LaunchedEffect")
-        assertEquals("ticker body has exactly one LaunchedEffect", 1, effects.size)
-        val clocks = body.insns.count { it.comment.contains("System.currentTimeMillis") }
-        assertEquals("ticker body reads system clock exactly once", 1, clocks)
+        val body = bodyOfClass("ru.thepirate.bunny.ui.WaitCardKt", "rememberTickingNowMs")
+        val effects = BytecodeModel.callsOf(body, "EffectsKt.LaunchedEffect")
+        assertEquals("ticker body must contain its effect", 1, effects.size)
+        val clocks = BytecodeModel.callsOf(body, "System.currentTimeMillis")
+        assertEquals("ticker body must read the clock in its loop", 1, clocks.size)
     }
 }

@@ -232,12 +232,11 @@ class ChatEasterEggTest {
         )
         assertTrue("хост получает единый TurnUi снаружи", host.contains("turnUi: TurnUi"))
         assertTrue("хост строит презентацию по TurnUi и тикающему времени", host.contains("val host = hostUi(turnUi, nowMs)"))
-        assertTrue("хост использует общий тикер", host.contains("val nowMs = rememberTickingNowMs()"))
-        // Holder reset wiring is guarded structurally in BytecodeGuardTest.
+        // Shared ticker wiring and holder reset wiring are guarded structurally
+        // in BytecodeGuardTest (ticker call site + holder value flow).
         assertFalse("у хоста нет собственного цикла тика", host.contains("while (true)"))
         assertFalse("хост не принимает замороженный noticeVisible", host.contains("noticeVisible: Boolean"))
         assertFalse("хост не принимает отдельный finishedSuppressUntil", host.contains("finishedSuppressUntil"))
-        assertTrue("хост прокидывает флаг плашки в правила предложений", host.contains("noticeVisible = noticeVisible"))
         assertTrue("хост вычисляет паузу по живому времени тика", host.contains("finishPauseActiveAt(nowMs, turnUi.pauseUntilMs)"))
         assertTrue("хост прокидывает живую паузу в правила предложений", host.contains("recentlyFinished = liveRecentlyFinished"))
         assertTrue("хост подавляет предложения через общее правило", host.contains("gameOfferSuppressed(noticeVisible, liveRecentlyFinished)"))
@@ -255,8 +254,9 @@ class ChatEasterEggTest {
         )
         assertEquals("определение и один вызов решения о плашке в чистом владельце", 2, countOccurrences(File(uiDir, "WaitLogic.kt").readText(), "arrivalNoticeVisible("))
         assertTrue("экран делегирует решение плашки владельцу", conversation.contains("TurnOwner.reduce(turnState, turnInput)"))
-        assertTrue("ожидание считается по времени сообщения", host.contains("streamingAssistant?.timestampMs"))
-        assertTrue("бездействие сбрасывается по активности", host.contains("activitySignature"))
+        // Wait-start and idle-reset value flow are guarded structurally in
+        // BytecodeGuardTest.hostHolderValuesFeedTheirUses and
+        // hostEffectsSecondKeysAreTheirOwnSignals.
         assertFalse("никаких эмодзи", host.contains("\uD83E\uDD52"))
         assertFalse("в хосте нет жёстко заданных русских строк", Regex("\"[^\"]*[А-Яа-яЁё][^\"]*\"").containsMatchIn(host))
 

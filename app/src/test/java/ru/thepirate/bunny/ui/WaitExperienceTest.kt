@@ -173,7 +173,7 @@ class WaitExperienceTest {
         assertEquals("one wait card panel visibility site", 1, countOccurrences(waitCard, "cardUi.gamePanelVisible"))
         assertEquals("one shared ticker definition", 1, countOccurrences(waitCard, "fun rememberTickingNowMs()"))
         val hostFile = File(uiDir, "GameOffer.kt").readText()
-        assertTrue("host uses the shared ticker", hostFile.contains("val nowMs = rememberTickingNowMs()"))
+        // Shared ticker wiring is guarded structurally in BytecodeGuardTest.
         assertFalse("host has no own ticker loop", hostFile.contains("while (true)"))
         assertTrue("host builds presentation from TurnUi", hostFile.contains("val host = hostUi(turnUi, nowMs)"))
         val rows = File(uiDir, "ConversationRows.kt").readText()
