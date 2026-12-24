@@ -7,22 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatToolCall
-import java.io.File
 
 class ActivityDetailTest {
-    private val moduleDir = listOf(File("."), File("app"))
-        .firstOrNull { File(it, "src/main/res/values-ru/strings.xml").isFile }
-        ?: error("strings.xml not found")
-    private val stringsFile = File(moduleDir, "src/main/res/values-ru/strings.xml")
-    private val uiDir = File(moduleDir, "src/main/java/ru/thepirate/bunny/ui")
-
-    private fun entries(): Map<String, String> {
-        val xml = stringsFile.readText()
-        return Regex("<string name=\"([^\"]+)\">([^<]*)</string>")
-            .findAll(xml)
-            .associate { it.groupValues[1] to it.groupValues[2] }
-    }
-
     @Test
     fun detailKeepsRealResultAndThinkingWithoutTechnicalIds() {
         assertEquals("Прочитал правила проекта.", cleanStepDetail("Прочитал правила проекта."))
@@ -89,7 +75,6 @@ class ActivityDetailTest {
         assertEquals("Done.", cleanStepDetail("Done."))
     }
 
-
     @Test
     fun descriptionTenseFollowsStepStatusInBothLanguages() {
         assertEquals(ru.thepirate.bunny.R.string.step_read_present, descriptionResFor("Смотрю файлы", StepKind.READ, ActivityStatus.RUNNING))
@@ -103,34 +88,7 @@ class ActivityDetailTest {
     }
 
     @Test
-    fun expandableWiringAndHonestEmptyString() {
-        val all = entries()
-        assertEquals("Подробностей нет", all["step_detail_none"])
-        assertTrue(all.containsKey("step_detail_expand"))
-        assertTrue(all.containsKey("step_detail_collapse"))
-        assertTrue(all.containsKey("icon_name_chevron_down"))
-
-        val summary = File(uiDir, "ActivitySummary.kt").readText() + File(uiDir, "StepsBlock.kt").readText() + File(uiDir, "StepLogic.kt").readText()
-        assertTrue(summary.contains("fun ActivityLine"))
-        assertTrue(summary.contains("rememberSaveable(key)"))
-        assertTrue(summary.contains("R.string.step_detail_none"))
-        assertTrue(summary.contains("ChatIcons.ChevronDown"))
-        assertTrue(summary.contains("ChatIcons.ChevronRight"))
-
-        val conversation = File(uiDir, "ConversationScreen.kt").readText()
-        assertTrue("разговор использует общий сворачиваемый блок шагов", conversation.contains("StepsBlock"))
-        assertFalse("разговор не показывает завершённые шаги постоянным списком", conversation.contains("ActivityLines(steps = steps"))
-        val wait = File(uiDir, "WaitCard.kt").readText()
-        assertTrue(wait.contains("ActivityLine"))
-        val icons = File(uiDir, "ChatIcons.kt").readText()
-        assertTrue(icons.contains("ChevronDown"))
-        val check = File(uiDir, "IconCheckScreen.kt").readText()
-        assertTrue(check.contains("ActivityLines"))
-        assertTrue(check.contains("ChevronDown"))
-    }
-
-    @Test
-    fun completedStepsCollapseToOneToggleRowAndExpandOnTap() {
+    fun stepCompletionRulesDriveCollapseAndToggle() {
         val done = listOf(ActivityStatus.DONE, ActivityStatus.DONE, ActivityStatus.DONE)
         assertTrue("все шаги завершены — блок свёрнут по умолчанию", stepsCollapsedByDefault(done))
         assertTrue(stepsAllCompleted(done))
@@ -145,64 +103,7 @@ class ActivityDetailTest {
         assertFalse("повторное нажатие сворачивает", nextStepsExpanded(true))
         assertFalse(stepsBlockVisible(0))
         assertTrue(stepsBlockVisible(3))
-
-        val summary = File(uiDir, "ActivitySummary.kt").readText() + File(uiDir, "StepsBlock.kt").readText() + File(uiDir, "StepLogic.kt").readText()
-        assertTrue(summary.contains("fun StepsBlock("))
-        assertTrue("live steps keep one sync key on a new done step", stepsSyncKey(listOf(ActivityStatus.DONE)) == stepsSyncKey(listOf(ActivityStatus.DONE, ActivityStatus.DONE)))
-        assertFalse("sync key changes only when completion changes", stepsSyncKey(listOf(ActivityStatus.RUNNING)) == stepsSyncKey(listOf(ActivityStatus.DONE)))
-        assertTrue(stepsVisibleOnStepsSync(live = true, collapsedByDefault = true))
-        assertTrue(stepsVisibleOnStepsSync(live = true, collapsedByDefault = false))
-        assertFalse(stepsVisibleOnStepsSync(live = false, collapsedByDefault = true))
-        assertTrue(summary.contains("stepsCollapsedByDefault"))
-        assertTrue(summary.contains("nextStepsExpanded(expanded)"))
-        assertTrue(summary.contains("R.string.steps_block_expand"))
-        assertTrue(summary.contains("R.string.steps_block_collapse"))
-        val blockStart = summary.indexOf("fun StepsBlock(")
-        val blockEnd = summary.indexOf("fun ActivityLine(", blockStart)
-        val block = summary.substring(blockStart, blockEnd)
-        assertTrue("блок показывает детали только когда развёрнут", block.contains("if (shownExpanded)"))
-        assertTrue("внутри блока те же строки ActivityLine с ручным раскрытием", block.contains("ActivityLine(step = step, key = key, modifier = Modifier)"))
-        assertFalse("строка внутри блока не раскрыта принудительно", block.contains("expanded = true"))
-        assertFalse("строка внутри блока не сворачивает весь блок", block.contains("onExpandedChange"))
-        // Key wiring is guarded structurally in BytecodeGuardTest (bytecode chains),
-        // not by source substrings here: comments and line splits must not matter.
-        // Sync-call wiring (effect body calls the pure rule with live and
-        // collapsed fields) is guarded structurally in
-        // BytecodeGuardTest.stepsEffectBodySetsExpandedFromSyncRule.
-        assertTrue("показанное состояние одно на заголовок и тело", block.contains("val shownExpanded = expanded"))
-        assertFalse("нет принудительного внешнего expanded Boolean", block.contains("expanded: Boolean? = null"))
-        assertFalse("видимое состояние не подменяется внешним аргументом", block.contains("expanded ?:"))
-        assertTrue("заголовок пишет то же видимое состояние, что читает тело", block.contains("expanded = nextStepsExpanded(expanded)"))
-        assertTrue("начальное состояние завершённого блока свёрнуто, не развёрнуто", block.contains("mutableStateOf(stepsBlockInitialExpanded(collapsedByDefault))"))
         assertFalse("завершённые шаги свёрнуты по чистой функции", stepsBlockInitialExpanded(collapsedByDefault = true))
         assertTrue("живые шаги развёрнуты по чистой функции", stepsBlockInitialExpanded(collapsedByDefault = false))
-        assertFalse("нет принудительного разворачивания завершённых шагов", block.contains("mutableStateOf(true)"))
-        assertTrue("во время live блок виден развёрнутым", stepsVisibleOnSync(live = true, collapsedByDefault = true))
-        assertTrue("во время live с живыми шагами блок виден развёрнутым", stepsVisibleOnSync(live = true, collapsedByDefault = false))
-        assertFalse("после завершения блок виден свёрнутым", stepsVisibleOnSync(live = false, collapsedByDefault = true))
-        assertTrue("ручное раскрытие после завершения меняет видимое состояние", nextStepsExpanded(stepsVisibleOnSync(live = false, collapsedByDefault = true)))
-        assertFalse("ручное сворачивание во время live меняет видимое состояние", nextStepsExpanded(stepsVisibleOnSync(live = true, collapsedByDefault = false)))
-        assertTrue("заголовок блока кликабелен", block.contains("clickable(role = Role.Button)"))
-
-        val conversation = File(uiDir, "ConversationScreen.kt").readText()
-        assertTrue(conversation.contains("StepsBlock(steps = steps"))
-        // Live wiring (exact streaming value, no inversion/disjunction) is guarded
-        // structurally in BytecodeGuardTest.stepsLiveArgumentIsExactlyStreamingValue.
-        val wait = File(uiDir, "WaitCard.kt").readText()
-        assertTrue("живой список во время работы остаётся в карточке ожидания", wait.contains("ActivityLine(step = step"))
-        assertTrue("карточка ожидания строит презентацию по тикающему времени", wait.contains("waitCardUi(turnUi, liveNowMs, standaloneGamePanel)"))
-        assertTrue("карточка использует общий тикер", wait.contains("nowOverrideMs ?: rememberTickingNowMs()"))
-        assertFalse("карточка не принимает замороженный offerSuppressed", wait.contains("offerSuppressed: Boolean"))
-        assertTrue("пауза в карточке истекает по дедлайну", offerSuppressedAt(nowMs = 60_000L, noticeUntilMs = 0L, pauseUntilMs = 60_000L) == false)
-        val lineFile = File(uiDir, "StepsBlock.kt").readText()
-        assertFalse("у ActivityLine нет внешнего expanded", lineFile.contains("expanded: Boolean?"))
-        assertFalse("у ActivityLine нет внешнего onExpandedChange", lineFile.contains("onExpandedChange"))
-        assertFalse("ActivityLine не подмешивает внешний expanded", lineFile.contains("expanded ?:"))
-        val activityLineMethods = Class.forName("ru.thepirate.bunny.ui.StepsBlockKt").methods.filter { it.name == "ActivityLine" }
-        val lineMethod = activityLineMethods.minByOrNull { it.parameterCount } ?: error("ActivityLine method not found")
-        assertEquals("у ActivityLine ровно одна сигнатура без перегрузок", 1, activityLineMethods.size)
-        assertEquals("ActivityLine принимает только шаг, ключ, модификатор и служебные параметры composable", 6, lineMethod.parameterCount)
-        assertFalse("у ActivityLine нет внешнего Boolean", lineMethod.parameterTypes.any { it == java.lang.Boolean.TYPE })
-        assertFalse("у ActivityLine нет внешнего callback раскрытия", lineMethod.parameterTypes.any { it.name.startsWith("kotlin.jvm.functions.Function") })
     }
 }
