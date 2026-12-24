@@ -349,6 +349,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                     ChatScreen(
                         controller = controller,
                         onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                        onOpenModels = { navController.navigate(Routes.BUNNY_ASSISTANT_MODEL) },
                     )
                 }
                 composable(Routes.PROJECTS) {

@@ -17,9 +17,33 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
-class RcApi {
+/** Методы Remote Control для каталога и выбора моделей ПК. */
+interface RcModelsGateway {
     suspend fun listConsumerBindings(
+        accessToken: String,
+        deviceId: String,
+        consumerType: String,
+    ): List<RcDeviceBinding>
+
+    suspend fun listModels(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String?,
+    ): List<CloudModel>
+
+    suspend fun selectModel(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String,
+        model: CloudModel,
+    )
+}
+
+/** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
+class RcApi : RcModelsGateway {
+    override suspend fun listConsumerBindings(
         accessToken: String,
         deviceId: String,
         consumerType: String,
@@ -206,19 +230,55 @@ class RcApi {
     }
 
     /** Каталог моделей привязанного ПК: GET /remote-control/models (включая кастомные). */
-    suspend fun listModels(
+    override suspend fun listModels(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
+        sessionId: String?,
     ): List<CloudModel> {
+        val query = buildString {
+            append("client=desktop")
+            if (!sessionId.isNullOrBlank()) append("&sessionId=").append(Uri.encode(sessionId))
+        }
         val body = requestJson(
             accessToken,
             "GET",
-            "$BASE_PATH/models?client=desktop",
+            "$BASE_PATH/models?$query",
             null,
             bindingHeaders(deviceId, bindingId),
         )
         return parseModelList(body, ModelOrigin.PC)
+    }
+
+    /** Выбор модели сессии на ПК: PUT /remote-control/models/select. */
+    override suspend fun selectModel(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String,
+        model: CloudModel,
+    ) {
+        val payload = JSONObject().apply {
+            put("provider_id", model.providerId)
+            put("model_id", model.modelId)
+            put("session_id", sessionId)
+            model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
+        }.toString()
+        val body = requestJson(
+            accessToken,
+            "PUT",
+            "$BASE_PATH/models/select?client=desktop",
+            payload,
+            bindingHeaders(deviceId, bindingId),
+        )
+        if (body.opt("success") == false) {
+            throw CloudApiException(
+                status = 400,
+                upstreamCode = body.str("code"),
+                baseCode = null,
+                serverMessage = body.str("error") ?: body.str("message"),
+            )
+        }
     }
 
     /** Отправка в свободный диалог ПК: потоковый POST на agent-stream.minimax.io. */

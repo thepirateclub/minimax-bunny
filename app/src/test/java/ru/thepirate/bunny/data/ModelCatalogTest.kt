@@ -1,223 +1,209 @@
 package ru.thepirate.bunny.data
 
-import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 
 class ModelCatalogTest {
-    private val accountModels = listOf(
-        CloudModel("minimax", "MiniMax-M4", "M4", selected = false, variant = null),
-        CloudModel("minimax", "DeepSeek-Flash", "DeepSeek-Flash-1214", selected = false, variant = null),
-        CloudModel("minimax", "MiniMax-M3", "M3", selected = false, variant = null),
-    )
+    private fun model(
+        providerId: String,
+        modelId: String,
+        displayName: String = modelId,
+        selected: Boolean = false,
+        variant: String? = null,
+        origin: ModelOrigin = ModelOrigin.ACCOUNT,
+    ) = CloudModel(providerId, modelId, displayName, selected, variant, origin)
 
-    private val pcModels = listOf(
-        CloudModel("minimax", "MiniMax-M4", "M4", selected = true, variant = "thinking"),
-        CloudModel(
-            providerId = "custom_provider:openrouter",
-            modelId = "fireworks/ember-1",
-            displayName = "Ember-1",
-            selected = false,
-            variant = null,
-            origin = ModelOrigin.PC,
-        ),
-        CloudModel(
-            providerId = "custom_provider:deepseek",
-            modelId = "deepseek-flash",
-            displayName = "DeepSeek-V4.1-Flash",
-            selected = false,
-            variant = "thinking",
-            origin = ModelOrigin.PC,
-        ),
+    private val accountM4 = model("minimax", "MiniMax-M4", "M4")
+    private val accountM3 = model("minimax", "MiniMax-M3", "M3")
+    private val pcEmber = model(
+        "custom_provider:openrouter",
+        "fireworks/ember-1",
+        "Ember-1",
+        origin = ModelOrigin.PC,
     )
 
     @Test
-    fun loaderMergesAccountAndPcCustomModelsWithoutDuplicates() = runBlocking {
-        val loader = ModelCatalogLoader(
-            cloudSource = { accountModels },
-            pcSource = { pcModels },
+    fun parseModelListReadsSnakeCaseAndFiltersDisabled() {
+        val body = JSONObject(
+            """{"models":[
+              {"provider_id":"custom_provider:openrouter","model_id":"fireworks/ember-1","display_name":"Ember-1","selected":true,"variant":"thinking","enabled":true},
+              {"provider_id":"custom_provider:deepseek","model_id":"deepseek-flash","display_name":"DeepSeek-V4.1-Flash","enabled":false},
+              {"provider_id":"minimax","model_id":"MiniMax-M4","display_name":"M4","variant":"none-thinking"}
+            ]}"""
         )
-        val result = loader.load("token")
-        assertTrue(result.pcLoaded)
-        assertNull(result.pcError)
+        val parsed = parseModelList(body, ModelOrigin.PC)
         assertEquals(
-            listOf(
-                "minimax/MiniMax-M4",
-                "minimax/DeepSeek-Flash",
-                "minimax/MiniMax-M3",
-                "custom_provider:openrouter/fireworks/ember-1",
-                "custom_provider:deepseek/deepseek-flash",
-            ),
-            result.models.map { it.providerId + "/" + it.modelId },
+            listOf("custom_provider:openrouter/fireworks/ember-1", "minimax/MiniMax-M4"),
+            parsed.map { it.providerId + "/" + it.modelId },
         )
-        // Дубль M4 остаётся моделью аккаунта, а кастомные модели с ПК попадают в каталог.
-        assertEquals(ModelOrigin.ACCOUNT, result.models.first().origin)
-        assertNull(result.models.first().variant)
-        val custom = result.models.first { it.modelId == "fireworks/ember-1" }
-        assertEquals("Ember-1", custom.displayName)
-        assertEquals(ModelOrigin.PC, custom.origin)
+        val ember = parsed.first()
+        assertEquals("Ember-1", ember.displayName)
+        assertEquals("thinking", ember.variant)
+        assertTrue(ember.selected)
+        assertEquals(ModelOrigin.PC, ember.origin)
+        assertNull(parsed.last().variant)
     }
 
     @Test
-    fun pcCustomModelCanBeSelectedAndPreservedWhilePcUnavailable() {
-        val merged = mergeModelLists(accountModels, pcModels)
-        val ember = merged.first { it.modelId == "fireworks/ember-1" }
-        assertEquals(ember, resolveModelSelection(ember, merged, pcAvailable = true))
-        // Если ПК временно недоступен, выбранная модель ПК не подменяется моделью аккаунта.
-        assertEquals(ember, resolveModelSelection(ember, accountModels, pcAvailable = false))
+    fun parseModelListReadsCamelCaseAndKeepsOrigin() {
+        val body = JSONObject(
+            """{"models":[
+              {"providerId":"custom_provider:openai-codex","modelId":"gpt-6.2-sol","displayName":"GPT-6.2-Sol","enabled":true,"selected":true},
+              {"providerId":"custom_provider:openai-codex","modelId":"gpt-6-luna","displayName":"GPT-6-Luna","enabled":false}
+            ]}"""
+        )
+        val parsed = parseModelList(body, ModelOrigin.ACCOUNT)
+        assertEquals(1, parsed.size)
+        assertEquals("custom_provider:openai-codex", parsed.single().providerId)
+        assertEquals("gpt-6.2-sol", parsed.single().modelId)
+        assertEquals("GPT-6.2-Sol", parsed.single().displayName)
+        assertTrue(parsed.single().selected)
+        assertEquals(ModelOrigin.ACCOUNT, parsed.single().origin)
     }
 
     @Test
-    fun selectionFallsBackToSelectedServerModelOrFirstModel() {
-        val selectedPc = pcModels.first { it.selected }
-        assertEquals(
-            "minimax/MiniMax-M4",
-            resolveModelSelection(null, accountModels + selectedPc, pcAvailable = true)
-                ?.let { it.providerId + "/" + it.modelId },
-        )
-        assertEquals(
-            "minimax/MiniMax-M4",
-            resolveModelSelection(null, accountModels, pcAvailable = true)
-                ?.let { it.providerId + "/" + it.modelId },
-        )
-        assertNull(resolveModelSelection(null, emptyList(), pcAvailable = false))
-    }
-
-    @Test
-    fun pcSourceResolvesOnlineBindingAndLoadsPcModels() = runBlocking {
-        var requestedDevice: String? = null
-        var requestedBinding: Long? = null
-        val source = PcModelSource(
-            deviceId = { "phone-1" },
-            bindings = { token, device ->
-                assertEquals("token", token)
-                assertEquals("phone-1", device)
-                listOf(
-                    RcDeviceBinding(11L, "PC", "windows", false),
-                    RcDeviceBinding(22L, "PC", "windows", true),
-                )
-            },
-            models = { token, device, bindingId ->
-                assertEquals("token", token)
-                requestedDevice = device
-                requestedBinding = bindingId
-                pcModels.filter { it.origin == ModelOrigin.PC }
-            },
-        )
-        val loaded = source.load("token")
-        assertEquals(listOf("fireworks/ember-1", "deepseek-flash"), loaded.map { it.modelId })
-        assertEquals("phone-1", requestedDevice)
-        assertEquals(22L, requestedBinding)
-    }
-
-    @Test
-    fun pcSourceWithoutBindingReturnsEmptyList() = runBlocking {
-        val source = PcModelSource(
-            deviceId = { "phone-1" },
-            bindings = { _, _ -> emptyList() },
-            models = { _, _, _ -> error("models must not be requested without binding") },
-        )
-        assertTrue(source.load("token").isEmpty())
-    }
-
-    @Test
-    fun pcFailureKeepsAccountModelsAndReportsPcOffline() = runBlocking {
-        val offline = CloudApiException(
-            status = 409,
-            upstreamCode = "DEVICE_OFFLINE",
-            baseCode = null,
-            serverMessage = "device offline",
-        )
-        val loader = ModelCatalogLoader(
-            cloudSource = { accountModels },
-            pcSource = { throw offline },
-        )
-        val result = loader.load("token")
-        assertEquals(accountModels, result.models)
-        assertEquals(false, result.pcLoaded)
-        assertNotNull(result.pcError)
-        assertEquals(UiError.PcOffline, toUiError(result.pcError!!))
-    }
-
-    @Test
-    fun notBoundPcReturnsOnlyAccountModelsWithoutError() = runBlocking {
-        val loader = ModelCatalogLoader(
-            cloudSource = { accountModels },
-            pcSource = { emptyList() },
-        )
-        val result = loader.load("token")
-        assertEquals(accountModels, result.models)
-        assertTrue(result.pcLoaded)
-        assertNull(result.pcError)
-    }
-
-    @Test
-    fun accountFailurePropagatesSoScreenShowsError() = runBlocking {
-        val error = CloudApiException(500, null, null, "server")
-        val loader = ModelCatalogLoader(
-            cloudSource = { throw error },
-            pcSource = { pcModels },
-        )
-        try {
-            loader.load("token")
-            fail("cloud failure must propagate")
-        } catch (e: CloudApiException) {
-            assertEquals(500, e.status)
+    fun parseModelListHandlesEmptyAndMissingModels() {
+        assertTrue(parseModelList(JSONObject("{}"), ModelOrigin.PC).isEmpty())
+        assertTrue(parseModelList(JSONObject("""{"models":null}"""), ModelOrigin.PC).isEmpty())
+        assertTrue(parseModelList(JSONObject("""{"models":[]}"""), ModelOrigin.ACCOUNT).isEmpty())
+        for (raw in listOf("""{"models":{}}""", """{"models":"text"}""", """{"models":42}""")) {
+            try {
+                parseModelList(JSONObject(raw), ModelOrigin.PC)
+                fail("non-array models must throw for " + raw)
+            } catch (e: InvalidResponseException) {
+                // expected
+            }
         }
     }
 
-    private val moduleDir = listOf(File("."), File("app"))
-        .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/data/RcApi.kt").isFile }
-        ?: error("module directory not found")
+    @Test
+    fun parseModelListSkipsNonObjectsBlankIdsAndCoercesNumbers() {
+        val body = JSONObject(
+            """{"models":[
+              "text", 42, null, [],
+              {"provider_id":"p","model_id":"m1"},
+              {"provider_id":"","model_id":"m2"},
+              {"provider_id":"p3"},
+              {"provider_id":"p4","model_id":"m4","display_name":"   "},
+              {"provider_id":42,"model_id":7,"display_name":99}
+            ]}"""
+        )
+        val parsed = parseModelList(body, ModelOrigin.PC)
+        assertEquals(
+            listOf("p/m1", "p4/m4", "42/7"),
+            parsed.map { it.providerId + "/" + it.modelId },
+        )
+        assertEquals("m4", parsed[1].displayName)
+        assertEquals("99", parsed[2].displayName)
+    }
 
     @Test
-    fun productionWiringLoadsAccountAndPcModelCatalogs() {
-        val cloudApi = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/CloudApi.kt").readText()
-        val rcApi = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/RcApi.kt").readText()
-        val controller = File(
-            moduleDir,
-            "src/main/java/ru/thepirate/bunny/data/ModelSettingsController.kt",
-        ).readText()
-        assertTrue(
-            "CloudApi must parse account models from config",
-            cloudApi.contains("parseModelList(body, ModelOrigin.ACCOUNT)"),
+    fun mergeKeepsPcSelectedAndVariantOnDuplicate() {
+        val pcSelectedM4 = accountM4.copy(selected = true, variant = "thinking", origin = ModelOrigin.PC)
+        val merged = mergeModelLists(listOf(accountM4, accountM3), listOf(pcSelectedM4, pcEmber))
+        assertEquals(
+            listOf("minimax/MiniMax-M4", "minimax/MiniMax-M3", "custom_provider:openrouter/fireworks/ember-1"),
+            merged.map { it.providerId + "/" + it.modelId },
         )
-        assertTrue(
-            "RcApi must request remote-control models",
-            rcApi.contains("BASE_PATH/models?client=desktop"),
+        val m4 = merged.first()
+        assertEquals(ModelOrigin.ACCOUNT, m4.origin)
+        assertTrue(m4.selected)
+        assertEquals("thinking", m4.variant)
+        assertEquals(pcEmber, merged.last())
+    }
+
+    @Test
+    fun planModelSelectionRoutesAssistantOnPcAndRejectsPcModelInCloudChat() {
+        assertEquals(
+            ModelSelectionPlan.PcSession("mvs_main"),
+            planModelSelection(ModelTarget.ASSISTANT, pcEmber, "mvs_main"),
         )
-        assertTrue(
-            "RcApi must send binding headers",
-            rcApi.contains("bindingHeaders(deviceId, bindingId)"),
+        assertEquals(
+            ModelSelectionPlan.PcChatUnavailable,
+            planModelSelection(ModelTarget.ASSISTANT, pcEmber, null),
         )
-        assertTrue(
-            "RcApi must parse PC models",
-            rcApi.contains("parseModelList(body, ModelOrigin.PC)"),
+        assertEquals(
+            ModelSelectionPlan.Local,
+            planModelSelection(ModelTarget.ASSISTANT, accountM4, null),
         )
-        assertTrue(
-            "ModelSettingsController must load both catalogs",
-            controller.contains("ModelCatalogLoader("),
+        assertEquals(
+            ModelSelectionPlan.Local,
+            planModelSelection(ModelTarget.TASK, pcEmber, "mvs_main"),
         )
-        assertTrue(
-            "ModelSettingsController must feed account models into the loader",
-            controller.contains("cloudSource = { token -> api.listModels(token) }"),
+    }
+
+    @Test
+    fun resolveAssistantSelectionPrefersPcSelectedAndHandlesOffline() {
+        val pcSelected = pcEmber.copy(selected = true)
+        assertEquals(
+            pcSelected,
+            resolveAssistantSelection(
+                stored = accountM4,
+                models = listOf(accountM4, pcSelected),
+                pcMainActive = true,
+                pcAvailable = true,
+            ),
         )
-        assertTrue(
-            "ModelSettingsController must feed PC models into the loader",
-            controller.contains("pcSource = { token -> pcSource.load(token) }"),
+        val storedPc = pcEmber.copy(origin = ModelOrigin.PC)
+        assertEquals(
+            storedPc,
+            resolveAssistantSelection(
+                stored = storedPc,
+                models = listOf(accountM4),
+                pcMainActive = true,
+                pcAvailable = false,
+            ),
         )
-        assertTrue(
-            "ModelSettingsController must resolve PC binding",
-            controller.contains("rcApi.listConsumerBindings(token, deviceId, RcController.CONSUMER_TYPE)"),
+        assertEquals(
+            accountM4,
+            resolveAssistantSelection(
+                stored = storedPc,
+                models = listOf(accountM4),
+                pcMainActive = false,
+                pcAvailable = true,
+            ),
         )
-        assertTrue(
-            "ModelSettingsController must request PC models",
-            controller.contains("rcApi.listModels(token, deviceId, bindingId)"),
+        assertEquals(
+            accountM4.copy(selected = true),
+            resolveAssistantSelection(
+                stored = null,
+                models = listOf(accountM3, accountM4.copy(selected = true)),
+                pcMainActive = false,
+                pcAvailable = true,
+            ),
         )
+    }
+
+    @Test
+    fun resolveTaskSelectionKeepsStoredPcModelWhilePcOffline() {
+        assertEquals(
+            pcEmber,
+            resolveTaskSelection(
+                stored = pcEmber,
+                models = listOf(accountM4),
+                fallback = accountM4,
+                pcAvailable = false,
+            ),
+        )
+        assertEquals(
+            accountM4,
+            resolveTaskSelection(
+                stored = pcEmber,
+                models = listOf(accountM4),
+                fallback = accountM4,
+                pcAvailable = true,
+            ),
+        )
+    }
+
+    @Test
+    fun cloudChatBlocksOnlyPcOriginModel() {
+        assertEquals(pcEmber, cloudChatBlockedModel(pcEmber))
+        assertNull(cloudChatBlockedModel(accountM4))
+        assertNull(cloudChatBlockedModel(null))
     }
 }

@@ -24,6 +24,7 @@ class ChatController internal constructor(
     private var localCounter = 0L
 
     override val conversations = mutableStateMapOf<String, ConversationState>()
+    private val modelBlock = CloudSendBlock(owner.models, { key -> conversations[key] }, { key, transform -> update(key, transform) }, { key, pending -> startSend(key, pending.text, pending.knownSessionId, pending.existingUserMessageId, pending.dropAssistantId) })
 
     /** Сброс при выходе из аккаунта или истечении входа. */
     fun reset() {
@@ -120,6 +121,10 @@ class ChatController internal constructor(
         if (text.isEmpty()) return
         startSend(key, text, knownSessionId, null, null)
     }
+
+    override fun sendWithAccountModel(key: String, knownSessionId: String?) = modelBlock.sendWithAccountModel(key, knownSessionId)
+
+    override fun dismissBlockedModel(key: String) = modelBlock.dismiss(key)
 
     override fun retry(key: String) {
         val state = conversations[key] ?: return
@@ -259,7 +264,8 @@ class ChatController internal constructor(
         dropAssistantId: String?,
     ) {
         val state = conversations[key] ?: ConversationState()
-        val model = owner.models.state.assistant?.takeIf { it.origin == ModelOrigin.ACCOUNT }
+        if (modelBlock.block(key, text, knownSessionId, existingUserMessageId, dropAssistantId)) return
+        val model = owner.models.state.assistant
         val base = if (dropAssistantId != null) {
             state.messages.filterNot { it.id == dropAssistantId }
         } else {
@@ -303,6 +309,9 @@ class ChatController internal constructor(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             refreshingAnswer = false,
+            blockedModel = null,
+            blockedFallback = null,
+            blockedSend = null,
         )
         refreshJobs.remove(key)?.cancel()
         sendJobs[key]?.cancel()

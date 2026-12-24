@@ -78,6 +78,7 @@ sealed interface UiError {
     data object NotBound : UiError
     data object SessionBusy : UiError
     data object PcOffline : UiError
+    data object PcModelUnavailable : UiError
     data object Interrupted : UiError
     data object Unknown : UiError
 }

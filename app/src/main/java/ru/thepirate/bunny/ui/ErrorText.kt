@@ -23,6 +23,7 @@ internal fun errorMessageRes(error: UiError, context: ErrorContext = ErrorContex
     UiError.NotBound -> R.string.error_no_bound_pc
     UiError.SessionBusy -> R.string.error_session_busy
     UiError.PcOffline -> R.string.error_pc_offline
+    UiError.PcModelUnavailable -> R.string.models_pc_unavailable
     UiError.Interrupted -> R.string.error_interrupted
     UiError.Unknown -> R.string.error_unknown
     is UiError.Http -> httpMessageRes(error.status, context)

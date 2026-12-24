@@ -29,11 +29,12 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.ModelTarget
 
-/** Выбор модели Bunny из облачного config для assistant или задач. */
+/** Выбор модели Bunny из config аккаунта и каталога ПК для assistant или задач. */
 @Composable
 fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
-    LaunchedEffect(loggedIn) {
+    val pcMainId = controller.pairedPcMainDialogId
+    LaunchedEffect(loggedIn, pcMainId) {
         if (loggedIn && !controller.models.state.loading) controller.models.load()
     }
     if (!loggedIn) {
@@ -105,6 +106,15 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                     onAction = { settings.load() },
                 )
             }
+            val selectError = state.selectError
+            if (selectError != null) {
+                Spacer(Modifier.height(8.dp))
+                InlineError(message = errorText(selectError))
+            }
+            if (state.selecting) {
+                Spacer(Modifier.height(8.dp))
+                TypingDots(dotSize = 6.dp)
+            }
         }
         when {
             state.loading && state.models.isEmpty() -> {
@@ -146,7 +156,7 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem(),
-                            onClick = { settings.select(target, model) },
+                            onClick = { if (!state.selecting) settings.select(target, model) },
                             highlighted = isSelected,
                             padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {

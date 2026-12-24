@@ -1,11 +1,14 @@
 package ru.thepirate.bunny.data
 
-import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun sameModel(a: CloudModel, b: CloudModel): Boolean =
     a.providerId == b.providerId && a.modelId == b.modelId
+
+/** Модель ПК нельзя молча подменить моделью облака в чате без ПК. */
+internal fun cloudChatBlockedModel(model: CloudModel?): CloudModel? =
+    model?.takeIf { it.origin == ModelOrigin.PC }
 
 /** Разбор массива models из облачного config и из /remote-control/models. */
 internal fun parseModelList(body: JSONObject, origin: ModelOrigin): List<CloudModel> {
@@ -14,8 +17,8 @@ internal fun parseModelList(body: JSONObject, origin: ModelOrigin): List<CloudMo
     for (index in 0 until raw.length()) {
         val item = raw.optJSONObject(index) ?: continue
         if (item.opt("enabled") == false) continue
-        val providerId = (item.str("provider_id") ?: item.str("providerId"))?.trim().orEmpty()
         val modelId = (item.str("model_id") ?: item.str("modelId"))?.trim().orEmpty()
+        val providerId = (item.str("provider_id") ?: item.str("providerId"))?.trim().orEmpty()
         if (providerId.isEmpty() || modelId.isEmpty()) continue
         val displayName = (item.str("display_name") ?: item.str("displayName"))
             ?.trim()
@@ -43,17 +46,26 @@ private fun modelArray(body: JSONObject): JSONArray {
     return body.optJSONArray("models") ?: throw InvalidResponseException()
 }
 
-/** Модели аккаунта идут первыми; модели ПК добавляются, если такой provider/model ещё нет. */
+/**
+ * Модели аккаунта идут первыми. При совпадении provider/model запись аккаунта
+ * сохраняет выбранное на ПК состояние: selected и variant модели ПК.
+ */
 internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): List<CloudModel> {
-    val merged = ArrayList<CloudModel>(account.size + pc.size)
-    val seen = LinkedHashSet<String>()
-    for (model in account) {
-        if (seen.add(modelKey(model))) merged.add(model)
-    }
+    val merged = LinkedHashMap<String, CloudModel>()
+    for (model in account) merged[modelKey(model)] = model
     for (model in pc) {
-        if (seen.add(modelKey(model))) merged.add(model)
+        val key = modelKey(model)
+        val current = merged[key]
+        merged[key] = if (current == null) {
+            model
+        } else {
+            current.copy(
+                selected = current.selected || model.selected,
+                variant = model.variant ?: current.variant,
+            )
+        }
     }
-    return merged
+    return merged.values.toList()
 }
 
 private fun modelKey(model: CloudModel): String = model.providerId + "\u0000" + model.modelId
@@ -64,53 +76,63 @@ internal data class ModelCatalogResult(
     val pcError: Exception? = null,
 )
 
-/** Источник моделей ПК: находит привязку телефона и запрашивает каталог моделей. */
-internal class PcModelSource(
-    private val deviceId: () -> String,
-    private val bindings: suspend (String, String) -> List<RcDeviceBinding>,
-    private val models: suspend (String, String, Long) -> List<CloudModel>,
-) {
-    suspend fun load(accessToken: String): List<CloudModel> {
-        val device = deviceId()
-        val found = bindings(accessToken, device)
-        val binding = found.firstOrNull { it.online == true } ?: found.firstOrNull()
-            ?: return emptyList()
-        return models(accessToken, device, binding.bindingId)
+internal sealed interface ModelSelectionPlan {
+    data object Local : ModelSelectionPlan
+    data object PcChatUnavailable : ModelSelectionPlan
+    data class PcSession(val sessionId: String) : ModelSelectionPlan
+}
+
+/** Куда применить выбор модели: локально, в сессию главного диалога ПК или отклонить. */
+internal fun planModelSelection(
+    target: ModelTarget,
+    model: CloudModel,
+    pcMainDialogId: String?,
+): ModelSelectionPlan {
+    if (target != ModelTarget.ASSISTANT) return ModelSelectionPlan.Local
+    if (pcMainDialogId != null) return ModelSelectionPlan.PcSession(pcMainDialogId)
+    return if (model.origin == ModelOrigin.PC) {
+        ModelSelectionPlan.PcChatUnavailable
+    } else {
+        ModelSelectionPlan.Local
     }
 }
 
-/**
- * Загрузка каталога моделей из двух источников: облачного config аккаунта и
- * каталога моделей привязанного ПК (включая кастомные провайдеры).
- * Ошибка облака пробрасывается, недоступность ПК не скрывает модели аккаунта.
- */
-internal class ModelCatalogLoader(
-    private val cloudSource: suspend (String) -> List<CloudModel>,
-    private val pcSource: suspend (String) -> List<CloudModel>,
-) {
-    suspend fun load(accessToken: String): ModelCatalogResult {
-        val account = cloudSource(accessToken)
-        val pc = try {
-            pcSource(accessToken)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return ModelCatalogResult(account, pcLoaded = false, pcError = e)
-        }
-        return ModelCatalogResult(mergeModelLists(account, pc), pcLoaded = true)
-    }
-}
-
-/** Выбор сохранённой модели; модель ПК не теряется, пока ПК временно недоступен. */
-internal fun resolveModelSelection(
+/** Выбор модели Bunny для assistant: при активном главном диалоге ПК истина на ПК. */
+internal fun resolveAssistantSelection(
     stored: CloudModel?,
     models: List<CloudModel>,
-    fallback: CloudModel? = null,
-    pcAvailable: Boolean = true,
+    pcMainActive: Boolean,
+    pcAvailable: Boolean,
 ): CloudModel? {
     val found = stored?.let { saved -> models.firstOrNull { sameModel(it, saved) } }
-    if (found == null && stored != null && stored.origin == ModelOrigin.PC && !pcAvailable) {
-        return stored
+    if (pcMainActive) {
+        if (pcAvailable) {
+            models.firstOrNull { it.selected }?.let { return it }
+            found?.let { return it }
+            return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
+                ?: models.firstOrNull()
+                ?: stored
+        }
+        if (stored?.origin == ModelOrigin.PC) return stored
+        found?.let { return it }
+        return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT } ?: models.firstOrNull() ?: stored
     }
-    return found ?: models.firstOrNull { it.selected } ?: fallback ?: models.firstOrNull() ?: stored
+    if (stored?.origin == ModelOrigin.ACCOUNT) found?.let { return it }
+    return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT && it.selected }
+        ?: models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
+        ?: models.firstOrNull()
+        ?: stored
+}
+
+/** Выбор модели для задач: модель ПК сохраняется, пока ПК временно недоступен. */
+internal fun resolveTaskSelection(
+    stored: CloudModel?,
+    models: List<CloudModel>,
+    fallback: CloudModel?,
+    pcAvailable: Boolean,
+): CloudModel? {
+    val found = stored?.let { saved -> models.firstOrNull { sameModel(it, saved) } }
+    if (found != null) return found
+    if (stored?.origin == ModelOrigin.PC && !pcAvailable) return stored
+    return models.firstOrNull { it.selected } ?: fallback ?: models.firstOrNull() ?: stored
 }

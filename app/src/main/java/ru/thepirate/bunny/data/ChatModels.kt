@@ -32,6 +32,14 @@ data class PendingBusyWait(
     val sawOurUser: Boolean = false,
 )
 
+/** Отправка в облачный чат, остановленная выбранной моделью ПК. */
+data class BlockedModelSend(
+    val text: String,
+    val knownSessionId: String?,
+    val existingUserMessageId: String?,
+    val dropAssistantId: String?,
+)
+
 data class ConversationState(
     val sessionId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
@@ -50,4 +58,7 @@ data class ConversationState(
     val refreshingAnswer: Boolean = false,
     val pendingBusy: PendingBusyWait? = null,
     val draft: String = "",
+    val blockedModel: CloudModel? = null,
+    val blockedFallback: CloudModel? = null,
+    val blockedSend: BlockedModelSend? = null,
 )
