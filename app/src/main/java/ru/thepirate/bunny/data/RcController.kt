@@ -27,6 +27,20 @@ data class RcUiState(
     val pairingError: UiError? = null,
 )
 
+/** Тихий повтор загрузки: уже есть успешные данные, экран не переводится в Checking. */
+internal fun RcUiState.isQuietBindingsRefresh(): Boolean = loaded && error == null && !loading
+
+/** Начало загрузки привязок: первая загрузка и повтор после ошибки показывают Checking. */
+internal fun RcUiState.beginBindingsLoad(): RcUiState =
+    if (isQuietBindingsRefresh()) this else copy(loading = true, error = null, pairingError = null)
+
+internal fun RcUiState.bindingsLoadSucceeded(bindings: List<RcDeviceBinding>): RcUiState =
+    copy(loading = false, bindings = bindings, error = null, loaded = true)
+
+/** Ошибка тихого обновления сохраняет последний известный статус; первая загрузка даёт Unknown. */
+internal fun RcUiState.bindingsLoadFailed(error: UiError, quiet: Boolean): RcUiState =
+    if (quiet) copy(loading = false) else copy(loading = false, error = error, loaded = true)
+
 /** Привязка телефона к ПК через Remote Control. */
 class RcController internal constructor(
     context: Context,
@@ -57,22 +71,21 @@ class RcController internal constructor(
 
     fun loadBindings() {
         if (owner.authState !is AuthUiState.LoggedIn) return
-        val current = state
-        val quiet = current.loaded && current.error == null
+        val quiet = state.isQuietBindingsRefresh()
         loadJob?.cancel()
-        if (!quiet) state = current.copy(loading = true, error = null, pairingError = null)
+        state = state.beginBindingsLoad()
         loadJob = scope.launch {
             try {
                 val deviceId = RcIdentity.deviceId(appContext)
                 val bindings = owner.authorized { token ->
                     api.listConsumerBindings(token, deviceId, CONSUMER_TYPE)
                 }
-                state = state.copy(loading = false, bindings = bindings, error = null, loaded = true)
+                state = state.bindingsLoadSucceeded(bindings)
                 owner.rcCheck.onBindings(bindings)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = state.copy(loading = false, error = owner.mapError(e), loaded = true)
+                state = state.bindingsLoadFailed(owner.mapError(e), quiet)
             }
         }
     }

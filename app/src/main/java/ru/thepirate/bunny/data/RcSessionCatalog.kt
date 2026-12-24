@@ -2,6 +2,23 @@ package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.CancellationException
 
+/** Канонический порядок диалогов ПК: главный первый, затем выполняющиеся, свежие, по названию. */
+internal fun sortCatalogSessions(sessions: List<RcPcSession>): List<RcPcSession> =
+    sessions.sortedWith(
+        compareByDescending<RcPcSession> { it.isMain }
+            .thenByDescending { it.running }
+            .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
+            .thenBy { it.title.lowercase() },
+    )
+
+/** Канонический порядок диалогов внутри проекта ПК. */
+internal fun sortCatalogProjectSessions(sessions: List<RcPcSession>): List<RcPcSession> =
+    sessions.sortedWith(
+        compareByDescending<RcPcSession> { it.running }
+            .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
+            .thenBy { it.title.lowercase() },
+    )
+
 /** Итог загрузки каталога: диалоги ПК, ID из ссылок на назначения и группы проектов. */
 internal data class RcCatalogResult(
     val sessions: List<RcPcSession>,
@@ -36,13 +53,14 @@ internal class RcSessionCatalog(private val api: RcApi) {
         if (!storedApplied) clearAmbiguousMain(map)
         val projects = loaded.projects.map { group ->
             group.copy(
-                sessions = group.sessions
-                    .map { session -> map[session.sessionId] ?: session }
-                    .distinctBy { it.sessionId }
-                    .sortedWith(sessionOrder()),
+                sessions = sortCatalogProjectSessions(
+                    group.sessions
+                        .map { session -> map[session.sessionId] ?: session }
+                        .distinctBy { it.sessionId },
+                ),
             )
         }
-        return RcCatalogResult(sort(map.values.toList()), loaded.assignerIds, projects)
+        return RcCatalogResult(sortCatalogSessions(map.values.toList()), loaded.assignerIds, projects)
     }
 
     private suspend fun loadFromProjects(
@@ -167,18 +185,6 @@ internal class RcSessionCatalog(private val api: RcApi) {
             sessions[id]?.let { sessions[id] = it.copy(isMain = false) }
         }
     }
-
-    private fun sessionOrder(): Comparator<RcPcSession> = compareByDescending<RcPcSession> { it.running }
-        .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
-        .thenBy { it.title.lowercase() }
-
-    private fun sort(sessions: List<RcPcSession>): List<RcPcSession> =
-        sessions.sortedWith(
-            compareByDescending<RcPcSession> { it.isMain }
-                .thenByDescending { it.running }
-                .thenByDescending { it.updatedAtMs ?: Long.MIN_VALUE }
-                .thenBy { it.title.lowercase() },
-        )
 
     private companion object {
         const val MAX_FALLBACK_PAGES = 5

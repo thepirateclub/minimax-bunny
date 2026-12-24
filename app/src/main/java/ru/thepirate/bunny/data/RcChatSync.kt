@@ -30,7 +30,6 @@ internal class RcChatSync(
     private val onSessionMeta: (String, RcPcSession) -> Unit = { _, _ -> },
     private val onNeedLoad: (String, String) -> Unit = { _, _ -> },
     private val pollIntervalMs: Long = SYNC_POLL_INTERVAL_MS,
-    private val maxGapPages: Int = SYNC_MAX_GAP_PAGES,
 ) {
     private var visibleKey: String? = null
     private var visibleSessionId: String? = null
@@ -140,7 +139,6 @@ internal class RcChatSync(
             val synced = fetchMissingHistory(
                 current = current.messages,
                 fetchPage = { beforeCursor -> gateway.fetchPage(sessionId, beforeCursor) },
-                maxPages = maxGapPages,
             )
             if (paused || visibleKey != key || !visibility.isVisible(key)) return
             update(key) { latest ->

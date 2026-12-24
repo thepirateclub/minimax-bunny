@@ -2,7 +2,6 @@ package ru.thepirate.bunny.data
 
 private const val LOCAL_ID_PREFIX = "local-"
 private const val LOCAL_MATCH_TOLERANCE_MS = 15_000L
-internal const val SYNC_MAX_GAP_PAGES = 10
 
 /** Свежая порция истории, собранная от новых сообщений к старым до известного ID. */
 internal data class RcSyncedHistory(
@@ -15,12 +14,12 @@ internal data class RcSyncedHistory(
 /**
  * Догрузка пропущенного хвоста истории. Сначала берётся последняя страница; если она
  * не пересекается с уже известными сообщениями, запрашиваются следующие страницы, пока
- * не найдётся известный ID или не кончится история (не больше maxPages страниц).
+ * не найдётся известный ID или не кончится история. Повтор курсора и пустая страница
+ * останавливают обход; незакрытая дыра тогда отдаётся курсором самой старой страницы.
  */
 internal suspend fun fetchMissingHistory(
     current: List<ChatMessage>,
     fetchPage: suspend (before: String?) -> CloudPage<CloudMessage>,
-    maxPages: Int = SYNC_MAX_GAP_PAGES,
 ): RcSyncedHistory {
     val known = current.asSequence()
         .filterNot { it.id.startsWith(LOCAL_ID_PREFIX) }
@@ -30,17 +29,17 @@ internal suspend fun fetchMissingHistory(
     var page = fetchPage(null)
     pages.add(page)
     var overlap = page.items.any { it.msgId in known }
-    var fetched = 1
-    while (known.isNotEmpty() && !overlap && page.hasMore &&
-        !page.nextCursor.isNullOrBlank() && fetched < maxPages
-    ) {
-        fetched++
+    val visited = HashSet<String>()
+    while (known.isNotEmpty() && !overlap && page.hasMore && !page.nextCursor.isNullOrBlank()) {
         val cursor = page.nextCursor
-        page = fetchPage(cursor)
-        pages.add(page)
-        if (page.items.isNotEmpty()) {
-            overlap = page.items.any { it.msgId in known }
+        if (!visited.add(cursor)) break
+        val next = fetchPage(cursor)
+        pages.add(next)
+        if (next.items.isNotEmpty()) {
+            overlap = next.items.any { it.msgId in known }
         }
+        if (next.items.isEmpty()) break
+        page = next
     }
     val items = pages.asReversed().flatMap { it.items }.distinctBy { it.msgId }
     val oldest = pages.last()
@@ -60,11 +59,12 @@ internal fun mergeSyncedHistory(
     synced: RcSyncedHistory,
 ): ConversationState {
     val incoming = synced.items.mapNotNull { mapHistoryMessage(it) }.distinctBy { it.id }
-    if (!current.historyLoaded || current.messages.isEmpty()) {
+    val gapUnresolved = !synced.overlapFound && synced.hasMore && synced.nextCursor != null
+    if (!current.historyLoaded || current.messages.isEmpty() || gapUnresolved) {
         val hasMore = synced.hasMore && synced.nextCursor != null
         return current.copy(
             sessionId = sessionId,
-            messages = incoming,
+            messages = withPendingLocals(current.messages, incoming),
             nextCursor = if (hasMore) synced.nextCursor else null,
             hasMore = hasMore,
             historyLoaded = true,
@@ -135,6 +135,15 @@ private fun mergePlan(existing: List<ChatMessage>, incoming: List<ChatMessage>):
     )
 }
 
+private fun withPendingLocals(
+    existing: List<ChatMessage>,
+    server: List<ChatMessage>,
+): List<ChatMessage> {
+    val locals = existing.filter { it.id.startsWith(LOCAL_ID_PREFIX) && !it.streaming }
+        .filter { isPendingLocal(it, server) }
+    return (server + locals).distinctBy { it.id }
+}
+
 private fun isPendingLocal(local: ChatMessage, server: List<ChatMessage>): Boolean {
     if (local.role != "user" && local.content.isBlank()) return false
     val matched = server.any { message ->
@@ -172,7 +181,12 @@ internal fun mergeSessionIntoReady(
             )
         }
     }
-    return ready.copy(sessions = sortPcSessions(sessions), projects = projects)
+    return ready.copy(
+        sessions = sortCatalogSessions(sessions),
+        projects = projects.map { project ->
+            project.copy(sessions = sortCatalogProjectSessions(project.sessions))
+        },
+    )
 }
 
 private fun mergeSessionMeta(existing: RcPcSession, meta: RcPcSession): RcPcSession = meta.copy(

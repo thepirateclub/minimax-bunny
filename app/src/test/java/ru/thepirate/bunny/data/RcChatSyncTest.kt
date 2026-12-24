@@ -140,7 +140,7 @@ class RcChatSyncTest {
 
     @Test
     fun returnFromBackgroundSyncsImmediatelyAndPollsNothingWhilePaused() = runBlocking {
-        val h = Harness()
+        val h = Harness(pollIntervalMs = 20L)
         h.conversations[KEY] = loaded(message("m1", "user", "Old", 1_000L))
         h.gateway.pageHandler = {
             CloudPage(listOf(cloud("m1", "user", "Old", 1_000L)), null, false)
@@ -152,8 +152,9 @@ class RcChatSyncTest {
             h.gateway.sessionRequests >= 1 && h.gateway.pageRequests.isNotEmpty()
         }
         h.sync.pause()
-        delay(30)
+        delay(25)
         val whilePaused = h.gateway.sessionRequests
+        val pagesWhilePaused = h.gateway.pageRequests.size
         h.gateway.pageHandler = {
             CloudPage(
                 listOf(
@@ -166,8 +167,9 @@ class RcChatSyncTest {
             )
         }
         h.gateway.sessionHandler = { meta(running = false, updatedAtMs = 7_000L) }
-        delay(40)
-        assertEquals("paused app does not poll", whilePaused, h.gateway.sessionRequests)
+        delay(100)
+        assertEquals("paused app does not poll across intervals", whilePaused, h.gateway.sessionRequests)
+        assertEquals("paused app does not fetch history", pagesWhilePaused, h.gateway.pageRequests.size)
         h.sync.resume()
         awaitUntil("resume loads missed messages") {
             h.conversations[KEY]?.messages?.any { it.id == "m3" } == true
