@@ -3,8 +3,10 @@ package ru.thepirate.bunny.data
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -215,6 +217,142 @@ class RcChatControllerBehaviorTest {
 
         assertEquals("completed answer is not repeated", 0, api.sendStreamCalls)
         assertFalse(chat.conversations.getValue(key).sending)
+    }
+
+    @Test
+    fun sendMessageStartsSendFlowAndShowsQuestionInConversation() {
+        seedLoadedConversation()
+        api.bindingsHandler = { listOf(binding) }
+        api.sendStreamHandler = {
+            flowOf(StreamEvent.TextDelta("Answer from the PC", "a2"), StreamEvent.Done)
+        }
+        chat.updateDraft(key, "New question")
+
+        chat.sendMessage(key)
+        idleMainLooper()
+
+        assertEquals("sending starts the PC stream once", 1, api.sendStreamCalls)
+        assertEquals(listOf(FakeRcApi.SendCall(key, "New question")), api.sendCalls)
+        val state = chat.conversations.getValue(key)
+        assertEquals("", state.draft)
+        assertEquals(
+            "question appears in the conversation before the answer",
+            listOf(
+                "Old question" to "user",
+                "Old answer" to "assistant",
+                "New question" to "user",
+                "Answer from the PC" to "assistant",
+            ),
+            state.messages.map { it.content to it.role },
+        )
+        val answer = state.messages.last()
+        assertEquals(MessageOutcome.DONE, answer.outcome)
+        assertFalse(answer.streaming)
+        assertFalse("send is settled", state.sending)
+        assertNull(state.sendError)
+    }
+
+    @Test
+    fun repeatStartsNewSendForFailedAnswer() {
+        chat.conversations[key] = ConversationState(
+            sessionId = key,
+            historyLoaded = true,
+            messages = listOf(
+                chatMessage("u1", "user", "Question", 1_000L),
+                ChatMessage("a1", "assistant", "", timestampMs = 2_000L, outcome = MessageOutcome.FAILED),
+            ),
+        )
+        api.bindingsHandler = { listOf(binding) }
+        api.sendStreamHandler = {
+            flowOf(StreamEvent.TextDelta("Repeated answer", "a2"), StreamEvent.Done)
+        }
+
+        chat.repeat(key, "a1")
+        idleMainLooper()
+
+        assertEquals("failed answer is sent again", 1, api.sendStreamCalls)
+        assertEquals(listOf(FakeRcApi.SendCall(key, "Question")), api.sendCalls)
+        val state = chat.conversations.getValue(key)
+        assertEquals(
+            "question is kept once",
+            listOf("u1"),
+            state.messages.filter { it.role == "user" }.map { it.id },
+        )
+        val answer = state.messages.last()
+        assertEquals("assistant", answer.role)
+        assertEquals("Repeated answer", answer.content)
+        assertEquals(MessageOutcome.DONE, answer.outcome)
+        assertFalse(state.sending)
+        assertNull(state.sendError)
+    }
+
+    @Test
+    fun repeatStartsNewSendForStoppedAnswer() {
+        chat.conversations[key] = ConversationState(
+            sessionId = key,
+            historyLoaded = true,
+            messages = listOf(
+                chatMessage("u1", "user", "Question", 1_000L),
+                ChatMessage(
+                    "a1",
+                    "assistant",
+                    "Partial answer",
+                    timestampMs = 2_000L,
+                    outcome = MessageOutcome.STOPPED,
+                ),
+            ),
+        )
+        api.bindingsHandler = { listOf(binding) }
+        api.sendStreamHandler = {
+            flowOf(StreamEvent.TextDelta("Repeated answer", "a2"), StreamEvent.Done)
+        }
+
+        chat.repeat(key, "a1")
+        idleMainLooper()
+
+        assertEquals("stopped answer is sent again", 1, api.sendStreamCalls)
+        assertEquals(listOf(FakeRcApi.SendCall(key, "Question")), api.sendCalls)
+        val state = chat.conversations.getValue(key)
+        assertEquals(
+            "question is kept once",
+            listOf("u1"),
+            state.messages.filter { it.role == "user" }.map { it.id },
+        )
+        assertFalse("stopped answer is replaced", state.messages.any { it.content == "Partial answer" })
+        val answer = state.messages.last()
+        assertEquals("Repeated answer", answer.content)
+        assertEquals(MessageOutcome.DONE, answer.outcome)
+        assertFalse(state.sending)
+        assertNull(state.sendError)
+    }
+
+    @Test
+    fun wakingSleepingLoopWithRequestSyncKeepsSinglePollingLoop() {
+        seedLoadedConversation()
+        api.bindingsHandler = { listOf(binding) }
+        api.sessionHandler = { pcMeta(running = true) }
+        api.messagesHandler = { _, _ ->
+            CloudPage(
+                listOf(
+                    cloudMessage("u1", "user", "Old question", 1_000L),
+                    cloudMessage("a1", "assistant", "Old answer", 2_000L),
+                ),
+                null,
+                false,
+            )
+        }
+
+        chat.setConversationVisible(key)
+        idleMainLooper()
+        assertEquals(1, api.sessionCalls.size)
+
+        chat.ensureConversationLoaded(key, key)
+        idleMainLooper()
+        assertEquals("requestSync syncs immediately", 2, api.sessionCalls.size)
+
+        advanceMainLooper(6)
+        assertEquals("one loop polls once per interval", 3, api.sessionCalls.size)
+        chat.clearConversationVisible(key)
     }
 
     @Test
