@@ -22,8 +22,8 @@ class CloudApiException(
 class InvalidResponseException : Exception("invalid_response")
 
 /** Облачные API аккаунта MiniMax: агенты, чаты, модели, поток сообщений. */
-class CloudApi {
-    suspend fun listAgents(accessToken: String): List<CloudAgent> {
+open class CloudApi {
+    open suspend fun listAgents(accessToken: String): List<CloudAgent> {
         val body = get(accessToken, "/minimax-cloud/api/v1/agent")
         val agents = arrayOrEmpty(body, "agents")
         val result = ArrayList<CloudAgent>(agents.length())
@@ -36,7 +36,7 @@ class CloudApi {
         return result
     }
 
-    suspend fun listSessions(
+    open suspend fun listSessions(
         accessToken: String,
         agentName: String,
         cursor: String?,
@@ -72,7 +72,7 @@ class CloudApi {
     }
 
     /** Список моделей облака: GET /minimax-cloud/api/v1/config (models). */
-    suspend fun listModels(accessToken: String): List<CloudModel> {
+    open suspend fun listModels(accessToken: String): List<CloudModel> {
         val body = get(accessToken, "/minimax-cloud/api/v1/config")
         val raw = arrayOrEmpty(body, "models")
         val models = ArrayList<CloudModel>(raw.length())
@@ -99,7 +99,7 @@ class CloudApi {
     }
 
     /** Создание облачной сессии: POST /minimax-cloud/api/v1/agent/{agent}/session. */
-    suspend fun createSession(accessToken: String, agentName: String, model: CloudModel?): String {
+    open suspend fun createSession(accessToken: String, agentName: String, model: CloudModel?): String {
         val path = "/minimax-cloud/api/v1/agent/${Uri.encode(agentName)}/session"
         val payload = JSONObject()
         if (model != null) payload.put("model", modelObject(model))
@@ -114,7 +114,7 @@ class CloudApi {
         return sessionId
     }
 
-    suspend fun listMessages(
+    open suspend fun listMessages(
         accessToken: String,
         sessionId: String,
         before: String?,
@@ -133,7 +133,7 @@ class CloudApi {
      * Отправка сообщения в облачную сессию: потоковый POST на agent-stream.minimax.io.
      * Возвращает поток событий SSE; ошибка открытия приходит как CloudApiException.
      */
-    fun sendMessageStream(
+    open fun sendMessageStream(
         accessToken: String,
         sessionId: String,
         content: String,

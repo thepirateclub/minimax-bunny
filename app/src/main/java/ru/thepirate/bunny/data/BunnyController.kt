@@ -40,10 +40,13 @@ internal class AuthRequiredException : Exception()
 internal class NoAgentException : Exception()
 
 /** Состояние входа и облачных чатов; живёт в процессе приложения. */
-class BunnyController private constructor(context: Context) {
+class BunnyController internal constructor(
+    context: Context,
+    private val api: CloudApi = CloudApi(),
+    rcApi: RcApi = RcApi(),
+) {
     private val store = SessionStore(context)
     private val oauth = OAuthClient()
-    private val api = CloudApi()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refreshMutex = Mutex()
     private val agentMutex = Mutex()
@@ -60,13 +63,13 @@ class BunnyController private constructor(context: Context) {
     val chat = ChatController(this, api)
 
     /** Привязка к ПК через Remote Control. */
-    val rc = RcController(context.applicationContext, this)
+    val rc = RcController(context.applicationContext, this, rcApi)
 
     /** Диалоги Bunny на привязанном ПК и переписка в них. */
-    val rcChat = RcChatController(context.applicationContext, this)
+    val rcChat = RcChatController(context.applicationContext, this, rcApi)
 
     /** Проверка связи с ПК кодом из 9 цифр после привязки. */
-    val rcCheck = RcCheckController(context.applicationContext, this)
+    val rcCheck = RcCheckController(context.applicationContext, this, rcApi)
 
     /** ID главного диалога ПК: подтверждённый мастером или найденный в каталоге ПК. */
     val mainDialogId: String?

@@ -18,8 +18,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
-class RcApi {
-    suspend fun listConsumerBindings(
+open class RcApi {
+    open suspend fun listConsumerBindings(
         accessToken: String,
         deviceId: String,
         consumerType: String,
@@ -46,7 +46,7 @@ class RcApi {
         return result
     }
 
-    suspend fun confirmPairing(
+    open suspend fun confirmPairing(
         accessToken: String,
         pairingCode: String,
         deviceId: String,
@@ -66,7 +66,7 @@ class RcApi {
     }
 
     /** Список диалогов привязанного ПК: GET /remote-control/sidebar/session. */
-    suspend fun listSessions(
+    open suspend fun listSessions(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -98,7 +98,7 @@ class RcApi {
     }
 
     /** Все диалоги проектов ПК: GET /remote-control/projects (включая скрытые из sidebar). */
-    suspend fun listProjects(
+    open suspend fun listProjects(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -127,7 +127,7 @@ class RcApi {
     }
 
     /** Остальные диалоги одного проекта ПК: GET /remote-control/project/sessions. */
-    suspend fun listProjectSessions(
+    open suspend fun listProjectSessions(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -164,7 +164,7 @@ class RcApi {
     }
 
     /** Метаданные одного диалога ПК: GET /remote-control/session/{id}. */
-    suspend fun getSession(
+    open suspend fun getSession(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -182,7 +182,7 @@ class RcApi {
     }
 
     /** История диалога ПК: GET /remote-control/session/{id}/message. */
-    suspend fun listMessages(
+    open suspend fun listMessages(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -206,7 +206,7 @@ class RcApi {
     }
 
     /** Отправка в свободный диалог ПК: потоковый POST на agent-stream.minimax.io. */
-    fun sendMessageStream(
+    open fun sendMessageStream(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -219,7 +219,7 @@ class RcApi {
     }
 
     /** Поток текущего хода диалога ПК: POST /remote-control/session/{id}/resume. */
-    fun resumeSessionStream(
+    open fun resumeSessionStream(
         accessToken: String,
         deviceId: String,
         bindingId: Long,
@@ -231,7 +231,7 @@ class RcApi {
     }
 
     /** Доставка сообщения в диалог ПК, в том числе занятый: POST .../remote-message. */
-    suspend fun sendRemoteMessage(
+    open suspend fun sendRemoteMessage(
         accessToken: String,
         deviceId: String,
         bindingId: Long,

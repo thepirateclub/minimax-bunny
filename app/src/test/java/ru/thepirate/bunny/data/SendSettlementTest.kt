@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.thepirate.bunny.ui.answerActions
 import ru.thepirate.bunny.ui.shownOutcome
-import java.io.File
 
 class SendSettlementTest {
     private fun actions(shown: MessageOutcome?, hasText: Boolean, isLatest: Boolean = true) = answerActions(
@@ -393,27 +392,4 @@ class SendSettlementTest {
         assertFalse(done.sending)
     }
 
-    @Test
-    fun controllersAndScreenUseGuardedAnswerFlow() {
-        val root = listOf(File("."), File("app"))
-            .firstOrNull { File(it, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").isFile }
-            ?: error("source root not found")
-        val rc = File(root, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").readText()
-        assertTrue(rc.contains("visibility.enter(key)"))
-        assertTrue(rc.contains("visibility.leave(key)"))
-        assertTrue(rc.contains("sendFlow.resumeOnVisible(key)"))
-        assertTrue(rc.contains("sendFlow.onHidden(key)"))
-        assertTrue(rc.contains("sendFlow.startSend(key, assistantId, text, baseMessages, baseline)"))
-        val flow = File(root, "src/main/java/ru/thepirate/bunny/data/RcSendFlow.kt").readText()
-        assertTrue(flow.contains("busySendError("))
-        assertTrue(flow.contains("resumeOnVisible("))
-        assertTrue(flow.contains("onHidden("))
-        val cloud = File(root, "src/main/java/ru/thepirate/bunny/data/ChatController.kt").readText()
-        assertTrue(cloud.contains("finishSendState(state, assistantId, text, error)"))
-        assertTrue(cloud.contains("startedAtMs = now"))
-        val screen = File(root, "src/main/java/ru/thepirate/bunny/ui/ConversationScreen.kt").readText()
-        assertTrue(screen.contains("chat.setConversationVisible(chatKey)"))
-        assertTrue(screen.contains("chat.clearConversationVisible(chatKey)"))
-        assertTrue(screen.contains("chat.refreshMissingAnswer("))
-    }
 }

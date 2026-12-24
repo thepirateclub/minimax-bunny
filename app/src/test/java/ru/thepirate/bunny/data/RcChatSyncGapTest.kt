@@ -257,6 +257,21 @@ class RcChatSyncGapTest {
     }
 
     @Test
+    fun fetchedRefreshWithoutOverlapKeepsOlderServerMessages() {
+        val existing = listOf(
+            message("m0", "user", "Old page", 100L),
+            message("m1", "assistant", "Older answer", 200L),
+            ChatMessage("local-u-1", "user", "Still pending", timestampMs = 50L),
+        )
+        val incoming = listOf(
+            message("n1", "user", "Newer question", 300L),
+            message("n2", "assistant", "Fresh answer", 400L),
+        )
+        val merged = mergeFetchedMessages(existing, incoming)
+        assertEquals(listOf("m0", "m1", "n1", "n2", "local-u-1"), merged.map { it.id })
+    }
+
+    @Test
     fun finiteReplacementWithoutOverlapDropsStaleServerMessagesAndKeepsPendingLocals() = gapTest {
         val current = ConversationState(
             sessionId = key,

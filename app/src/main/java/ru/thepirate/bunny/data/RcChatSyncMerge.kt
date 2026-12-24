@@ -89,7 +89,7 @@ internal fun mergeSyncedHistory(
             historyError = null,
         )
     }
-    val plan = mergePlan(current.messages, incoming, keepUnmatchedServer = synced.hasMore)
+    val plan = mergePlan(current.messages, incoming, keepUnmatchedServer = false)
     val keepPagination = plan.olderCount > 0
     val hasMore = if (keepPagination) {
         current.hasMore
@@ -119,7 +119,7 @@ internal fun mergeFetchedMessages(
 ): List<ChatMessage> {
     if (existing.isEmpty()) return incoming
     if (incoming.isEmpty()) return existing
-    return mergePlan(existing, incoming).messages
+    return mergePlan(existing, incoming, keepUnmatchedServer = true).messages
 }
 
 private data class HistoryMergePlan(
@@ -130,7 +130,7 @@ private data class HistoryMergePlan(
 private fun mergePlan(
     existing: List<ChatMessage>,
     incoming: List<ChatMessage>,
-    keepUnmatchedServer: Boolean = true,
+    keepUnmatchedServer: Boolean,
 ): HistoryMergePlan {
     val incomingIds = incoming.mapTo(HashSet()) { it.id }
     val existingServer = existing.filterNot { it.id.startsWith(LOCAL_ID_PREFIX) }

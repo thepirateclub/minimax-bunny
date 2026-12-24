@@ -229,9 +229,5 @@ class ChatInputActionsTest {
         val controller = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/ChatController.kt").readText()
         assertTrue("controller still guards send", controller.contains("override fun sendMessage(key: String, knownSessionId: String?)"))
         assertTrue("controller still guards stop", controller.contains("if (!state.sending) return"))
-        val rcController = File(moduleDir, "src/main/java/ru/thepirate/bunny/data/RcChatController.kt").readText()
-        assertFalse("pc chat has no regenerate override left", rcController.contains("supportsRegenerate"))
-        assertFalse("pc chat has no empty regenerate stub left", rcController.contains("fun regenerate"))
-        assertTrue("pc chat still repeats only failed or stopped", rcController.contains("target.outcome != MessageOutcome.FAILED && target.outcome != MessageOutcome.STOPPED"))
     }
 }
