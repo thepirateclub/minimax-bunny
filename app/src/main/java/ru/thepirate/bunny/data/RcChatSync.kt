@@ -56,7 +56,6 @@ internal class RcChatSync(
         if (visibleKey != key) return
         if (sessionId.isNotBlank()) visibleSessionId = sessionId
         if (paused || !visibility.isVisible(key)) return
-        if (loopJob?.isActive == true) return
         restartLoop()
     }
 

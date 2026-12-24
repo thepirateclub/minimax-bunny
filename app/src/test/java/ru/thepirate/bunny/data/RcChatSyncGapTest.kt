@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -37,6 +38,7 @@ class RcChatSyncGapTest {
             current = listOf(message("m1", "user", "Oldest", 1_001L)),
             fetchPage = { before ->
                 requests += before
+                check(requests.size <= 20) { "fetchMissingHistory kept requesting pages beyond the history" }
                 val start = if (before == null) 551 else before.removePrefix("cursor-").toInt()
                 val items = (start..minOf(start + 49, 600)).map {
                     cloud("m$it", "user", "Message $it", 1_000L + it)
@@ -82,6 +84,7 @@ class RcChatSyncGapTest {
             current = listOf(message("m0", "user", "Cached old", 1L)),
             fetchPage = { before ->
                 requests += before
+                check(requests.size <= 20) { "fetchMissingHistory kept requesting pages for an unresolved gap" }
                 CloudPage(repeatedItems, "loop-cursor", true)
             },
         )
@@ -204,6 +207,7 @@ class RcChatSyncGapTest {
             current = listOf(message("m0", "user", "Cached old", 1L)),
             fetchPage = { before ->
                 requests += before
+                check(requests.size <= 20) { "fetchMissingHistory kept requesting empty pages" }
                 CloudPage(
                     emptyList(),
                     if (before == null) "empty-1" else "empty-2",
@@ -236,9 +240,14 @@ class RcChatSyncGapTest {
 
     @Test
     fun emptyFinalPageDoesNotEraseLoadedHistory() = gapTest {
+        var calls = 0
         val synced = fetchMissingHistory(
             current = listOf(message("m0", "user", "Cached old", 1L)),
-            fetchPage = { CloudPage(emptyList(), null, false) },
+            fetchPage = {
+                calls++
+                check(calls <= 20) { "fetchMissingHistory kept requesting pages after a final page" }
+                CloudPage(emptyList(), null, false)
+            },
         )
         assertTrue(synced.items.isEmpty())
         assertFalse(synced.overlapFound)
@@ -254,6 +263,25 @@ class RcChatSyncGapTest {
         )
         assertEquals(listOf("m0"), state.messages.map { it.id })
         assertTrue(state.historyLoaded)
+    }
+
+    @Test
+    fun blankCursorStopsPagination() = gapTest {
+        val requests = mutableListOf<String?>()
+        val synced = fetchMissingHistory(
+            current = listOf(message("m0", "user", "Cached old", 1L)),
+            fetchPage = { before ->
+                requests += before
+                check(requests.size <= 2) { "fetchMissingHistory requested a blank cursor" }
+                if (before != null) error("unexpected page request after blank cursor: '" + before + "'")
+                CloudPage(listOf(cloud("n1", "user", "New 1", 100L)), "   ", true)
+            },
+        )
+        assertEquals(listOf(null), requests)
+        assertEquals(listOf("n1"), synced.items.map { it.msgId })
+        assertFalse(synced.overlapFound)
+        assertFalse("blank cursor stops pagination", synced.hasMore)
+        assertNull("blank cursor is not returned as next cursor", synced.nextCursor)
     }
 
     @Test
@@ -283,9 +311,12 @@ class RcChatSyncGapTest {
                 ChatMessage("local-a-1", "assistant", "", timestampMs = 50L, streaming = true),
             ),
         )
+        var calls = 0
         val synced = fetchMissingHistory(
             current = current.messages,
             fetchPage = { _ ->
+                calls++
+                check(calls <= 20) { "fetchMissingHistory kept requesting pages after a finite replacement" }
                 CloudPage(
                     listOf(
                         cloud("n1", "user", "New 1", 100L),
