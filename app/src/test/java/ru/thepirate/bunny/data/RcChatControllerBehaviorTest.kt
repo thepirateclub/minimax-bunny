@@ -220,6 +220,36 @@ class RcChatControllerBehaviorTest {
     }
 
     @Test
+    fun repeatDoesNotStartSendForCompletedAnswerEvenWhenSendWouldSucceed() {
+        chat.conversations[key] = ConversationState(
+            sessionId = key,
+            historyLoaded = true,
+            messages = listOf(
+                chatMessage("u1", "user", "Question", 1_000L),
+                chatMessage("a1", "assistant", "Completed answer", 2_000L),
+            ),
+        )
+        api.bindingsHandler = { listOf(binding) }
+        api.sendStreamHandler = {
+            flowOf(StreamEvent.TextDelta("Repeated answer", "a2"), StreamEvent.Done)
+        }
+
+        chat.repeat(key, "a1")
+        idleMainLooper()
+
+        assertEquals("completed answer is not sent again", 0, api.sendStreamCalls)
+        assertTrue("no send call at all", api.sendCalls.isEmpty())
+        val state = chat.conversations.getValue(key)
+        assertFalse("send is not started", state.sending)
+        assertEquals(
+            "completed answer stays in the conversation",
+            listOf("u1" to "Question", "a1" to "Completed answer"),
+            state.messages.map { it.id to it.content },
+        )
+        assertEquals(MessageOutcome.DONE, state.messages.last().outcome)
+    }
+
+    @Test
     fun sendMessageStartsSendFlowAndShowsQuestionInConversation() {
         seedLoadedConversation()
         api.bindingsHandler = { listOf(binding) }
