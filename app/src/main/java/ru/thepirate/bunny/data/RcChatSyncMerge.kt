@@ -89,6 +89,10 @@ internal fun mergeSyncedHistory(
             historyError = null,
         )
     }
+    // Узкое окно дрейфа: overlapFound посчитан по переписке на момент fetchMissingHistory, а сюда
+    // приходит уже обновлённое состояние. Если за время запроса переписку заменили так, что общего
+    // якоря в ней больше нет, серверные сообщения, не попавшие в свежую порцию, отбрасываются
+    // (прежняя версия их сохраняла). Вернуть их на экран можно только догрузкой старых страниц.
     val plan = mergePlan(current.messages, incoming, keepUnmatchedServer = false)
     val keepPagination = plan.olderCount > 0
     val hasMore = if (keepPagination) {

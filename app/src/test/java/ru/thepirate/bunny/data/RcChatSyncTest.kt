@@ -2,9 +2,14 @@ package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +27,7 @@ class RcChatSyncTest {
         }
         var sessionHandler: suspend () -> RcPcSession? = { null }
         val pageRequests = mutableListOf<String?>()
+        val sessionIds = mutableListOf<String>()
         var sessionRequests = 0
 
         override suspend fun fetchPage(sessionId: String, before: String?): CloudPage<CloudMessage> {
@@ -30,6 +36,7 @@ class RcChatSyncTest {
         }
 
         override suspend fun fetchSession(sessionId: String): RcPcSession? {
+            sessionIds += sessionId
             sessionRequests++
             return sessionHandler()
         }
@@ -41,13 +48,17 @@ class RcChatSyncTest {
         val conversations = mutableMapOf<String, ConversationState>()
         val metaUpdates = mutableListOf<RcPcSession>()
         lateinit var sync: RcChatSync
+        private var scope: CoroutineScope? = null
 
         fun create(
-            scope: CoroutineScope,
+            parent: CoroutineScope,
             onNeedLoad: (String, String) -> Unit = { _, _ -> },
         ): RcChatSync {
+            // Собственный Job: цикл не держит runBlocking, а shutdown() гасит даже незакрытый цикл.
+            val own = CoroutineScope(parent.coroutineContext + Job())
+            scope = own
             sync = RcChatSync(
-                scope = scope,
+                scope = own,
                 gateway = gateway,
                 stateOf = { conversations[it] },
                 update = { key, transform ->
@@ -66,6 +77,23 @@ class RcChatSyncTest {
             visibility.enter(KEY)
             sync.onVisible(KEY, SESSION)
         }
+
+        /** Гасит цикл опроса, в том числе оставшийся без отмены: тест не ждёт pollIntervalMs. */
+        fun shutdown() {
+            scope?.cancel()
+            scope = null
+        }
+    }
+
+    private val started = mutableListOf<Harness>()
+
+    private fun harness(pollIntervalMs: Long = 60_000L): Harness =
+        Harness(pollIntervalMs).also { started += it }
+
+    @After
+    fun stopLoops() {
+        started.forEach { it.shutdown() }
+        started.clear()
     }
 
     private fun cloud(id: String, role: String, text: String, ts: Long) =
@@ -91,8 +119,12 @@ class RcChatSyncTest {
         )
 
     private suspend fun awaitUntil(what: String, condition: () -> Boolean) {
-        withTimeout(3_000) {
-            while (!condition()) delay(5)
+        try {
+            withTimeout(3_000) {
+                while (!condition()) delay(5)
+            }
+        } catch (_: TimeoutCancellationException) {
+            error("waiting too long: $what")
         }
     }
 
@@ -104,7 +136,7 @@ class RcChatSyncTest {
 
     @Test
     fun visibleSyncLoadsNewMessagesAndDialogStatus() = runBlocking {
-        val h = Harness()
+        val h = harness()
         h.conversations[KEY] = loaded(
             message("u1", "user", "Old question", 1_000L),
             message("a1", "assistant", "Old answer", 2_000L),
@@ -141,7 +173,7 @@ class RcChatSyncTest {
 
     @Test
     fun returnFromBackgroundSyncsImmediatelyAndPollsNothingWhilePaused() = runBlocking {
-        val h = Harness(pollIntervalMs = 20L)
+        val h = harness(pollIntervalMs = 20L)
         h.conversations[KEY] = loaded(message("m1", "user", "Old", 1_000L))
         h.gateway.pageHandler = {
             CloudPage(listOf(cloud("m1", "user", "Old", 1_000L)), null, false)
@@ -185,7 +217,7 @@ class RcChatSyncTest {
 
     @Test
     fun pollingRefreshesMessagesAndStatusWithoutManualAction() = runBlocking {
-        val h = Harness(pollIntervalMs = 20L)
+        val h = harness(pollIntervalMs = 20L)
         h.conversations[KEY] = loaded(message("m1", "user", "Old", 1_000L))
         h.gateway.pageHandler = {
             CloudPage(listOf(cloud("m1", "user", "Old", 1_000L)), null, false)
@@ -218,7 +250,7 @@ class RcChatSyncTest {
 
     @Test
     fun hiddenConversationStopsPolling() = runBlocking {
-        val h = Harness(pollIntervalMs = 15L)
+        val h = harness(pollIntervalMs = 15L)
         h.conversations[KEY] = loaded(message("m1", "user", "Old", 1_000L))
         h.gateway.pageHandler = {
             CloudPage(listOf(cloud("m1", "user", "Old", 1_000L)), null, false)
@@ -236,7 +268,7 @@ class RcChatSyncTest {
 
     @Test
     fun gapAfterLongAbsenceIsBackfilledAcrossPages() = runBlocking {
-        val h = Harness()
+        val h = harness()
         h.conversations[KEY] = loaded(message("m1", "user", "Oldest", 1_001L))
         val newest = (51..100).map { cloud("m$it", "user", "Message $it", 1_000L + it) }
         val older = (1..50).map { cloud("m$it", "user", "Message $it", 1_000L + it) }
@@ -263,7 +295,7 @@ class RcChatSyncTest {
 
     @Test
     fun syncPreservesOlderLoadedPagesAndPagination() = runBlocking {
-        val h = Harness()
+        val h = harness()
         h.conversations[KEY] = ConversationState(
             sessionId = KEY,
             historyLoaded = true,
@@ -299,7 +331,7 @@ class RcChatSyncTest {
 
     @Test
     fun syncSkipsConversationWhilePhoneIsSending() = runBlocking {
-        val h = Harness(pollIntervalMs = 20L)
+        val h = harness(pollIntervalMs = 20L)
         h.conversations[KEY] = ConversationState(
             sessionId = KEY,
             historyLoaded = true,
@@ -328,7 +360,7 @@ class RcChatSyncTest {
 
     @Test
     fun missingHistoryRetriesOnOpenAndResumeWithoutSpammingPolls() = runBlocking {
-        val h = Harness(pollIntervalMs = 20L)
+        val h = harness(pollIntervalMs = 20L)
         h.conversations[KEY] = ConversationState(
             sessionId = KEY,
             historyLoaded = false,
@@ -421,7 +453,7 @@ class RcChatSyncTest {
 
     @Test
     fun pauseBeforeVisibleKeepsPollingOffUntilResume() = runBlocking {
-        val h = Harness(pollIntervalMs = 20L)
+        val h = harness(pollIntervalMs = 20L)
         h.conversations[KEY] = loaded(message("m0", "user", "Old", 1_000L))
         h.gateway.pageHandler = { CloudPage(listOf(cloud("m0", "user", "Old", 1_000L)), null, false) }
         h.gateway.sessionHandler = { meta(running = true) }
@@ -445,8 +477,31 @@ class RcChatSyncTest {
     }
 
     @Test
+    fun requestSyncForAnotherKeyDoesNotTouchOpenDialog() = runBlocking {
+        val h = harness()
+        h.conversations[KEY] = loaded(message("m1", "user", "Old", 1_000L))
+        h.gateway.pageHandler = { CloudPage(listOf(cloud("m1", "user", "Old", 1_000L)), null, false) }
+        h.gateway.sessionHandler = { meta(running = false) }
+        h.create(this)
+        h.open()
+        awaitUntil("initial sync completes") {
+            h.gateway.sessionRequests >= 1 && h.gateway.pageRequests.isNotEmpty()
+        }
+        val sessionsBefore = h.gateway.sessionIds.size
+        val pagesBefore = h.gateway.pageRequests.size
+
+        h.sync.requestSync("other-key", "other-session")
+        repeat(20) { yield() }
+
+        assertEquals("requestSync for another key must not sync", sessionsBefore, h.gateway.sessionIds.size)
+        assertEquals("open dialog keeps its own history requests", pagesBefore, h.gateway.pageRequests.size)
+        assertEquals(listOf(SESSION), h.gateway.sessionIds.distinct())
+        h.sync.onHidden(KEY)
+    }
+
+    @Test
     fun pauseDuringPageBackfillStopsFurtherPagesAndKeepsState() = runBlocking {
-        val h = Harness(pollIntervalMs = 60_000L)
+        val h = harness(pollIntervalMs = 60_000L)
         h.conversations[KEY] = loaded(message("m0", "user", "Oldest", 500L))
         val secondRequested = CompletableDeferred<Unit>()
         val release = CompletableDeferred<CloudPage<CloudMessage>>()
