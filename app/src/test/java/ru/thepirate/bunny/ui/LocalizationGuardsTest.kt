@@ -217,9 +217,33 @@ class LocalizationGuardsTest {
             assertTrue("$name must exist in English", en.contains("name=\"$name\""))
             assertTrue("$name must exist in Russian", ru.contains("name=\"$name\""))
         }
-        // Эмодзи в интерфейсе запрещены: в старой игре морковка была эмодзи, в новой её нет.
+        // Эмодзи в интерфейсе запрещены: морковка интерфейса - вектор ChatIcons.Carrot в стиле игровой.
         assertFalse("no carrot emoji anywhere", (en + ru).contains("\uD83E\uDD55"))
         assertFalse("no emoji anywhere", Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(en + ru))
+    }
+
+    @Test
+    fun noCarrotEmojiInUiResourcesOrSources() {
+        val roots = listOf(File(moduleDir, "src/main/res"), File(moduleDir, "src/main/java"))
+        val files = roots.filter { it.isDirectory }.flatMap { root ->
+            root.walkTopDown()
+                .filter { it.isFile && (it.extension == "xml" || it.extension == "kt") }
+                .toList()
+        }
+        assertTrue("ui resource and source files found", files.size > 20)
+        files.forEach { file ->
+            val text = file.readText()
+            assertFalse(
+                "carrot emoji in " + file.name,
+                text.contains("\uD83E\uDD55"),
+            )
+            if (file.extension == "xml") {
+                assertFalse(
+                    "emoji in string resource " + file.name,
+                    Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(text),
+                )
+            }
+        }
     }
 }
 
