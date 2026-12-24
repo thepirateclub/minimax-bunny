@@ -80,10 +80,19 @@ internal fun gameTimerTicks(playing: Boolean, won: Boolean, rulesOpen: Boolean):
  */
 @Composable
 fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    CarrotCatchGame(onClose = onClose, modifier = modifier, seed = System.nanoTime())
+}
+
+/**
+ * Та же игра с заданным seed первого уровня: уровень детерминирован, поэтому поведенческий тест
+ * проходит его решателем по кнопкам. В приложении seed случайный, поведение не меняется.
+ */
+@Composable
+internal fun CarrotCatchGame(onClose: () -> Unit, modifier: Modifier, seed: Long) {
     val context = LocalContext.current
     val stats = remember { ReplyStats.get(context) }
     var round by rememberSaveable(stateSaver = GameRoundSaver) {
-        mutableStateOf(GameRules.start(seed = System.nanoTime(), best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
+        mutableStateOf(GameRules.start(seed = seed, best = stats.normalizeBestInPlace(GameLevelGenerator.CARROT_COUNT)))
     }
     var rulesOpen by rememberSaveable { mutableStateOf(false) }
     val rulesOpenNow by rememberUpdatedState(rulesOpen)

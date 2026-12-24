@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,9 @@ private const val BOARD_W = 1098f
 private const val BOARD_H = 948f
 private const val BOARD_BORDER = 24f
 private const val BOARD_CELL = 150f
+
+/** Метка поля для поведенческого теста геометрии: размеры поля сверяются с PNG и сеткой генератора. */
+internal const val GAME_BOARD_TAG = "game_board"
 
 /** Игровое поле целиком: фоновая картинка огорода с сеткой и рамкой, поверх - объекты по клеткам. */
 @Composable
@@ -90,6 +94,7 @@ internal fun GameBoard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(BOARD_W / BOARD_H)
+            .testTag(GAME_BOARD_TAG)
             .then(gesture),
     ) {
         val cell = maxWidth * BOARD_CELL / BOARD_W
