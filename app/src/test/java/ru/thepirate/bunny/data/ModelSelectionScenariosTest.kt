@@ -1,5 +1,7 @@
 package ru.thepirate.bunny.data
 
+import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -7,12 +9,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * Сценарии выбора модели ассистента на реальном пути загрузки каталога.
  * Выбор аккаунта и выбор ПК независимы: слияние не даёт одному источнику
  * замаскировать выбор другого, а записи с разными variant остаются разными записями.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class ModelSelectionScenariosTest {
     private class Host(var pcMainDialogId: String? = null) : ModelSettingsHost {
         override val authState: AuthUiState get() = AuthUiState.LoggedIn
@@ -329,5 +337,82 @@ class ModelSelectionScenariosTest {
         assertEquals("fireworks/ember-1", models.assistantId())
         assertEquals("thinking", models.assistantVariant())
         assertEquals(2, models.entries("fireworks/ember-1").size)
+    }
+
+    /**
+     * Реальное хранилище: те же приватные SharedPreferences приложения, что и у рабочего контроллера.
+     * Запись и чтение делает сам контроллер, тест только поднимает новый контроллер на том же файле.
+     */
+    private class PrefsStore(private val prefs: SharedPreferences) : ModelSettingsStore {
+        override fun getString(key: String): String? = prefs.getString(key, null)
+
+        override fun putString(key: String, value: String) {
+            prefs.edit().putString(key, value).apply()
+        }
+
+        override fun clear() {
+            prefs.edit().clear().apply()
+        }
+    }
+
+    private fun realPrefs(): SharedPreferences = RuntimeEnvironment.getApplication()
+        .getSharedPreferences("bunny_models", Context.MODE_PRIVATE)
+        .also { it.edit().clear().commit() }
+
+    private fun onRealPrefs(
+        prefs: SharedPreferences,
+        account: List<CloudModel>,
+        pcMainDialogId: String? = null,
+        pc: List<CloudModel> = emptyList(),
+    ): ModelSettingsController = ModelSettingsController(
+        host = Host(pcMainDialogId),
+        store = PrefsStore(prefs),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        cloudSource = { account },
+        rcModels = Gateway(pc),
+        deviceId = { "phone-1" },
+    )
+
+    /**
+     * Выбор записи с variant переживает перезапуск: variant записан в хранилище при выборе
+     * и прочитан новым контроллером. В списке есть запись той же модели без variant,
+     * поэтому потеря variant при записи уводит выбор на неё.
+     */
+    @Test
+    fun selectedVariantSurvivesReloadThroughRealStorage() {
+        val prefs = realPrefs()
+        val catalog = listOf(account("MiniMax-M3"), account("MiniMax-M3", variant = "thinking"))
+        val first = onRealPrefs(prefs, catalog)
+        first.load()
+        assertEquals(listOf(null, "thinking"), first.entries("MiniMax-M3").map { it.variant })
+        first.select(ModelTarget.ASSISTANT, first.entries("MiniMax-M3").first { it.variant == "thinking" })
+        assertEquals("thinking", first.assistantVariant())
+
+        val reloaded = onRealPrefs(prefs, catalog)
+        assertEquals("MiniMax-M3", reloaded.assistantId())
+        assertEquals("thinking", reloaded.assistantVariant())
+        reloaded.load()
+        assertEquals("MiniMax-M3", reloaded.assistantId())
+        assertEquals("thinking", reloaded.assistantVariant())
+        assertEquals(2, reloaded.entries("MiniMax-M3").size)
+    }
+
+    /**
+     * Сохранённая модель задач остаётся выбранной после перезагрузки,
+     * хотя каталог отмечает выбранной другую модель.
+     */
+    @Test
+    fun storedTaskModelStaysSelectedAfterReloadWhenCatalogMarksAnother() {
+        val prefs = realPrefs()
+        val catalog = listOf(account("MiniMax-M4"), account("MiniMax-M3", selected = true))
+        val first = onRealPrefs(prefs, catalog)
+        first.load()
+        first.select(ModelTarget.TASK, first.entries("MiniMax-M4").single())
+        assertEquals("MiniMax-M4", first.state.task?.modelId)
+
+        val reloaded = onRealPrefs(prefs, catalog)
+        reloaded.load()
+        assertEquals("MiniMax-M3", reloaded.state.models.first { it.selected }.modelId)
+        assertEquals("MiniMax-M4", reloaded.state.task?.modelId)
     }
 }

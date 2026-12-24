@@ -3,6 +3,7 @@ package ru.thepirate.bunny.ui
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.CloudModel
 import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelSettingsHost
+import ru.thepirate.bunny.data.ModelOrigin
 import ru.thepirate.bunny.data.ModelSettingsStore
 import ru.thepirate.bunny.data.ModelTarget
 import ru.thepirate.bunny.data.RcDeviceBinding
@@ -56,6 +58,42 @@ class ModelSettingsScreenRefreshTest {
             bindingId: Long,
             sessionId: String?,
         ): List<CloudModel> = emptyList()
+
+        override suspend fun selectModel(
+            accessToken: String,
+            deviceId: String,
+            bindingId: Long,
+            sessionId: String,
+            model: CloudModel,
+        ) = Unit
+    }
+
+    private class SwitchingHost(var pcMainDialogId: String? = null) : ModelSettingsHost {
+        override val authState: AuthUiState get() = AuthUiState.LoggedIn
+        override val pairedPcMainDialogId: String? get() = pcMainDialogId
+        override suspend fun <T> authorized(block: suspend (String) -> T): T = block("token")
+        override fun mapError(e: Exception): UiError = toUiError(e)
+    }
+
+    private class RecordingGateway : RcModelsGateway {
+        val sessionIds = mutableListOf<String?>()
+        var pcModels: List<CloudModel> = emptyList()
+
+        override suspend fun listConsumerBindings(
+            accessToken: String,
+            deviceId: String,
+            consumerType: String,
+        ): List<RcDeviceBinding> = listOf(RcDeviceBinding(22L, "PC", "windows", true))
+
+        override suspend fun listModels(
+            accessToken: String,
+            deviceId: String,
+            bindingId: Long,
+            sessionId: String?,
+        ): List<CloudModel> {
+            sessionIds.add(sessionId)
+            return pcModels
+        }
 
         override suspend fun selectModel(
             accessToken: String,
@@ -107,5 +145,61 @@ class ModelSettingsScreenRefreshTest {
             listOf("MiniMax-M4", "MiniMax-M3"),
             controller.state.models.map { it.modelId },
         )
+    }
+
+    /** Каталог перезагружается, когда главный диалог ПК появляется и когда исчезает. */
+    @Test
+    fun catalogReloadsWhenPairedPcMainDialogAppearsAndDisappears() {
+        val host = SwitchingHost()
+        val gateway = RecordingGateway()
+        var cloud = listOf(CloudModel("minimax", "MiniMax-M4", "M4", false, null))
+        val controller = ModelSettingsController(
+            host = host,
+            store = Store(),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            cloudSource = { cloud },
+            rcModels = gateway,
+            deviceId = { "phone-1" },
+        )
+        val pcMainId = mutableStateOf<String?>(null)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            ModelSettingsContent(
+                settings = controller,
+                loggedIn = true,
+                pcMainId = pcMainId.value,
+                target = ModelTarget.ASSISTANT,
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf<String?>(null), gateway.sessionIds)
+        assertEquals(listOf("MiniMax-M4"), controller.state.models.map { it.modelId })
+
+        host.pcMainDialogId = "mvs_main"
+        pcMainId.value = "mvs_main"
+        gateway.pcModels = listOf(
+            CloudModel(
+                "custom_provider:openrouter",
+                "fireworks/ember-1",
+                "Ember-1",
+                false,
+                null,
+                ModelOrigin.PC,
+                fromPcCatalog = true,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(null, "mvs_main"), gateway.sessionIds)
+        assertEquals(
+            listOf("MiniMax-M4", "fireworks/ember-1"),
+            controller.state.models.map { it.modelId },
+        )
+
+        host.pcMainDialogId = null
+        pcMainId.value = null
+        gateway.pcModels = emptyList()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(null, "mvs_main", null), gateway.sessionIds)
+        assertEquals(listOf("MiniMax-M4"), controller.state.models.map { it.modelId })
     }
 }
