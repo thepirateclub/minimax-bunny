@@ -1,13 +1,8 @@
 package ru.thepirate.bunny.data
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,72 +12,8 @@ import org.junit.Test
 
 class RcChatSyncTest {
     private companion object {
-        const val KEY = "mvs_main"
-        const val SESSION = "mvs_main"
-    }
-
-    private class FakeGateway : RcSyncGateway {
-        var pageHandler: suspend (String?) -> CloudPage<CloudMessage> = {
-            CloudPage(emptyList(), null, false)
-        }
-        var sessionHandler: suspend () -> RcPcSession? = { null }
-        val pageRequests = mutableListOf<String?>()
-        val sessionIds = mutableListOf<String>()
-        var sessionRequests = 0
-
-        override suspend fun fetchPage(sessionId: String, before: String?): CloudPage<CloudMessage> {
-            pageRequests += before
-            return pageHandler(before)
-        }
-
-        override suspend fun fetchSession(sessionId: String): RcPcSession? {
-            sessionIds += sessionId
-            sessionRequests++
-            return sessionHandler()
-        }
-    }
-
-    private class Harness(private val pollIntervalMs: Long = 60_000L) {
-        val gateway = FakeGateway()
-        val visibility = VisibilityGate()
-        val conversations = mutableMapOf<String, ConversationState>()
-        val metaUpdates = mutableListOf<RcPcSession>()
-        lateinit var sync: RcChatSync
-        private var scope: CoroutineScope? = null
-
-        fun create(
-            parent: CoroutineScope,
-            onNeedLoad: (String, String) -> Unit = { _, _ -> },
-        ): RcChatSync {
-            // Собственный Job: цикл не держит runBlocking, а shutdown() гасит даже незакрытый цикл.
-            val own = CoroutineScope(parent.coroutineContext + Job())
-            scope = own
-            sync = RcChatSync(
-                scope = own,
-                gateway = gateway,
-                stateOf = { conversations[it] },
-                update = { key, transform ->
-                    val current = conversations[key] ?: ConversationState()
-                    conversations[key] = transform(current)
-                },
-                visibility = visibility,
-                onSessionMeta = { _, meta -> metaUpdates += meta },
-                onNeedLoad = onNeedLoad,
-                pollIntervalMs = pollIntervalMs,
-            )
-            return sync
-        }
-
-        fun open() {
-            visibility.enter(KEY)
-            sync.onVisible(KEY, SESSION)
-        }
-
-        /** Гасит цикл опроса, в том числе оставшийся без отмены: тест не ждёт pollIntervalMs. */
-        fun shutdown() {
-            scope?.cancel()
-            scope = null
-        }
+        const val KEY = RC_SYNC_TEST_KEY
+        const val SESSION = RC_SYNC_TEST_SESSION
     }
 
     private val started = mutableListOf<Harness>()
@@ -95,44 +26,6 @@ class RcChatSyncTest {
         started.forEach { it.shutdown() }
         started.clear()
     }
-
-    private fun cloud(id: String, role: String, text: String, ts: Long) =
-        CloudMessage(id, role, ts, text, 1, "", emptyList())
-
-    private fun message(id: String, role: String, text: String, ts: Long? = null) = ChatMessage(
-        id = id,
-        role = role,
-        content = text,
-        timestampMs = ts,
-        outcome = if (role == "assistant" && text.isNotBlank()) MessageOutcome.DONE else null,
-    )
-
-    private fun meta(running: Boolean, updatedAtMs: Long = 100L, type: Int = if (running) 1 else 0) =
-        RcPcSession(
-            sessionId = KEY,
-            title = "Main",
-            updatedAtMs = updatedAtMs,
-            running = running,
-            isMain = true,
-            statusType = type,
-            statusMessage = if (running) "running" else null,
-        )
-
-    private suspend fun awaitUntil(what: String, condition: () -> Boolean) {
-        try {
-            withTimeout(3_000) {
-                while (!condition()) delay(5)
-            }
-        } catch (_: TimeoutCancellationException) {
-            error("waiting too long: $what")
-        }
-    }
-
-    private fun loaded(vararg messages: ChatMessage) = ConversationState(
-        sessionId = KEY,
-        historyLoaded = true,
-        messages = messages.toList(),
-    )
 
     @Test
     fun visibleSyncLoadsNewMessagesAndDialogStatus() = runBlocking {
