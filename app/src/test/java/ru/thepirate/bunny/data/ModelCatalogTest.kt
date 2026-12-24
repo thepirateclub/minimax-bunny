@@ -106,7 +106,7 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun mergePcEntryWinsSelectedAndVariantOnDuplicate() {
+    fun mergeKeepsBothSelectionsAndSplitsDifferentVariants() {
         val accountSelectedM4 = accountM4.copy(selected = true, variant = "account")
         val pcUnselectedM4 = accountM4.copy(
             selected = false,
@@ -114,32 +114,39 @@ class ModelCatalogTest {
             origin = ModelOrigin.PC,
             fromPcCatalog = true,
         )
-        val merged = mergeModelLists(listOf(accountSelectedM4, accountM3), listOf(pcUnselectedM4, pcEmber))
+        val split = mergeModelLists(listOf(accountSelectedM4, accountM3), listOf(pcUnselectedM4, pcEmber))
         assertEquals(
-            listOf("minimax/MiniMax-M4", "minimax/MiniMax-M3", "custom_provider:openrouter/fireworks/ember-1"),
-            merged.map { it.providerId + "/" + it.modelId },
+            listOf(
+                "minimax/MiniMax-M4",
+                "minimax/MiniMax-M3",
+                "minimax/MiniMax-M4",
+                "custom_provider:openrouter/fireworks/ember-1",
+            ),
+            split.map { it.providerId + "/" + it.modelId },
         )
-        val m4 = merged.first()
-        assertEquals(ModelOrigin.ACCOUNT, m4.origin)
-        assertFalse(m4.selected)
-        assertNull(m4.variant)
-        assertTrue(m4.fromPcCatalog)
-        assertEquals(pcEmber, merged.last())
+        val accountOnly = split.first()
+        assertEquals(ModelOrigin.ACCOUNT, accountOnly.origin)
+        assertTrue(accountOnly.selected)
+        assertEquals("account", accountOnly.variant)
+        assertFalse(accountOnly.fromPcCatalog)
+        assertEquals(pcEmber, split.last())
 
-        val pcSelectedM4 = accountM4.copy(
-            selected = true,
-            variant = "thinking",
-            origin = ModelOrigin.PC,
-            fromPcCatalog = true,
-        )
-        val mergedSelected = mergeModelLists(
-            listOf(accountM4.copy(variant = "account")),
-            listOf(pcSelectedM4),
-        )
-        val selected = mergedSelected.single()
-        assertTrue(selected.selected)
-        assertEquals("thinking", selected.variant)
-        assertTrue(selected.fromPcCatalog)
+        val shared = mergeModelLists(
+            listOf(accountM4.copy(selected = true)),
+            listOf(accountM4.copy(selected = false, origin = ModelOrigin.PC, fromPcCatalog = true)),
+        ).single()
+        assertEquals(ModelOrigin.ACCOUNT, shared.origin)
+        assertTrue("запись доступна в обоих источниках", shared.fromPcCatalog)
+        assertFalse("выбор ПК не выбран", shared.selected)
+        assertTrue("выбор аккаунта сохранён", shared.accountSelected)
+
+        val pcChosen = mergeModelLists(
+            listOf(accountM4.copy(selected = false)),
+            listOf(accountM4.copy(selected = true, origin = ModelOrigin.PC, fromPcCatalog = true)),
+        ).single()
+        assertTrue("выбор ПК", pcChosen.selected)
+        assertFalse("выбор аккаунта не выбран", pcChosen.accountSelected)
+        assertTrue(pcChosen.fromPcCatalog)
     }
 
     @Test

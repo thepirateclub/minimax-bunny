@@ -6,6 +6,13 @@ import org.json.JSONObject
 internal fun sameModel(a: CloudModel, b: CloudModel): Boolean =
     a.providerId == b.providerId && a.modelId == b.modelId
 
+/** Сохранённая модель в списке: сначала запись с тем же variant, затем любая с тем же provider и model. */
+private fun findStored(stored: CloudModel?, models: List<CloudModel>): CloudModel? {
+    if (stored == null) return null
+    return models.firstOrNull { sameModel(it, stored) && it.variant == stored.variant }
+        ?: models.firstOrNull { sameModel(it, stored) }
+}
+
 /** Модель ПК нельзя молча подменить моделью облака в чате без ПК. */
 internal fun cloudChatBlockedModel(model: CloudModel?): CloudModel? =
     model?.takeIf { it.origin == ModelOrigin.PC }
@@ -48,14 +55,16 @@ private fun modelArray(body: JSONObject): JSONArray {
 }
 
 /**
- * Модели аккаунта идут первыми. При совпадении provider/model запись аккаунта
- * получает истину каталога ПК: selected и variant записи ПК, включая null.
+ * Модели аккаунта идут первыми. Записи с одинаковыми provider, model и variant сливаются
+ * в одну запись, доступную в обоих источниках; разные variant остаются разными записями.
+ * Выбор аккаунта и выбор ПК независимы: `selected` записи каталога ПК хранит выбор ПК,
+ * а выбор аккаунта сохраняется в `accountSelected` и не затирается.
  */
 internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): List<CloudModel> {
     val merged = LinkedHashMap<String, CloudModel>()
-    for (model in account) merged[modelKey(model)] = model
+    for (model in account) merged[modelKey(model)] = model.copy(accountSelected = model.selected)
     for (model in pc) {
-        val pcModel = model.copy(fromPcCatalog = true)
+        val pcModel = model.copy(fromPcCatalog = true, accountSelected = false)
         val key = modelKey(pcModel)
         val current = merged[key]
         merged[key] = if (current == null) {
@@ -63,7 +72,6 @@ internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): L
         } else {
             current.copy(
                 selected = pcModel.selected,
-                variant = pcModel.variant,
                 fromPcCatalog = true,
             )
         }
@@ -71,7 +79,21 @@ internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): L
     return merged.values.toList()
 }
 
-private fun modelKey(model: CloudModel): String = model.providerId + "\u0000" + model.modelId
+private fun modelKey(model: CloudModel): String =
+    model.providerId + "\u0000" + model.modelId + "\u0000" + model.variant.orEmpty()
+
+/** Выбор ПК: запись каталога ПК, отмеченная выбранной для главного диалога. */
+internal fun pcSelection(models: List<CloudModel>): CloudModel? =
+    models.firstOrNull { it.fromPcCatalog && it.selected }
+
+/**
+ * Выбор аккаунта: запись config, отмеченная выбранной. У записи, которой нет в каталоге ПК,
+ * флаг аккаунта лежит в `selected`; у записи обоих источников `selected` занят выбором ПК,
+ * поэтому флаг аккаунта сохранён в `accountSelected`.
+ */
+internal fun accountSelection(models: List<CloudModel>): CloudModel? =
+    models.firstOrNull { !it.fromPcCatalog && it.origin == ModelOrigin.ACCOUNT && it.selected }
+        ?: models.firstOrNull { it.accountSelected }
 
 internal data class ModelCatalogResult(
     val models: List<CloudModel>,
@@ -107,24 +129,20 @@ internal fun resolveAssistantSelection(
     pcMainActive: Boolean,
     pcAvailable: Boolean,
 ): CloudModel? {
-    val found = stored?.let { saved -> models.firstOrNull { sameModel(it, saved) } }
+    val found = findStored(stored, models)
+    val account = accountSelection(models) ?: models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
     if (pcMainActive) {
         if (pcAvailable) {
-            models.firstOrNull { it.fromPcCatalog && it.selected }?.let { return it }
+            pcSelection(models)?.let { return it }
             found?.let { return it }
-            return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
-                ?: models.firstOrNull()
-                ?: stored
+            return account ?: models.firstOrNull() ?: stored
         }
         if (stored?.origin == ModelOrigin.PC) return stored
         found?.let { return it }
-        return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT } ?: models.firstOrNull() ?: stored
+        return account ?: models.firstOrNull() ?: stored
     }
     if (stored?.origin == ModelOrigin.ACCOUNT) found?.let { return it }
-    return models.firstOrNull { !it.fromPcCatalog && it.origin == ModelOrigin.ACCOUNT && it.selected }
-        ?: models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
-        ?: models.firstOrNull()
-        ?: stored
+    return account ?: models.firstOrNull() ?: stored
 }
 
 /** Выбор модели для задач: модель ПК сохраняется, пока ПК временно недоступен. */
@@ -134,7 +152,7 @@ internal fun resolveTaskSelection(
     fallback: CloudModel?,
     pcAvailable: Boolean,
 ): CloudModel? {
-    val found = stored?.let { saved -> models.firstOrNull { sameModel(it, saved) } }
+    val found = findStored(stored, models)
     if (found != null) return found
     if (stored?.origin == ModelOrigin.PC && !pcAvailable) return stored
     return models.firstOrNull { it.selected } ?: fallback ?: models.firstOrNull() ?: stored

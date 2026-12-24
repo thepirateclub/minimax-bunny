@@ -27,8 +27,17 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.CloudModel
 import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelTarget
+
+/** Ключ записи списка моделей: provider, model и variant различают записи. */
+internal fun modelListKey(model: CloudModel): String =
+    model.providerId + "/" + model.modelId + "/" + (model.variant ?: "")
+
+/** Запись списка совпадает с выбранной моделью по provider, model и variant. */
+internal fun isSelectedModel(selected: CloudModel?, model: CloudModel): Boolean =
+    selected != null && modelListKey(selected) == modelListKey(model)
 
 /** Выбор модели Bunny из config аккаунта и каталога ПК для assistant или задач. */
 @Composable
@@ -156,15 +165,8 @@ internal fun ModelSettingsContent(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(
-                        items = state.models,
-                        key = { model ->
-                            model.providerId + "/" + model.modelId + "/" + (model.variant ?: "")
-                        },
-                    ) { model ->
-                        val isSelected = selected != null &&
-                            selected.providerId == model.providerId &&
-                            selected.modelId == model.modelId
+                    items(items = state.models, key = { model -> modelListKey(model) }) { model ->
+                        val isSelected = isSelectedModel(selected, model)
                         BunnyCard(
                             modifier = Modifier
                                 .fillMaxWidth()

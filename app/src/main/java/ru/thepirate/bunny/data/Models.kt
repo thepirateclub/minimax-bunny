@@ -53,10 +53,14 @@ data class CloudModel(
     val providerId: String,
     val modelId: String,
     val displayName: String,
+    /** Флаг выбора источника записи: каталог ПК отмечает модель главного диалога, config отмечает модель аккаунта. */
     val selected: Boolean,
     val variant: String?,
     val origin: ModelOrigin = ModelOrigin.ACCOUNT,
+    /** Запись присутствует в каталоге моделей привязанного ПК. */
     val fromPcCatalog: Boolean = false,
+    /** Выбор аккаунта, сохранённый при слиянии с каталогом ПК. */
+    val accountSelected: Boolean = false,
 )
 
 data class CloudPage<T>(

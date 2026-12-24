@@ -172,9 +172,8 @@ class ModelSettingsController internal constructor(
     }
 
     /** Модель аккаунта для явной отправки из облачного чата, когда выбрана модель ПК. */
-    fun accountFallbackModel(): CloudModel? = state.models.firstOrNull {
-        it.origin == ModelOrigin.ACCOUNT && it.selected
-    } ?: state.models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
+    fun accountFallbackModel(): CloudModel? = accountSelection(state.models)
+        ?: state.models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
 
     /** Явная отправка из облачного чата: при активном ПК выбор асинхронный, поэтому отказ. */
     fun selectForCloudSend(model: CloudModel): UiError? {

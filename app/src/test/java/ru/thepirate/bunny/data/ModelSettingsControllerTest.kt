@@ -148,6 +148,7 @@ class ModelSettingsControllerTest {
             listOf(
                 "minimax/MiniMax-M4",
                 "minimax/DeepSeek-Flash",
+                "minimax/MiniMax-M4",
                 "custom_provider:openrouter/fireworks/ember-1",
             ),
             ids(state.models),
