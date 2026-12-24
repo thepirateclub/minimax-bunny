@@ -32,8 +32,12 @@ internal class CloudSendBlock(
         if (state.sending) return
         val pending = state.blockedSend ?: return
         val fallback = state.blockedFallback ?: return
-        models.select(ModelTarget.ASSISTANT, fallback)
-        update(key) { it.copy(blockedModel = null, blockedFallback = null, blockedSend = null) }
+        val error = models.selectForCloudSend(fallback)
+        if (error != null) {
+            update(key) { it.copy(sendError = error) }
+            return
+        }
+        update(key) { it.copy(blockedModel = null, blockedFallback = null, blockedSend = null, sendError = null) }
         send(key, pending.copy(knownSessionId = knownSessionId ?: pending.knownSessionId))
     }
 

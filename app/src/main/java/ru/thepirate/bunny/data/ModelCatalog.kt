@@ -35,6 +35,7 @@ internal fun parseModelList(body: JSONObject, origin: ModelOrigin): List<CloudMo
                 selected = item.opt("selected") == true,
                 variant = variant,
                 origin = origin,
+                fromPcCatalog = origin == ModelOrigin.PC,
             )
         )
     }
@@ -48,20 +49,22 @@ private fun modelArray(body: JSONObject): JSONArray {
 
 /**
  * Модели аккаунта идут первыми. При совпадении provider/model запись аккаунта
- * сохраняет выбранное на ПК состояние: selected и variant модели ПК.
+ * получает истину каталога ПК: selected и variant записи ПК, включая null.
  */
 internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): List<CloudModel> {
     val merged = LinkedHashMap<String, CloudModel>()
     for (model in account) merged[modelKey(model)] = model
     for (model in pc) {
-        val key = modelKey(model)
+        val pcModel = model.copy(fromPcCatalog = true)
+        val key = modelKey(pcModel)
         val current = merged[key]
         merged[key] = if (current == null) {
-            model
+            pcModel
         } else {
             current.copy(
-                selected = current.selected || model.selected,
-                variant = model.variant ?: current.variant,
+                selected = pcModel.selected,
+                variant = pcModel.variant,
+                fromPcCatalog = true,
             )
         }
     }
@@ -107,7 +110,7 @@ internal fun resolveAssistantSelection(
     val found = stored?.let { saved -> models.firstOrNull { sameModel(it, saved) } }
     if (pcMainActive) {
         if (pcAvailable) {
-            models.firstOrNull { it.selected }?.let { return it }
+            models.firstOrNull { it.fromPcCatalog && it.selected }?.let { return it }
             found?.let { return it }
             return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
                 ?: models.firstOrNull()
@@ -118,7 +121,7 @@ internal fun resolveAssistantSelection(
         return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT } ?: models.firstOrNull() ?: stored
     }
     if (stored?.origin == ModelOrigin.ACCOUNT) found?.let { return it }
-    return models.firstOrNull { it.origin == ModelOrigin.ACCOUNT && it.selected }
+    return models.firstOrNull { !it.fromPcCatalog && it.origin == ModelOrigin.ACCOUNT && it.selected }
         ?: models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
         ?: models.firstOrNull()
         ?: stored

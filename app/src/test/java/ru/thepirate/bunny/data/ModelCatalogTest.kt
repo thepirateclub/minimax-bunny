@@ -2,6 +2,7 @@ package ru.thepirate.bunny.data
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -15,7 +16,8 @@ class ModelCatalogTest {
         selected: Boolean = false,
         variant: String? = null,
         origin: ModelOrigin = ModelOrigin.ACCOUNT,
-    ) = CloudModel(providerId, modelId, displayName, selected, variant, origin)
+        fromPcCatalog: Boolean = origin == ModelOrigin.PC,
+    ) = CloudModel(providerId, modelId, displayName, selected, variant, origin, fromPcCatalog)
 
     private val accountM4 = model("minimax", "MiniMax-M4", "M4")
     private val accountM3 = model("minimax", "MiniMax-M3", "M3")
@@ -45,6 +47,7 @@ class ModelCatalogTest {
         assertEquals("thinking", ember.variant)
         assertTrue(ember.selected)
         assertEquals(ModelOrigin.PC, ember.origin)
+        assertTrue(ember.fromPcCatalog)
         assertNull(parsed.last().variant)
     }
 
@@ -63,6 +66,7 @@ class ModelCatalogTest {
         assertEquals("GPT-6.2-Sol", parsed.single().displayName)
         assertTrue(parsed.single().selected)
         assertEquals(ModelOrigin.ACCOUNT, parsed.single().origin)
+        assertFalse(parsed.single().fromPcCatalog)
     }
 
     @Test
@@ -102,18 +106,58 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun mergeKeepsPcSelectedAndVariantOnDuplicate() {
-        val pcSelectedM4 = accountM4.copy(selected = true, variant = "thinking", origin = ModelOrigin.PC)
-        val merged = mergeModelLists(listOf(accountM4, accountM3), listOf(pcSelectedM4, pcEmber))
+    fun mergePcEntryWinsSelectedAndVariantOnDuplicate() {
+        val accountSelectedM4 = accountM4.copy(selected = true, variant = "account")
+        val pcUnselectedM4 = accountM4.copy(
+            selected = false,
+            variant = null,
+            origin = ModelOrigin.PC,
+            fromPcCatalog = true,
+        )
+        val merged = mergeModelLists(listOf(accountSelectedM4, accountM3), listOf(pcUnselectedM4, pcEmber))
         assertEquals(
             listOf("minimax/MiniMax-M4", "minimax/MiniMax-M3", "custom_provider:openrouter/fireworks/ember-1"),
             merged.map { it.providerId + "/" + it.modelId },
         )
         val m4 = merged.first()
         assertEquals(ModelOrigin.ACCOUNT, m4.origin)
-        assertTrue(m4.selected)
-        assertEquals("thinking", m4.variant)
+        assertFalse(m4.selected)
+        assertNull(m4.variant)
+        assertTrue(m4.fromPcCatalog)
         assertEquals(pcEmber, merged.last())
+
+        val pcSelectedM4 = accountM4.copy(
+            selected = true,
+            variant = "thinking",
+            origin = ModelOrigin.PC,
+            fromPcCatalog = true,
+        )
+        val mergedSelected = mergeModelLists(
+            listOf(accountM4.copy(variant = "account")),
+            listOf(pcSelectedM4),
+        )
+        val selected = mergedSelected.single()
+        assertTrue(selected.selected)
+        assertEquals("thinking", selected.variant)
+        assertTrue(selected.fromPcCatalog)
+    }
+
+    @Test
+    fun resolveAssistantSelectionUsesPcSelectedOverEarlierAccountSelected() {
+        val earlierAccount = accountM4.copy(selected = true)
+        val pcSelected = pcEmber.copy(selected = true)
+        val merged = mergeModelLists(listOf(earlierAccount), listOf(pcSelected))
+        assertTrue(merged.first().selected)
+        assertFalse(merged.first().fromPcCatalog)
+        assertEquals(
+            pcSelected,
+            resolveAssistantSelection(
+                stored = earlierAccount,
+                models = merged,
+                pcMainActive = true,
+                pcAvailable = true,
+            ),
+        )
     }
 
     @Test

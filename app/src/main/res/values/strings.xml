@@ -169,6 +169,7 @@
     <string name="chat_model_pc_unavailable">The selected model %1$s is from the computer and cannot answer in a chat without the computer. Send with your account model or choose another model.</string>
     <string name="chat_send_with_account_model">Send with %1$s</string>
     <string name="chat_change_model">Change model</string>
+    <string name="error_chat_model_account_failed">Could not switch the chat to the account model. Choose the model again.</string>
     <string name="models_current">Current: %1$s</string>
     <string name="models_locked_title">Models unavailable</string>
     <string name="nav_back">Back</string>

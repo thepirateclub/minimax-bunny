@@ -176,6 +176,18 @@ class ModelSettingsController internal constructor(
         it.origin == ModelOrigin.ACCOUNT && it.selected
     } ?: state.models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
 
+    /** Явная отправка из облачного чата: при активном ПК выбор асинхронный, поэтому отказ. */
+    fun selectForCloudSend(model: CloudModel): UiError? {
+        val error = UiError.ChatModelUnavailable
+        if (host.pairedPcMainDialogId != null || state.selecting || model.origin != ModelOrigin.ACCOUNT) {
+            state = state.copy(selectError = error)
+            return error
+        }
+        applySelection(ModelTarget.ASSISTANT, model)
+        state = state.copy(selectError = null)
+        return null
+    }
+
     private suspend fun loadCatalogs(token: String, pcMainId: String?): ModelCatalogResult {
         val account = cloudSource(token)
         val pc = try {

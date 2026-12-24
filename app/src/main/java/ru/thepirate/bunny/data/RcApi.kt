@@ -41,8 +41,21 @@ interface RcModelsGateway {
     )
 }
 
+internal data class RcHttpResponse(val status: Int, val body: String)
+
+internal interface RcJsonHttp {
+    suspend fun execute(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: String?,
+    ): RcHttpResponse
+}
+
 /** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
-class RcApi : RcModelsGateway {
+class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway {
+    constructor() : this(OkHttpRcJsonHttp())
+
     override suspend fun listConsumerBindings(
         accessToken: String,
         deviceId: String,
@@ -344,7 +357,7 @@ class RcApi : RcModelsGateway {
         pathWithQuery: String,
         body: String?,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONObject = withContext(Dispatchers.IO) {
+    ): JSONObject {
         val nowSec = (System.currentTimeMillis() / 1000L).toString()
         val headers = linkedMapOf(
             "Accept" to "application/json",
@@ -355,35 +368,22 @@ class RcApi : RcModelsGateway {
         )
         if (body != null) headers["Content-Type"] = "application/json"
         headers.putAll(extraHeaders)
-        val builder = Request.Builder().url(BASE_URL + pathWithQuery)
-        headers.forEach { (name, value) -> builder.header(name, value) }
-        if (body != null) {
-            builder.method(method, body.toRequestBody(JSON_MEDIA))
-        } else {
-            builder.method(method, null)
+        val response = http.execute(method, BASE_URL + pathWithQuery, headers, body)
+        val raw = response.body
+        if (response.status !in 200..299) {
+            throw CloudApiException(response.status, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw))
         }
-        val response = try {
-            client.newCall(builder.build()).execute()
-        } catch (e: IOException) {
-            throw NetworkFailure(e)
+        val json = try {
+            JSONObject(raw)
+        } catch (e: Exception) {
+            throw InvalidResponseException()
         }
-        response.use { res ->
-            val raw = res.body?.string().orEmpty()
-            if (res.code !in 200..299) {
-                throw CloudApiException(res.code, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw))
-            }
-            val json = try {
-                JSONObject(raw)
-            } catch (e: Exception) {
-                throw InvalidResponseException()
-            }
-            val baseResp = json.optJSONObject("base_resp")
-            val baseCode = baseResp?.optInt("status_code", 0) ?: 0
-            if (baseCode != 0) {
-                throw CloudApiException(502, json.str("code"), baseCode, baseResp?.str("status_msg"))
-            }
-            json
+        val baseResp = json.optJSONObject("base_resp")
+        val baseCode = baseResp?.optInt("status_code", 0) ?: 0
+        if (baseCode != 0) {
+            throw CloudApiException(502, json.str("code"), baseCode, baseResp?.str("status_msg"))
         }
+        return json
     }
 
     private fun bindingHeaders(deviceId: String, bindingId: Long): Map<String, String> = mapOf(
@@ -437,6 +437,29 @@ class RcApi : RcModelsGateway {
             }
         }
         awaitClose { handle.close() }
+    }
+
+    private class OkHttpRcJsonHttp : RcJsonHttp {
+        override suspend fun execute(
+            method: String,
+            url: String,
+            headers: Map<String, String>,
+            body: String?,
+        ): RcHttpResponse = withContext(Dispatchers.IO) {
+            val builder = Request.Builder().url(url)
+            headers.forEach { (name, value) -> builder.header(name, value) }
+            if (body != null) {
+                builder.method(method, body.toRequestBody(JSON_MEDIA))
+            } else {
+                builder.method(method, null)
+            }
+            val response = try {
+                client.newCall(builder.build()).execute()
+            } catch (e: IOException) {
+                throw NetworkFailure(e)
+            }
+            response.use { res -> RcHttpResponse(res.code, res.body?.string().orEmpty()) }
+        }
     }
 
     private companion object {

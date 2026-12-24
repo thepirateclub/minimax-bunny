@@ -12,10 +12,10 @@ import kotlinx.coroutines.withTimeout
 
 /** Состояние общего чата с Bunny и переписки в старых облачных чатах. */
 class ChatController internal constructor(
-    private val owner: BunnyController,
-    private val api: CloudApi,
+    private val owner: ChatHost,
+    private val api: ChatNetwork,
+    private val scope: CoroutineScope,
 ) : ChatUiController {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
     private val sendJobs = mutableMapOf<String, Job>()

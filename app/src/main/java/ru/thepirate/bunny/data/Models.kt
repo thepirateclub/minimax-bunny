@@ -56,6 +56,7 @@ data class CloudModel(
     val selected: Boolean,
     val variant: String?,
     val origin: ModelOrigin = ModelOrigin.ACCOUNT,
+    val fromPcCatalog: Boolean = false,
 )
 
 data class CloudPage<T>(
@@ -79,6 +80,7 @@ sealed interface UiError {
     data object SessionBusy : UiError
     data object PcOffline : UiError
     data object PcModelUnavailable : UiError
+    data object ChatModelUnavailable : UiError
     data object Interrupted : UiError
     data object Unknown : UiError
 }

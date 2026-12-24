@@ -32,6 +32,12 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
 }
 
 kotlin {
@@ -52,4 +58,6 @@ dependencies {
     implementation(libs.okhttp)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
 }

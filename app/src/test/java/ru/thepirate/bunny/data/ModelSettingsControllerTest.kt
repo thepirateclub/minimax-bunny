@@ -103,6 +103,7 @@ class ModelSettingsControllerTest {
         selected = false,
         variant = null,
         origin = ModelOrigin.PC,
+        fromPcCatalog = true,
     )
 
     private fun controller(
@@ -359,5 +360,40 @@ class ModelSettingsControllerTest {
         assertEquals(accountM4, modelController.state.assistant)
         assertNull(states["new"]?.blockedModel)
         assertFalse(block.block("new", "Ещё", null, null, null))
+    }
+
+    @Test
+    fun cloudSendAccountSelectionRefusedWhilePcMainActive() {
+        val host = FakeHost().apply { pcMainDialogId = "mvs_main" }
+        val store = MemoryStore()
+        val gateway = FakeGateway().apply { pcModels = listOf(pcEmber.copy(selected = true)) }
+        val modelController = controller(host, store, gateway) { listOf(accountM4) }
+        modelController.load()
+        val ember = modelController.state.assistant
+        assertEquals(pcEmber.copy(selected = true), ember)
+        val pending = BlockedModelSend("Привет", "mvs_main", null, null)
+        val states = mutableMapOf(
+            "main" to ConversationState(
+                blockedModel = ember,
+                blockedFallback = accountM4,
+                blockedSend = pending,
+            ),
+        )
+        var sent: Pair<String, BlockedModelSend>? = null
+        val block = CloudSendBlock(
+            models = modelController,
+            stateOf = { states[it] },
+            update = { key, transform ->
+                states[key] = transform(states[key] ?: ConversationState())
+            },
+            send = { key, item -> sent = key to item },
+        )
+        block.sendWithAccountModel("main", null)
+        assertNull(sent)
+        assertEquals(ember, modelController.state.assistant)
+        assertEquals(UiError.ChatModelUnavailable, modelController.state.selectError)
+        assertEquals(UiError.ChatModelUnavailable, states["main"]?.sendError)
+        assertEquals(pending, states["main"]?.blockedSend)
+        assertTrue(gateway.selectCalls.isEmpty())
     }
 }

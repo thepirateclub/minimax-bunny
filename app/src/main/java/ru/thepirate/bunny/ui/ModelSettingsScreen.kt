@@ -27,15 +27,29 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelTarget
 
 /** Выбор модели Bunny из config аккаунта и каталога ПК для assistant или задач. */
 @Composable
 fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
-    val loggedIn = controller.authState is AuthUiState.LoggedIn
-    val pcMainId = controller.pairedPcMainDialogId
+    ModelSettingsContent(
+        settings = controller.models,
+        loggedIn = controller.authState is AuthUiState.LoggedIn,
+        pcMainId = controller.pairedPcMainDialogId,
+        target = target,
+    )
+}
+
+@Composable
+internal fun ModelSettingsContent(
+    settings: ModelSettingsController,
+    loggedIn: Boolean,
+    pcMainId: String?,
+    target: ModelTarget,
+) {
     LaunchedEffect(loggedIn, pcMainId) {
-        if (loggedIn && !controller.models.state.loading) controller.models.load()
+        if (loggedIn && !settings.state.loading) settings.load()
     }
     if (!loggedIn) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -47,7 +61,6 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
         }
         return
     }
-    val settings = controller.models
     val state = settings.state
     val selected = settings.selected(target)
     Column(modifier = Modifier.fillMaxSize()) {
