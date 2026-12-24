@@ -259,7 +259,7 @@ class ChatController internal constructor(
         dropAssistantId: String?,
     ) {
         val state = conversations[key] ?: ConversationState()
-        val model = owner.models.state.assistant
+        val model = owner.models.state.assistant?.takeIf { it.origin == ModelOrigin.ACCOUNT }
         val base = if (dropAssistantId != null) {
             state.messages.filterNot { it.id == dropAssistantId }
         } else {

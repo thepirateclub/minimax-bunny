@@ -46,12 +46,16 @@ data class CloudMessage(
     val toolCalls: List<CloudToolCall>,
 )
 
+/** Источник модели: облачный config аккаунта или каталог моделей привязанного ПК. */
+enum class ModelOrigin { ACCOUNT, PC }
+
 data class CloudModel(
     val providerId: String,
     val modelId: String,
     val displayName: String,
     val selected: Boolean,
     val variant: String?,
+    val origin: ModelOrigin = ModelOrigin.ACCOUNT,
 )
 
 data class CloudPage<T>(

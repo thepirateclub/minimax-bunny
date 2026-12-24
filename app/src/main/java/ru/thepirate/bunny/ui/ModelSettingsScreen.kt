@@ -34,7 +34,7 @@ import ru.thepirate.bunny.data.ModelTarget
 fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
     val loggedIn = controller.authState is AuthUiState.LoggedIn
     LaunchedEffect(loggedIn) {
-        if (loggedIn) controller.models.ensureLoaded()
+        if (loggedIn && !controller.models.state.loading) controller.models.load()
     }
     if (!loggedIn) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -92,6 +92,15 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                 Spacer(Modifier.height(8.dp))
                 InlineError(
                     message = errorText(error),
+                    actionLabel = stringResource(R.string.chat_retry),
+                    onAction = { settings.load() },
+                )
+            }
+            val pcError = state.pcError
+            if (pcError != null) {
+                Spacer(Modifier.height(8.dp))
+                InlineError(
+                    message = errorText(pcError),
                     actionLabel = stringResource(R.string.chat_retry),
                     onAction = { settings.load() },
                 )

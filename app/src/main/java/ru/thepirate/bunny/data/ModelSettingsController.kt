@@ -19,23 +19,41 @@ data class ModelSettingsUiState(
     val loaded: Boolean = false,
     val models: List<CloudModel> = emptyList(),
     val error: UiError? = null,
+    val pcError: UiError? = null,
     val assistant: CloudModel? = null,
     val task: CloudModel? = null,
 )
 
 /**
- * Выбор моделей Bunny из облачного config (GET /minimax-cloud/api/v1/config).
+ * Выбор моделей Bunny из облачного config аккаунта и каталога моделей ПК.
  * Выбор сохраняется в приватных SharedPreferences и применяется к облачному чату.
  */
 class ModelSettingsController internal constructor(
     context: Context,
     private val owner: BunnyController,
     private val api: CloudApi = CloudApi(),
+    private val rcApi: RcApi = RcApi(),
 ) {
-    private val prefs = context.applicationContext
+    private val appContext = context.applicationContext
+    private val prefs = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loadJob: Job? = null
+
+    private val pcSource = PcModelSource(
+        deviceId = { RcIdentity.deviceId(appContext) },
+        bindings = { token, deviceId ->
+            rcApi.listConsumerBindings(token, deviceId, RcController.CONSUMER_TYPE)
+        },
+        models = { token, deviceId, bindingId ->
+            rcApi.listModels(token, deviceId, bindingId)
+        },
+    )
+
+    private val catalogLoader = ModelCatalogLoader(
+        cloudSource = { token -> api.listModels(token) },
+        pcSource = { token -> pcSource.load(token) },
+    )
 
     var state by mutableStateOf(
         ModelSettingsUiState(
@@ -61,24 +79,37 @@ class ModelSettingsController internal constructor(
     fun load() {
         if (owner.authState !is AuthUiState.LoggedIn) return
         loadJob?.cancel()
-        state = state.copy(loading = true, error = null)
+        state = state.copy(loading = true, error = null, pcError = null)
         loadJob = scope.launch {
             try {
-                val models = owner.authorized { token -> api.listModels(token) }
-                val assistant = resolveModel(state.assistant, models, KEY_ASSISTANT)
-                val task = resolveModel(state.task, models, KEY_TASK, fallback = assistant)
+                val result = owner.authorized { token -> catalogLoader.load(token) }
+                val pcAvailable = result.pcLoaded && result.pcError == null
+                val assistant = resolveModel(
+                    state.assistant,
+                    result.models,
+                    KEY_ASSISTANT,
+                    pcAvailable = pcAvailable,
+                )
+                val task = resolveModel(
+                    state.task,
+                    result.models,
+                    KEY_TASK,
+                    fallback = assistant,
+                    pcAvailable = pcAvailable,
+                )
                 state = ModelSettingsUiState(
                     loading = false,
                     loaded = true,
-                    models = models,
+                    models = result.models,
                     error = null,
+                    pcError = result.pcError?.let { owner.mapError(it) },
                     assistant = assistant,
                     task = task,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = state.copy(loading = false, error = owner.mapError(e))
+                state = state.copy(loading = false, error = owner.mapError(e), pcError = null)
             }
         }
     }
@@ -107,15 +138,13 @@ class ModelSettingsController internal constructor(
         models: List<CloudModel>,
         key: String,
         fallback: CloudModel? = null,
+        pcAvailable: Boolean = true,
     ): CloudModel? {
-        val found = stored?.let { saved ->
-            models.firstOrNull { it.providerId == saved.providerId && it.modelId == saved.modelId }
-        }
-        val chosen = found ?: models.firstOrNull { it.selected } ?: fallback ?: models.firstOrNull()
+        val chosen = resolveModelSelection(stored, models, fallback, pcAvailable)
         if (chosen != null && chosen != stored) {
             prefs.edit().putString(key, encode(chosen)).apply()
         }
-        return chosen ?: stored
+        return chosen
     }
 
     private fun encode(model: CloudModel): String = JSONObject().apply {
@@ -123,6 +152,7 @@ class ModelSettingsController internal constructor(
         put("model_id", model.modelId)
         put("display_name", model.displayName)
         model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
+        if (model.origin == ModelOrigin.PC) put("origin", "pc")
     }.toString()
 
     private fun decode(raw: String?): CloudModel? {
@@ -132,12 +162,18 @@ class ModelSettingsController internal constructor(
             val providerId = json.str("provider_id")?.trim().orEmpty()
             val modelId = json.str("model_id")?.trim().orEmpty()
             if (providerId.isEmpty() || modelId.isEmpty()) return null
+            val origin = if (json.str("origin") == "pc" || providerId.startsWith("custom_provider:")) {
+                ModelOrigin.PC
+            } else {
+                ModelOrigin.ACCOUNT
+            }
             CloudModel(
                 providerId = providerId,
                 modelId = modelId,
                 displayName = json.str("display_name")?.trim().orEmpty().ifEmpty { modelId },
                 selected = false,
                 variant = json.str("variant")?.trim()?.takeIf { it.isNotEmpty() },
+                origin = origin,
             )
         } catch (e: Exception) {
             null

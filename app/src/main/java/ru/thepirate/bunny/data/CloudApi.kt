@@ -74,28 +74,7 @@ class CloudApi {
     /** Список моделей облака: GET /minimax-cloud/api/v1/config (models). */
     suspend fun listModels(accessToken: String): List<CloudModel> {
         val body = get(accessToken, "/minimax-cloud/api/v1/config")
-        val raw = arrayOrEmpty(body, "models")
-        val models = ArrayList<CloudModel>(raw.length())
-        for (index in 0 until raw.length()) {
-            val item = raw.optJSONObject(index) ?: continue
-            val providerId = (item.str("provider_id") ?: item.str("providerId"))?.trim().orEmpty()
-            val modelId = (item.str("model_id") ?: item.str("modelId"))?.trim().orEmpty()
-            if (providerId.isEmpty() || modelId.isEmpty()) continue
-            val displayName = (item.str("display_name") ?: item.str("displayName"))?.trim().orEmpty()
-                .ifEmpty { modelId }
-            val variant = item.str("variant")?.trim()
-                ?.takeIf { it.isNotEmpty() && it != "none-thinking" }
-            models.add(
-                CloudModel(
-                    providerId = providerId,
-                    modelId = modelId,
-                    displayName = displayName,
-                    selected = item.opt("selected") == true,
-                    variant = variant,
-                )
-            )
-        }
-        return models
+        return parseModelList(body, ModelOrigin.ACCOUNT)
     }
 
     /** Создание облачной сессии: POST /minimax-cloud/api/v1/agent/{agent}/session. */

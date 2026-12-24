@@ -205,6 +205,22 @@ class RcApi {
         return parseMessagePage(body)
     }
 
+    /** Каталог моделей привязанного ПК: GET /remote-control/models (включая кастомные). */
+    suspend fun listModels(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+    ): List<CloudModel> {
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/models?client=desktop",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        return parseModelList(body, ModelOrigin.PC)
+    }
+
     /** Отправка в свободный диалог ПК: потоковый POST на agent-stream.minimax.io. */
     fun sendMessageStream(
         accessToken: String,
