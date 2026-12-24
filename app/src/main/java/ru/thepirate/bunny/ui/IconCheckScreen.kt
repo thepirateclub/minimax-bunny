@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,6 +99,9 @@ private val activityIcons = listOf(
 
 private val sampleSizes = listOf(16, 20, 24, 32, 48)
 
+/** Метка образцов морковки на витрине: их шесть размеров, включая крупный и тёмный фон. */
+internal const val CARROT_SAMPLE_TAG = "carrot-sample"
+
 /** Экран проверки всех иконок и состояний в реальных размерах на реальном фоне. */
 @Composable
 fun IconCheckScreen() {
@@ -137,12 +141,22 @@ private fun CarrotShowcase() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CarrotSample("24 dp", size = 24.dp, background = MaterialTheme.colorScheme.surface, border = true)
-        CarrotSample("32 dp", size = 32.dp, background = MaterialTheme.colorScheme.primaryContainer, border = false)
-        CarrotSample("48 dp", size = 48.dp, background = MaterialTheme.colorScheme.tertiaryContainer, border = false)
+        CarrotSample("16 dp", size = 16.dp, background = MaterialTheme.colorScheme.surface, border = true)
+        CarrotSample("24 dp", size = 24.dp, background = MaterialTheme.colorScheme.primaryContainer, border = false)
+        CarrotSample("32 dp", size = 32.dp, background = MaterialTheme.colorScheme.tertiaryContainer, border = false)
+        CarrotSample("48 dp", size = 48.dp, background = MaterialTheme.colorScheme.surfaceVariant, border = false)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CarrotSample("64 dp", size = 64.dp, background = MaterialTheme.colorScheme.surface, border = true)
+        CarrotSample("96 dp", size = 96.dp, background = Color(0xFF1B1B1F), border = false)
     }
 }
 
@@ -161,7 +175,7 @@ private fun RowScope.CarrotSample(label: String, size: Dp, background: Color, bo
             Icon(
                 imageVector = ChatIcons.Carrot,
                 contentDescription = null,
-                modifier = Modifier.size(size),
+                modifier = Modifier.size(size).testTag(CARROT_SAMPLE_TAG),
                 tint = Color.Unspecified,
             )
             Spacer(Modifier.height(6.dp))
