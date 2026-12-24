@@ -60,5 +60,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.org.json)
     testImplementation(libs.robolectric)
 }

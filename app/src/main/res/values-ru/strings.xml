@@ -174,7 +174,12 @@
 
     <string name="models_sign_in_required">Войдите в аккаунт, чтобы загрузить модели.</string>
     <string name="models_empty">Моделей пока нет</string>
-    <string name="models_note">Используется для чатов с Bunny без компьютера. У чатов на компьютере своя модель.</string>
+    <string name="models_note">Для чатов на компьютере выбранная модель применяется к главному диалогу. Без компьютера чаты Bunny используют модель аккаунта.</string>
+    <string name="models_pc_unavailable">Эта модель доступна только в главном диалоге на подключённом компьютере.</string>
+    <string name="chat_model_pc_unavailable">Выбрана модель компьютера %1$s. В чате без компьютера она недоступна. Отправьте сообщение на модели аккаунта или выберите другую модель.</string>
+    <string name="chat_send_with_account_model">Отправить на %1$s</string>
+    <string name="chat_change_model">Сменить модель</string>
+    <string name="error_chat_model_account_failed">Не удалось переключить чат на модель аккаунта. Выберите модель заново.</string>
     <string name="models_current">Сейчас: %1$s</string>
     <string name="models_locked_title">Модели недоступны</string>
 

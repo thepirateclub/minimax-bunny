@@ -59,6 +59,7 @@ fun ConversationScreen(
     onNewChat: (() -> Unit)?,
     onSessionExpired: () -> Unit,
     banner: (@Composable () -> Unit)? = null,
+    onOpenModels: (() -> Unit)? = null,
 ) {
     LaunchedEffect(loggedIn) {
         if (!loggedIn) onSessionExpired()
@@ -169,6 +170,7 @@ fun ConversationScreen(
         val failureShown = state.failedAssistantMessageId != null &&
             state.messages.any { it.id == state.failedAssistantMessageId && !it.streaming }
         SendErrorBar(chat, chatKey, state, hidden = failureShown)
+        ModelBlockedBar(chat, chatKey, sessionId, state, onOpenModels)
         ChatInputBar(
             chat = chat,
             key = chatKey,

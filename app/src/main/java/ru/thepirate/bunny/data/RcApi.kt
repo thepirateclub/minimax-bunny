@@ -17,9 +17,46 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
-class RcApi {
+/** Методы Remote Control для каталога и выбора моделей ПК. */
+interface RcModelsGateway {
     suspend fun listConsumerBindings(
+        accessToken: String,
+        deviceId: String,
+        consumerType: String,
+    ): List<RcDeviceBinding>
+
+    suspend fun listModels(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String?,
+    ): List<CloudModel>
+
+    suspend fun selectModel(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String,
+        model: CloudModel,
+    )
+}
+
+internal data class RcHttpResponse(val status: Int, val body: String)
+
+internal interface RcJsonHttp {
+    suspend fun execute(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: String?,
+    ): RcHttpResponse
+}
+
+/** HTTP-запросы шлюза Remote Control на стороне потребителя (телефон). */
+class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGateway {
+    constructor() : this(OkHttpRcJsonHttp())
+
+    override suspend fun listConsumerBindings(
         accessToken: String,
         deviceId: String,
         consumerType: String,
@@ -205,6 +242,58 @@ class RcApi {
         return parseMessagePage(body)
     }
 
+    /** Каталог моделей привязанного ПК: GET /remote-control/models (включая кастомные). */
+    override suspend fun listModels(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String?,
+    ): List<CloudModel> {
+        val query = buildString {
+            append("client=desktop")
+            if (!sessionId.isNullOrBlank()) append("&sessionId=").append(Uri.encode(sessionId))
+        }
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/models?$query",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        return parseModelList(body, ModelOrigin.PC)
+    }
+
+    /** Выбор модели сессии на ПК: PUT /remote-control/models/select. */
+    override suspend fun selectModel(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        sessionId: String,
+        model: CloudModel,
+    ) {
+        val payload = JSONObject().apply {
+            put("provider_id", model.providerId)
+            put("model_id", model.modelId)
+            put("session_id", sessionId)
+            model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
+        }.toString()
+        val body = requestJson(
+            accessToken,
+            "PUT",
+            "$BASE_PATH/models/select?client=desktop",
+            payload,
+            bindingHeaders(deviceId, bindingId),
+        )
+        if (body.opt("success") == false) {
+            throw CloudApiException(
+                status = 400,
+                upstreamCode = body.str("code"),
+                baseCode = null,
+                serverMessage = body.str("error") ?: body.str("message"),
+            )
+        }
+    }
+
     /** Отправка в свободный диалог ПК: потоковый POST на agent-stream.minimax.io. */
     fun sendMessageStream(
         accessToken: String,
@@ -268,7 +357,7 @@ class RcApi {
         pathWithQuery: String,
         body: String?,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONObject = withContext(Dispatchers.IO) {
+    ): JSONObject {
         val nowSec = (System.currentTimeMillis() / 1000L).toString()
         val headers = linkedMapOf(
             "Accept" to "application/json",
@@ -279,35 +368,22 @@ class RcApi {
         )
         if (body != null) headers["Content-Type"] = "application/json"
         headers.putAll(extraHeaders)
-        val builder = Request.Builder().url(BASE_URL + pathWithQuery)
-        headers.forEach { (name, value) -> builder.header(name, value) }
-        if (body != null) {
-            builder.method(method, body.toRequestBody(JSON_MEDIA))
-        } else {
-            builder.method(method, null)
+        val response = http.execute(method, BASE_URL + pathWithQuery, headers, body)
+        val raw = response.body
+        if (response.status !in 200..299) {
+            throw CloudApiException(response.status, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw))
         }
-        val response = try {
-            client.newCall(builder.build()).execute()
-        } catch (e: IOException) {
-            throw NetworkFailure(e)
+        val json = try {
+            JSONObject(raw)
+        } catch (e: Exception) {
+            throw InvalidResponseException()
         }
-        response.use { res ->
-            val raw = res.body?.string().orEmpty()
-            if (res.code !in 200..299) {
-                throw CloudApiException(res.code, rcErrorCode(raw), rcBaseCode(raw), rcErrorMessage(raw))
-            }
-            val json = try {
-                JSONObject(raw)
-            } catch (e: Exception) {
-                throw InvalidResponseException()
-            }
-            val baseResp = json.optJSONObject("base_resp")
-            val baseCode = baseResp?.optInt("status_code", 0) ?: 0
-            if (baseCode != 0) {
-                throw CloudApiException(502, json.str("code"), baseCode, baseResp?.str("status_msg"))
-            }
-            json
+        val baseResp = json.optJSONObject("base_resp")
+        val baseCode = baseResp?.optInt("status_code", 0) ?: 0
+        if (baseCode != 0) {
+            throw CloudApiException(502, json.str("code"), baseCode, baseResp?.str("status_msg"))
         }
+        return json
     }
 
     private fun bindingHeaders(deviceId: String, bindingId: Long): Map<String, String> = mapOf(
@@ -361,6 +437,29 @@ class RcApi {
             }
         }
         awaitClose { handle.close() }
+    }
+
+    private class OkHttpRcJsonHttp : RcJsonHttp {
+        override suspend fun execute(
+            method: String,
+            url: String,
+            headers: Map<String, String>,
+            body: String?,
+        ): RcHttpResponse = withContext(Dispatchers.IO) {
+            val builder = Request.Builder().url(url)
+            headers.forEach { (name, value) -> builder.header(name, value) }
+            if (body != null) {
+                builder.method(method, body.toRequestBody(JSON_MEDIA))
+            } else {
+                builder.method(method, null)
+            }
+            val response = try {
+                client.newCall(builder.build()).execute()
+            } catch (e: IOException) {
+                throw NetworkFailure(e)
+            }
+            response.use { res -> RcHttpResponse(res.code, res.body?.string().orEmpty()) }
+        }
     }
 
     private companion object {

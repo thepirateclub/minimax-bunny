@@ -27,14 +27,38 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.CloudModel
+import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelTarget
 
-/** Выбор модели Bunny из облачного config для assistant или задач. */
+/** Ключ записи списка моделей: provider, model и variant различают записи. */
+internal fun modelListKey(model: CloudModel): String =
+    model.providerId + "/" + model.modelId + "/" + (model.variant ?: "")
+
+/** Запись списка совпадает с выбранной моделью по provider, model и variant. */
+internal fun isSelectedModel(selected: CloudModel?, model: CloudModel): Boolean =
+    selected != null && modelListKey(selected) == modelListKey(model)
+
+/** Выбор модели Bunny из config аккаунта и каталога ПК для assistant или задач. */
 @Composable
 fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
-    val loggedIn = controller.authState is AuthUiState.LoggedIn
-    LaunchedEffect(loggedIn) {
-        if (loggedIn) controller.models.ensureLoaded()
+    ModelSettingsContent(
+        settings = controller.models,
+        loggedIn = controller.authState is AuthUiState.LoggedIn,
+        pcMainId = controller.pairedPcMainDialogId,
+        target = target,
+    )
+}
+
+@Composable
+internal fun ModelSettingsContent(
+    settings: ModelSettingsController,
+    loggedIn: Boolean,
+    pcMainId: String?,
+    target: ModelTarget,
+) {
+    LaunchedEffect(loggedIn, pcMainId) {
+        if (loggedIn && !settings.state.loading) settings.load()
     }
     if (!loggedIn) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -46,7 +70,6 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
         }
         return
     }
-    val settings = controller.models
     val state = settings.state
     val selected = settings.selected(target)
     Column(modifier = Modifier.fillMaxSize()) {
@@ -96,6 +119,24 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                     onAction = { settings.load() },
                 )
             }
+            val pcError = state.pcError
+            if (pcError != null) {
+                Spacer(Modifier.height(8.dp))
+                InlineError(
+                    message = errorText(pcError),
+                    actionLabel = stringResource(R.string.chat_retry),
+                    onAction = { settings.load() },
+                )
+            }
+            val selectError = state.selectError
+            if (selectError != null) {
+                Spacer(Modifier.height(8.dp))
+                InlineError(message = errorText(selectError))
+            }
+            if (state.selecting) {
+                Spacer(Modifier.height(8.dp))
+                TypingDots(dotSize = 6.dp)
+            }
         }
         when {
             state.loading && state.models.isEmpty() -> {
@@ -124,20 +165,13 @@ fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(
-                        items = state.models,
-                        key = { model ->
-                            model.providerId + "/" + model.modelId + "/" + (model.variant ?: "")
-                        },
-                    ) { model ->
-                        val isSelected = selected != null &&
-                            selected.providerId == model.providerId &&
-                            selected.modelId == model.modelId
+                    items(items = state.models, key = { model -> modelListKey(model) }) { model ->
+                        val isSelected = isSelectedModel(selected, model)
                         BunnyCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem(),
-                            onClick = { settings.select(target, model) },
+                            onClick = { if (!state.selecting) settings.select(target, model) },
                             highlighted = isSelected,
                             padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {

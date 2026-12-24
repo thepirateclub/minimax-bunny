@@ -42,15 +42,23 @@ import ru.thepirate.bunny.data.placeExamplePrompt
 
 /** Вкладка Bunny: главный диалог ПК, а без ПК - облачный чат с явной подписью. */
 @Composable
-fun ChatScreen(controller: BunnyController, onOpenRemoteControl: () -> Unit = {}) {
+fun ChatScreen(
+    controller: BunnyController,
+    onOpenRemoteControl: () -> Unit = {},
+    onOpenModels: () -> Unit = {},
+) {
     when (controller.authState) {
-        AuthUiState.LoggedIn -> BunnyChatPane(controller, onOpenRemoteControl)
+        AuthUiState.LoggedIn -> BunnyChatPane(controller, onOpenRemoteControl, onOpenModels)
         else -> LoginPane(controller)
     }
 }
 
 @Composable
-private fun BunnyChatPane(controller: BunnyController, onOpenRemoteControl: () -> Unit) {
+private fun BunnyChatPane(
+    controller: BunnyController,
+    onOpenRemoteControl: () -> Unit,
+    onOpenModels: () -> Unit,
+) {
     LaunchedEffect(Unit) { controller.rc.ensureBindingsLoaded() }
     val status = controller.pcStatus
     val mainId = controller.pairedPcMainDialogId
@@ -82,6 +90,7 @@ private fun BunnyChatPane(controller: BunnyController, onOpenRemoteControl: () -
             sessionId = mainId,
             onNewChat = null,
             onSessionExpired = {},
+            onOpenModels = onOpenModels,
             banner = if (status == PcStatus.Connected) {
                 null
             } else {
@@ -95,7 +104,7 @@ private fun BunnyChatPane(controller: BunnyController, onOpenRemoteControl: () -
             },
         )
 
-        else -> CloudWithoutPcConversation(controller, status, onStatusAction)
+        else -> CloudWithoutPcConversation(controller, status, onStatusAction, onOpenModels)
     }
 }
 
@@ -131,6 +140,7 @@ private fun CloudWithoutPcConversation(
     controller: BunnyController,
     status: PcStatus,
     onStatusAction: (PcStatusAction) -> Unit,
+    onOpenModels: () -> Unit,
 ) {
     ConversationScreen(
         chat = controller.chat,
@@ -139,6 +149,7 @@ private fun CloudWithoutPcConversation(
         sessionId = null,
         onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
         onSessionExpired = {},
+        onOpenModels = onOpenModels,
         banner = {
             PcStatusCard(
                 status = status,

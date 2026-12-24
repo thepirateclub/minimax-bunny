@@ -57,7 +57,7 @@ class BunnyController private constructor(context: Context) {
         private set
 
     /** Общий чат с Bunny и переписка в старых облачных чатах. */
-    val chat = ChatController(this, api)
+    val chat = chatController(this, api)
 
     /** Привязка к ПК через Remote Control. */
     val rc = RcController(context.applicationContext, this)

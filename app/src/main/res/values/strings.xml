@@ -166,7 +166,12 @@
     <string name="pc_status_action_retry">Check again</string>
     <string name="models_sign_in_required">Sign in to load models.</string>
     <string name="models_empty">No models yet</string>
-    <string name="models_note">Used for Bunny chats without a computer. Chats on the computer use their own model.</string>
+    <string name="models_note">For chats on the computer, the selected model is applied to its main chat. Without the computer, Bunny chats use the account model.</string>
+    <string name="models_pc_unavailable">This model is only available in the main chat on the connected computer.</string>
+    <string name="chat_model_pc_unavailable">The selected model %1$s is from the computer and cannot answer in a chat without the computer. Send with your account model or choose another model.</string>
+    <string name="chat_send_with_account_model">Send with %1$s</string>
+    <string name="chat_change_model">Change model</string>
+    <string name="error_chat_model_account_failed">Could not switch the chat to the account model. Choose the model again.</string>
     <string name="models_current">Current: %1$s</string>
     <string name="models_locked_title">Models unavailable</string>
     <string name="nav_back">Back</string>
