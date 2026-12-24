@@ -50,4 +50,8 @@ data class ConversationState(
     val refreshingAnswer: Boolean = false,
     val pendingBusy: PendingBusyWait? = null,
     val draft: String = "",
+    val remoteRunning: Boolean = false,
+    val remoteStatusType: Int? = null,
+    val remoteStatusMessage: String? = null,
+    val remoteUpdatedAtMs: Long? = null,
 )

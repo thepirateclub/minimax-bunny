@@ -276,3 +276,19 @@ private fun rememberElapsedSeconds(startMs: Long?): Int {
     }
     return seconds
 }
+
+/** Строка статуса, когда ответ идёт на компьютере, а не локальным потоком телефона. */
+@Composable
+fun RemoteWaitingRow(modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        TypingDots(dotSize = 5.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.chat_wait_waiting),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

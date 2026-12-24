@@ -145,6 +145,9 @@ fun ConversationScreen(
                 else -> MessageList(chat, chatKey, sessionId, state, preparing)
             }
         }
+        if (state.remoteRunning && !state.sending && !preparing && sessionId != null) {
+            RemoteWaitingRow(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
         val failureShown = state.failedAssistantMessageId != null &&
             state.messages.any { it.id == state.failedAssistantMessageId && !it.streaming }
         SendErrorBar(chat, chatKey, state, hidden = failureShown)

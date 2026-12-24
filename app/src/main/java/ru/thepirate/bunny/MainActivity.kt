@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.LanguageSettingsController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.ui.BunnyApp
@@ -32,6 +33,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BunnyController.get(this).onAppResumed()
+    }
+
+    override fun onStop() {
+        BunnyController.get(this).onAppBackgrounded()
+        super.onStop()
     }
 
     private fun localizedContext(base: Context, language: UiLanguage): Context =

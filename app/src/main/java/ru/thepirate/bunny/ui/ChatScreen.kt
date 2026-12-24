@@ -51,7 +51,7 @@ fun ChatScreen(controller: BunnyController, onOpenRemoteControl: () -> Unit = {}
 
 @Composable
 private fun BunnyChatPane(controller: BunnyController, onOpenRemoteControl: () -> Unit) {
-    LaunchedEffect(Unit) { controller.rc.ensureBindingsLoaded() }
+    LaunchedEffect(Unit) { controller.refreshPcState() }
     val status = controller.pcStatus
     val mainId = controller.pairedPcMainDialogId
     val onStatusAction: (PcStatusAction) -> Unit = { action ->

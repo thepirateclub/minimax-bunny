@@ -60,8 +60,9 @@ internal class RcSessionsManager(
 
     fun load() {
         if (owner.authState !is AuthUiState.LoggedIn) return
+        val previous = state as? RcSessionsUiState.Ready
         sessionsJob?.cancel()
-        state = RcSessionsUiState.Loading
+        if (previous == null) state = RcSessionsUiState.Loading
         sessionsJob = scope.launch {
             try {
                 val result = owner.authorized { token -> loadCatalog(token) }
@@ -75,9 +76,24 @@ internal class RcSessionsManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = RcSessionsUiState.Failed(owner.mapError(e))
+                val error = owner.mapError(e)
+                if (previous == null || error == UiError.AuthRequired) {
+                    state = RcSessionsUiState.Failed(error)
+                }
             }
         }
+    }
+
+    /** Обновление каталога без очистки уже показанного списка. */
+    fun refreshIfLoaded() {
+        val current = state
+        if (current is RcSessionsUiState.Ready || current is RcSessionsUiState.Failed) load()
+    }
+
+    /** Свежие метаданные одного диалога (статус, время обновления) в готовом каталоге. */
+    fun updateSession(meta: RcPcSession) {
+        val current = state as? RcSessionsUiState.Ready ?: return
+        state = mergeSessionIntoReady(current, meta)
     }
 
     fun loadMore() {

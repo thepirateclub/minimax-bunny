@@ -58,7 +58,7 @@ fun WorkbenchScreen(
     }
     val rcChat = controller.rcChat
     LaunchedEffect(Unit) {
-        controller.rc.ensureBindingsLoaded()
+        controller.rc.loadBindings()
         rcChat.loadSessions()
     }
     val state = rcChat.sessionsState

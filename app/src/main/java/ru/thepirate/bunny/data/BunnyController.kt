@@ -98,6 +98,25 @@ class BunnyController private constructor(context: Context) {
         }
     }
 
+    /** Обновление привязок и уже загруженного каталога ПК при открытии экрана. */
+    fun refreshPcState() {
+        if (authState !is AuthUiState.LoggedIn) return
+        rc.loadBindings()
+        rcChat.refreshSessions()
+    }
+
+    /** Возврат в приложение: свежий статус ПК, каталог и синхронизация открытого диалога. */
+    fun onAppResumed() {
+        if (authState !is AuthUiState.LoggedIn) return
+        refreshPcState()
+        rcChat.onAppResumed()
+    }
+
+    /** Приложение ушло в фон: опрос открытого диалога прекращается. */
+    fun onAppBackgrounded() {
+        rcChat.onAppBackgrounded()
+    }
+
     /** Относится ли диалог к главному диалогу ПК. */
     fun isMainDialogSession(sessionId: String?): Boolean =
         sessionId != null && sessionId == mainDialogId

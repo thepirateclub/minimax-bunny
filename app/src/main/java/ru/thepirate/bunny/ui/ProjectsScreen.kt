@@ -73,7 +73,7 @@ fun ProjectsScreen(
     }
     val rcChat = controller.rcChat
     LaunchedEffect(Unit) {
-        controller.rc.ensureBindingsLoaded()
+        controller.rc.loadBindings()
         rcChat.loadSessions()
     }
     var query by rememberSaveable { mutableStateOf("") }

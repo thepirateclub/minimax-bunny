@@ -57,8 +57,10 @@ class RcController internal constructor(
 
     fun loadBindings() {
         if (owner.authState !is AuthUiState.LoggedIn) return
+        val current = state
+        val quiet = current.loaded && current.error == null
         loadJob?.cancel()
-        state = state.copy(loading = true, error = null, pairingError = null)
+        if (!quiet) state = current.copy(loading = true, error = null, pairingError = null)
         loadJob = scope.launch {
             try {
                 val deviceId = RcIdentity.deviceId(appContext)
