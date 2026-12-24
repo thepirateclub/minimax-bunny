@@ -1,0 +1,81 @@
+{
+  "atlas": "atlas.png",
+  "atlasSize": {
+    "w": 1024,
+    "h": 512
+  },
+  "cell": {
+    "w": 256,
+    "h": 256
+  },
+  "cols": 4,
+  "rows": 2,
+  "margin": 8,
+  "extrude": 3,
+  "frames": {
+    "hero": {
+      "x": 8,
+      "y": 18,
+      "w": 240,
+      "h": 220,
+      "cell": 0,
+      "source": "icon_hero.jpg"
+    },
+    "carrot": {
+      "x": 283,
+      "y": 8,
+      "w": 202,
+      "h": 240,
+      "cell": 1,
+      "source": "icon_carrot.jpg"
+    },
+    "stone": {
+      "x": 525,
+      "y": 8,
+      "w": 230,
+      "h": 240,
+      "cell": 2,
+      "source": "icon_stone.jpg"
+    },
+    "fence": {
+      "x": 776,
+      "y": 42,
+      "w": 240,
+      "h": 171,
+      "cell": 3,
+      "source": "icon_fence.png"
+    },
+    "arrow": {
+      "x": 10,
+      "y": 264,
+      "w": 236,
+      "h": 240,
+      "cell": 4,
+      "source": "icon_arrow.jpg"
+    },
+    "pit": {
+      "x": 264,
+      "y": 264,
+      "w": 240,
+      "h": 239,
+      "cell": 5,
+      "source": "icon_pit.jpg"
+    },
+    "goal": {
+      "x": 521,
+      "y": 264,
+      "w": 238,
+      "h": 240,
+      "cell": 6,
+      "source": "icon_goal.jpg"
+    },
+    "grass": {
+      "x": 776,
+      "y": 264,
+      "w": 240,
+      "h": 240,
+      "cell": 7,
+      "source": "icon_grass.png"
+    }
+  }
+}

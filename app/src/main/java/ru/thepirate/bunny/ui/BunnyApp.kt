@@ -1,31 +1,73 @@
 package ru.thepirate.bunny.ui
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
 import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.AuthUiState
+import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.UiLanguage
+import ru.thepirate.bunny.data.ChatController
+import ru.thepirate.bunny.data.ChatUiController
+import ru.thepirate.bunny.data.ModelTarget
+import ru.thepirate.bunny.data.findSessionTitleInState
 
 object Routes {
     const val CHAT = "chat"
@@ -36,95 +78,373 @@ object Routes {
     const val BUNNY_ASSISTANT_MODEL = "settings/bunny_assistant_model"
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
+    const val REMOTE_CONTROL = "settings/remote_control"
+    const val ICON_CHECK = "settings/icon_check"
+    const val RC_SESSION = "settings/remote_control/session/{sessionId}"
+    const val PROJECTS = "projects"
+    const val WORKBENCH_TASK = "workbench/task/{sessionId}"
+    const val ARG_SESSION_ID = "sessionId"
+
+    fun rcSession(sessionId: String): String = "settings/remote_control/session/${Uri.encode(sessionId)}"
+
+    fun workbenchTask(sessionId: String): String = "workbench/task/${Uri.encode(sessionId)}"
 }
 
-private data class TopLevelItem(val route: String, @param:StringRes val titleRes: Int)
+private data class TopLevelItem(
+    val route: String,
+    @param:StringRes val titleRes: Int,
+    val icon: ImageVector,
+    val colorIcon: Boolean = false,
+)
 
+// Пункты шторки: только разделы с готовой функцией. Маршрут Tasks остаётся спящим.
 private val topLevelItems = listOf(
-    TopLevelItem(Routes.CHAT, R.string.nav_chat),
-    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench),
-    TopLevelItem(Routes.TASKS, R.string.nav_tasks),
-    TopLevelItem(Routes.SETTINGS, R.string.nav_settings),
+    TopLevelItem(Routes.CHAT, R.string.nav_bunny, ChatIcons.Carrot, colorIcon = true),
+    TopLevelItem(Routes.PROJECTS, R.string.chats_title, ChatIcons.Projects),
+    TopLevelItem(Routes.WORKBENCH, R.string.nav_workbench, ChatIcons.History),
+    TopLevelItem(Routes.SETTINGS, R.string.nav_settings, ChatIcons.Settings),
 )
 
 @StringRes
 private fun titleFor(route: String): Int = when (route) {
-    Routes.CHAT -> R.string.nav_chat
+    Routes.CHAT -> R.string.title_bunny
+    Routes.PROJECTS -> R.string.chats_title
     Routes.WORKBENCH -> R.string.nav_workbench
+    Routes.WORKBENCH_TASK -> R.string.workbench_task_title
     Routes.TASKS -> R.string.nav_tasks
     Routes.SETTINGS -> R.string.nav_settings
     Routes.MODEL_MODE -> R.string.settings_model_mode
     Routes.BUNNY_ASSISTANT_MODEL -> R.string.settings_bunny_assistant_model
     Routes.TASK_MODEL -> R.string.settings_task_model
     Routes.SCHEDULE_TASK -> R.string.settings_schedule_task
+    Routes.REMOTE_CONTROL -> R.string.settings_remote_control
+    Routes.ICON_CHECK -> R.string.icon_check_title
     else -> R.string.app_name
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BunnyApp() {
+fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.CHAT
     val isTopLevel = topLevelItems.any { it.route == currentRoute }
+    val context = LocalContext.current
+    val controller = remember { BunnyController.get(context) }
+    if (!controller.onboarding.finished) {
+        OnboardingScreen(
+            onSkip = { controller.onboarding.skip() },
+            onStartWithExample = { controller.onboarding.completeWithExample() },
+        )
+        return
+    }
+    val sessionId = backStackEntry?.arguments?.getString(Routes.ARG_SESSION_ID)
+    val activeChat: ChatUiController? = when (currentRoute) {
+        Routes.CHAT -> if (controller.pairedPcMainDialogId != null) controller.rcChat else controller.chat
+        Routes.RC_SESSION, Routes.WORKBENCH_TASK -> controller.rcChat
+        else -> null
+    }
+    val activeKey: String? = when (currentRoute) {
+        Routes.CHAT -> controller.pairedPcMainDialogId ?: ChatController.NEW_CHAT_KEY
+        Routes.RC_SESSION, Routes.WORKBENCH_TASK -> sessionId
+        else -> null
+    }
+    val sendingActive = activeKey != null && activeChat?.conversations?.get(activeKey)?.sending == true
+    val screenTitle = when (currentRoute) {
+        Routes.CHAT -> stringResource(
+            if (controller.pairedPcMainDialogId != null) R.string.chat_main_title else R.string.title_bunny,
+        )
+        Routes.RC_SESSION -> if (controller.isMainDialogSession(sessionId)) {
+            stringResource(R.string.chat_main_title)
+        } else {
+            controller.rcChat.sessionTitle(sessionId) ?: stringResource(R.string.chat_untitled)
+        }
+        Routes.WORKBENCH_TASK -> findSessionTitleInState(controller.rcChat.sessionsState, sessionId)
+            ?: stringResource(R.string.workbench_task_title)
+        else -> stringResource(titleFor(currentRoute))
+    }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    var projectsSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var projectsAddVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Routes.PROJECTS) projectsSearchOpen = false
+    }
+    val backToLogin: () -> Unit = {
+        val popped = navController.popBackStack(Routes.CHAT, inclusive = false)
+        if (!popped) {
+            navController.navigate(Routes.CHAT) { launchSingleTop = true }
+        }
+    }
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(titleFor(currentRoute))) },
-                navigationIcon = {
-                    if (!isTopLevel) {
-                        IconButton(onClick = { navController.navigateUp() }) {
-                            Text("\u2190", style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            if (isTopLevel) {
-                NavigationBar {
-                    topLevelItems.forEach { item ->
-                        NavigationBarItem(
-                            selected = currentRoute == item.route,
-                            onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .background(LocalContentColor.current, CircleShape),
-                                )
-                            },
-                            label = { Text(stringResource(item.titleRes)) },
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = isTopLevel,
+        drawerContent = {
+            ModalDrawerSheet {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ChatIcons.Carrot,
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                        tint = Color.Unspecified,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.drawer_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(8.dp))
+                topLevelItems.forEach { item ->
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                text = stringResource(item.titleRes),
+                                fontWeight = if (currentRoute == item.route) {
+                                    androidx.compose.ui.text.font.FontWeight.SemiBold
+                                } else {
+                                    androidx.compose.ui.text.font.FontWeight.Normal
+                                },
+                            )
+                        },
+                        selected = currentRoute == item.route,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(item.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = if (item.colorIcon) Color.Unspecified else androidx.compose.material3.LocalContentColor.current,
+                            )
+                        },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
             }
         },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.CHAT,
-            modifier = Modifier.padding(innerPadding),
-        ) {
-            composable(Routes.CHAT) { EmptyScreen() }
-            composable(Routes.WORKBENCH) { EmptyScreen() }
-            composable(Routes.TASKS) { EmptyScreen() }
-            composable(Routes.SETTINGS) {
-                SettingsScreen(onOpen = { route -> navController.navigate(route) })
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        title = {
+                            AnimatedContent(
+                                targetState = screenTitle,
+                                transitionSpec = {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                },
+                                label = "screenTitle",
+                            ) { title ->
+                                Column {
+                                    Text(
+                                        text = title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (currentRoute == Routes.CHAT &&
+                                        controller.authState is AuthUiState.LoggedIn
+                                    ) {
+                                        PcStatusInline(status = controller.pcStatus)
+                                    }
+                                }
+                            }
+                        },
+                        navigationIcon = {
+                            if (isTopLevel) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Menu,
+                                        contentDescription = stringResource(R.string.nav_menu_open),
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { navController.navigateUp() }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Back,
+                                        contentDescription = stringResource(R.string.nav_back),
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            if (currentRoute == Routes.PROJECTS) {
+                                IconButton(onClick = { projectsSearchOpen = !projectsSearchOpen }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Search,
+                                        contentDescription = stringResource(R.string.projects_search_title),
+                                    )
+                                }
+                                IconButton(onClick = { projectsAddVisible = true }) {
+                                    Icon(
+                                        imageVector = ChatIcons.Add,
+                                        contentDescription = stringResource(R.string.projects_add_title),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    if (sendingActive) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.CHAT,
+                modifier = Modifier.padding(innerPadding),
+                enterTransition = {
+                    fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 16 }
+                },
+                exitTransition = { fadeOut(tween(160)) },
+                popEnterTransition = {
+                    fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 16 }
+                },
+                popExitTransition = {
+                    fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 16 }
+                },
+            ) {
+                composable(Routes.CHAT) {
+                    ChatScreen(
+                        controller = controller,
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                    )
+                }
+                composable(Routes.PROJECTS) {
+                    ProjectsScreen(
+                        controller = controller,
+                        onOpenSession = { id -> navController.navigate(Routes.rcSession(id)) },
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                        onSessionExpired = backToLogin,
+                        searchOpen = projectsSearchOpen,
+                    )
+                }
+                composable(Routes.WORKBENCH) {
+                    WorkbenchScreen(
+                        controller = controller,
+                        onOpenTask = { id -> navController.navigate(Routes.workbenchTask(id)) },
+                        onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
+                        onSessionExpired = backToLogin,
+                    )
+                }
+                composable(
+                    route = Routes.WORKBENCH_TASK,
+                    arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
+                ) { entry ->
+                    val taskSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
+                    WorkbenchTaskScreen(
+                        controller = controller,
+                        sessionId = taskSessionId,
+                        onOpenTask = { id ->
+                            navController.navigate(Routes.workbenchTask(id)) { launchSingleTop = true }
+                        },
+                        onSessionExpired = backToLogin,
+                    )
+                }
+                composable(Routes.TASKS) {
+                    EmptyScreen(ChatIcons.Tasks, R.string.tasks_empty_title, R.string.tasks_empty_message)
+                }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        controller = controller,
+                        onOpen = { route -> navController.navigate(route) },
+                        onLanguageSelected = onLanguageSelected,
+                    )
+                }
+                composable(Routes.MODEL_MODE) {
+                    EmptyScreen(ChatIcons.Tune, R.string.model_mode_empty_title, R.string.model_mode_empty_message)
+                }
+                composable(Routes.BUNNY_ASSISTANT_MODEL) {
+                    ModelSettingsScreen(controller, ModelTarget.ASSISTANT)
+                }
+                composable(Routes.TASK_MODEL) {
+                    ModelSettingsScreen(controller, ModelTarget.TASK)
+                }
+                composable(Routes.SCHEDULE_TASK) {
+                    EmptyScreen(ChatIcons.Calendar, R.string.schedule_empty_title, R.string.schedule_empty_message)
+                }
+                composable(Routes.REMOTE_CONTROL) {
+                    RemoteControlScreen(
+                        controller = controller,
+                        onOpenMainDialog = {
+                            navController.navigate(RcSuccessDestination.MAIN_DIALOG) {
+                                popUpTo(Routes.CHAT) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+                composable(Routes.ICON_CHECK) {
+                    IconCheckScreen()
+                }
+                composable(
+                    route = Routes.RC_SESSION,
+                    arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
+                ) { entry ->
+                    val rcSessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
+                    ConversationScreen(
+                        chat = controller.rcChat,
+                        loggedIn = controller.authState is AuthUiState.LoggedIn,
+                        chatKey = rcSessionId,
+                        sessionId = rcSessionId,
+                        onNewChat = null,
+                        onSessionExpired = backToLogin,
+                    )
+                }
             }
-            composable(Routes.MODEL_MODE) { EmptyScreen() }
-            composable(Routes.BUNNY_ASSISTANT_MODEL) { EmptyScreen() }
-            composable(Routes.TASK_MODEL) { EmptyScreen() }
-            composable(Routes.SCHEDULE_TASK) { EmptyScreen() }
         }
+    }
+    if (projectsAddVisible) {
+        AlertDialog(
+            onDismissRequest = { projectsAddVisible = false },
+            title = { Text(stringResource(R.string.projects_add_dialog_title)) },
+            text = { Text(stringResource(R.string.projects_add_dialog_text)) },
+            confirmButton = {
+                TextButton(onClick = { projectsAddVisible = false }) {
+                    Text(stringResource(R.string.projects_add_dialog_close))
+                }
+            },
+        )
     }
 }
