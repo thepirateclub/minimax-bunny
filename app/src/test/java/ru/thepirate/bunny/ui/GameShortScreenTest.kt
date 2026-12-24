@@ -62,7 +62,7 @@ class GameShortScreenTest {
         host.compose.mainClock.autoAdvance = true
         host.compose.setContent {
             BunnyTheme {
-                ChatGameEasterEgg(chatKey = "short", state = state, enabled = true)
+                TurnOwnedGameHost(chatKey = "short", state = state)
             }
         }
         host.compose.waitForIdle()

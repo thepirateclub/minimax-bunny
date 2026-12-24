@@ -1,15 +1,55 @@
 package ru.thepirate.bunny.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import ru.thepirate.bunny.R
+import ru.thepirate.bunny.data.ConversationState
+import ru.thepirate.bunny.data.needsAnswerRefresh
 import ru.thepirate.bunny.ui.theme.BunnyTheme
 
 /** Seed первого уровня в поведенческих тестах: уровень детерминирован, путь решения известен решателю. */
 internal const val GAME_SEED = 4242L
+
+/**
+ * Хост пасхалки с владельцем хода, как в ConversationScreen: открытие и закрытие игры, плашку прихода
+ * и паузу держит TurnOwner, тесты игры проверяют рендер хоста по его решениям.
+ */
+@Composable
+internal fun TurnOwnedGameHost(chatKey: String, state: ConversationState, enabled: Boolean = true) {
+    var turnState by remember(chatKey) { mutableStateOf(TurnState()) }
+    val turnInput = TurnInput(
+        snapshots = state.messages.map {
+            AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank())
+        },
+        sending = state.sending,
+        // Чата с сессией в тестах нет: история готова сразу, как в ConversationScreen при sessionId == null.
+        historySeedReady = true,
+        latestId = state.messages.lastOrNull()?.id.orEmpty(),
+        preparing = state.refreshingAnswer || state.needsAnswerRefresh(),
+        nowMs = LocalBunnyTimeSource.current.nowMs(),
+    )
+    LaunchedEffect(chatKey, TurnOwner.effectKey(turnInput)) {
+        turnState = TurnOwner.reduce(turnState, turnInput)
+    }
+    ChatGameEasterEgg(
+        chatKey = chatKey,
+        state = state,
+        enabled = enabled,
+        turnUi = TurnOwner.ui(turnState, turnInput),
+        onGameOpenChange = { open, inWait ->
+            turnState = if (open) TurnOwner.openGame(turnState, inWait) else TurnOwner.closeGame(turnState)
+        },
+    )
+}
 
 /** Сколько кадров тест добавляет после каждого действия: пересчёт и окно правил рисуются по кадру. */
 private const val SETTLE_FRAMES = 2

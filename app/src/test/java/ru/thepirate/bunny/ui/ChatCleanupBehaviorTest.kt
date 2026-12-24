@@ -5,11 +5,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -255,6 +257,7 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
     }
 
     @Test
+    @Config(qualifiers = "w400dp-h1000dp-xhdpi")
     fun answerArrivalClosesGameShowsNoticeAndSavesBest() {
         assertEquals("record must be reset before the test", 0, ReplyStats.get(context).bestScore())
         val clock = FakeBunnyTimeSource(1_000_000L)
@@ -307,9 +310,12 @@ class ChatCleanupBehaviorTest : RoboComposeTest() {
             compose.onNodeWithContentDescription(context.getString(labels.getValue(dir))).performClick()
             compose.waitForIdle()
         }
-        compose.onNodeWithText(
-            context.getString(R.string.chat_game_carrots, 1, level.carrotTotal),
-        ).assertExists()
+        // Счётчик морковок в новой шапке игры стоит и в шапке, и в панели цели: проверяем, что он показывает 1.
+        val counter = context.getString(R.string.chat_game_carrots, 1, level.carrotTotal)
+        assertTrue(
+            "счётчик морковок должен показать 1 из " + level.carrotTotal,
+            compose.onAllNodesWithText(counter).fetchSemanticsNodes().isNotEmpty(),
+        )
         val before = chat.conversations.getValue("c")
         chat.conversations["c"] = before.copy(
             sending = false,

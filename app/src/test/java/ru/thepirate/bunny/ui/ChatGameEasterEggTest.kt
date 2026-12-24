@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +25,7 @@ import ru.thepirate.bunny.ui.theme.BunnyTheme
 /**
  * Хост пасхалки над полем ввода через настоящую композицию: предложение игры после 20 секунд ожидания,
  * открытие игры, закрытие игры и плашка «Ответ пришёл» после прихода ответа.
+ * Состояние игры держит владелец хода (TurnOwnedGameHost), дедлайны плашки и паузы считаются по управляемым часам.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w400dp-h1000dp-xhdpi")
@@ -64,12 +66,14 @@ class ChatGameEasterEggTest {
 
     private fun boards(): Int = host.compose.onAllNodesWithTag(GAME_BOARD_TAG).fetchSemanticsNodes().size
 
-    private fun start(state: ConversationState): MutableState<ConversationState> {
+    private fun start(clock: FakeBunnyTimeSource, state: ConversationState): MutableState<ConversationState> {
         val holder = mutableStateOf(state)
         host.compose.mainClock.autoAdvance = true
         host.compose.setContent {
-            BunnyTheme {
-                ChatGameEasterEgg(chatKey = "k", state = holder.value, enabled = true)
+            CompositionLocalProvider(LocalBunnyTimeSource provides clock) {
+                BunnyTheme {
+                    TurnOwnedGameHost(chatKey = "k", state = holder.value)
+                }
             }
         }
         host.compose.waitForIdle()
@@ -83,7 +87,8 @@ class ChatGameEasterEggTest {
 
     @Test
     fun longWaitOffersGameAndPlayOpensIt() {
-        start(waiting(System.currentTimeMillis(), 21_000))
+        val clock = FakeBunnyTimeSource(NOW_MS)
+        start(clock, waiting(clock.nowMs(), 21_000))
         assertTrue("плашка предложения", exists(R.string.chat_game_offer_title))
         assertEquals("игры ещё нет", 0, boards())
         play()
@@ -93,7 +98,8 @@ class ChatGameEasterEggTest {
 
     @Test
     fun answerArrivalClosesOpenGameAndShowsNotice() {
-        val holder = start(waiting(System.currentTimeMillis(), 21_000))
+        val clock = FakeBunnyTimeSource(NOW_MS)
+        val holder = start(clock, waiting(clock.nowMs(), 21_000))
         play()
         assertEquals(1, boards())
         host.compose.runOnIdle { holder.value = answered() }
@@ -101,6 +107,7 @@ class ChatGameEasterEggTest {
         assertEquals("игра закрыта", 0, boards())
         assertTrue("плашка прихода", exists(R.string.chat_answer_arrived_title))
         assertTrue("плашка прихода", exists(R.string.chat_answer_arrived_text))
+        clock.advanceBy(5_500)
         host.compose.mainClock.advanceTimeBy(5_500)
         host.compose.waitForIdle()
         assertFalse("плашка прихода гаснет через 5 секунд", exists(R.string.chat_answer_arrived_title))
@@ -108,7 +115,8 @@ class ChatGameEasterEggTest {
 
     @Test
     fun shortWaitShowsNoOfferAndAnswerWithoutGameShowsNoNotice() {
-        val holder = start(waiting(System.currentTimeMillis(), 5_000))
+        val clock = FakeBunnyTimeSource(NOW_MS)
+        val holder = start(clock, waiting(clock.nowMs(), 5_000))
         assertFalse("до 20 секунд предложения нет", exists(R.string.chat_game_offer_title))
         assertEquals(0, boards())
         host.compose.runOnIdle { holder.value = answered() }
@@ -118,7 +126,8 @@ class ChatGameEasterEggTest {
 
     @Test
     fun closingGameDuringWaitKeepsOfferDismissedAndShowsNoNotice() {
-        val holder = start(waiting(System.currentTimeMillis(), 21_000))
+        val clock = FakeBunnyTimeSource(NOW_MS)
+        val holder = start(clock, waiting(clock.nowMs(), 21_000))
         play()
         host.compose.onNodeWithContentDescription(host.text(R.string.chat_game_close)).performClick()
         host.compose.waitForIdle()
@@ -127,5 +136,10 @@ class ChatGameEasterEggTest {
         host.compose.runOnIdle { holder.value = answered() }
         host.compose.waitForIdle()
         assertFalse("игра была закрыта, плашки нет", exists(R.string.chat_answer_arrived_title))
+    }
+
+    private companion object {
+        /** Начало отсчёта управляемых часов: от него отсчитываются 20 секунд ожидания и 5 секунд плашки. */
+        const val NOW_MS = 1_700_000_000_000L
     }
 }
