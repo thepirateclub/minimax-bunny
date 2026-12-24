@@ -231,9 +231,9 @@ class ChatEasterEggTest {
             host.contains("arrivedNotice = true"),
         )
         assertTrue("хост получает единый TurnUi снаружи", host.contains("turnUi: TurnUi"))
-        assertTrue("хост строит презентацию по TurnUi и тикающему времени", host.contains("val host = hostUi(turnUi, nowMs)"))
-        // Shared ticker wiring and holder reset wiring are guarded structurally
-        // in BytecodeGuardTest (ticker call site + holder value flow).
+        // Presentation from TurnUi and shared ticker are guarded structurally
+        // in BytecodeGuardTest.hostHolderValuesFeedTheirUses (ticker call and
+        // hostUi arguments are value-flow checked there).
         assertFalse("у хоста нет собственного цикла тика", host.contains("while (true)"))
         assertFalse("хост не принимает замороженный noticeVisible", host.contains("noticeVisible: Boolean"))
         assertFalse("хост не принимает отдельный finishedSuppressUntil", host.contains("finishedSuppressUntil"))

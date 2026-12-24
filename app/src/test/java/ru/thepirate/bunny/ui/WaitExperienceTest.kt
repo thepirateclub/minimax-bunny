@@ -175,7 +175,6 @@ class WaitExperienceTest {
         val hostFile = File(uiDir, "GameOffer.kt").readText()
         // Shared ticker wiring is guarded structurally in BytecodeGuardTest.
         assertFalse("host has no own ticker loop", hostFile.contains("while (true)"))
-        assertTrue("host builds presentation from TurnUi", hostFile.contains("val host = hostUi(turnUi, nowMs)"))
         val rows = File(uiDir, "ConversationRows.kt").readText()
         assertTrue("rows do not render the arrival notice", rows.isEmpty() || !rows.contains("AnswerArrivedNotice("))
     }

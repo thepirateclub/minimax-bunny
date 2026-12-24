@@ -94,6 +94,16 @@ internal object BytecodeModel {
             }
             return best
         }
+        fun entryOfSlot(slot: Int, pc: Int): LvtEntry? {
+            var best: LvtEntry? = null
+            for (entry in lvtEntries) {
+                if (entry.slot == slot && pc in entry.startPc until entry.endPc) {
+                    val prev = best
+                    if (prev == null || (entry.endPc - entry.startPc) > (prev.endPc - prev.startPc)) best = entry
+                }
+            }
+            return best
+        }
         fun delegateEntries(): Map<String, LvtEntry> {
             val out = mutableMapOf<String, LvtEntry>()
             for (entry in lvtEntries) {
