@@ -98,7 +98,11 @@ class MainActivityLifecycleTest {
     }
 
     private fun openApp(): ActivityController<MainActivity> {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        // Без visible(): окно не прикрепляется, композиция BunnyApp не создаётся, и тест
+        // проверяет только проводку жизненного цикла активности. Композиция держит
+        // статический диспетчер главного потока, а её остановка и уничтожение оставляют
+        // в нём запланированную отправку, которую Robolectric снимает между тестами.
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create().start().resume()
         activity = controller
         idleMainLooper()
         return controller
