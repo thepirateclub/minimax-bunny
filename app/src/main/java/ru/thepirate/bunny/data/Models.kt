@@ -61,6 +61,8 @@ data class CloudModel(
     val fromPcCatalog: Boolean = false,
     /** Выбор аккаунта, сохранённый при слиянии с каталогом ПК. */
     val accountSelected: Boolean = false,
+    /** Имя провайдера из каталога (provider_name); если нет, группа берётся из provider_id. */
+    val providerName: String? = null,
 )
 
 data class CloudPage<T>(

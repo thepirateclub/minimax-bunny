@@ -259,6 +259,7 @@ class ModelSettingsController internal constructor(
         put("model_id", model.modelId)
         put("display_name", model.displayName)
         model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
+        model.providerName?.takeIf { it.isNotBlank() }?.let { put("provider_name", it) }
         if (model.origin == ModelOrigin.PC) put("origin", "pc")
     }.toString()
 
@@ -281,6 +282,7 @@ class ModelSettingsController internal constructor(
                 selected = false,
                 variant = json.str("variant")?.trim()?.takeIf { it.isNotEmpty() },
                 origin = origin,
+                providerName = json.str("provider_name")?.trim()?.takeIf { it.isNotEmpty() },
             )
         } catch (e: Exception) {
             null

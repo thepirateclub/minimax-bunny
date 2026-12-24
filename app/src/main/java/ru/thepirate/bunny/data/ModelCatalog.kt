@@ -34,6 +34,9 @@ internal fun parseModelList(body: JSONObject, origin: ModelOrigin): List<CloudMo
         val variant = item.str("variant")
             ?.trim()
             ?.takeIf { it.isNotEmpty() && it != "none-thinking" }
+        val providerName = (item.str("provider_name") ?: item.str("providerName"))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         result.add(
             CloudModel(
                 providerId = providerId,
@@ -43,6 +46,7 @@ internal fun parseModelList(body: JSONObject, origin: ModelOrigin): List<CloudMo
                 variant = variant,
                 origin = origin,
                 fromPcCatalog = origin == ModelOrigin.PC,
+                providerName = providerName,
             )
         )
     }
@@ -73,6 +77,7 @@ internal fun mergeModelLists(account: List<CloudModel>, pc: List<CloudModel>): L
             current.copy(
                 selected = pcModel.selected,
                 fromPcCatalog = true,
+                providerName = current.providerName ?: pcModel.providerName,
             )
         }
     }

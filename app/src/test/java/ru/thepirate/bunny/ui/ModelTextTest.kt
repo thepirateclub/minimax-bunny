@@ -1,6 +1,7 @@
 package ru.thepirate.bunny.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import ru.thepirate.bunny.data.CloudModel
 import ru.thepirate.bunny.data.ModelOrigin
@@ -17,6 +18,15 @@ class ModelTextTest {
             origin = ModelOrigin.PC,
         )
         assertEquals("Ember 1", humanModelName(model))
+    }
+
+    @Test
+    fun variantIsHumanizedAndEmptyVariantIsHidden() {
+        assertEquals("Thinking", humanModelVariant("thinking"))
+        assertEquals("High effort", humanModelVariant("high-effort"))
+        assertNull(humanModelVariant(null))
+        assertNull(humanModelVariant("   "))
+        assertNull(humanModelVariant("none-thinking"))
     }
 
     @Test

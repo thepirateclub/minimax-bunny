@@ -180,7 +180,10 @@
     <string name="chat_send_with_account_model">Отправить на %1$s</string>
     <string name="chat_change_model">Сменить модель</string>
     <string name="error_chat_model_account_failed">Не удалось переключить чат на модель аккаунта. Выберите модель заново.</string>
-    <string name="models_current">Сейчас: %1$s</string>
+    <string name="models_selected_title">Выбранная модель</string>
+    <string name="models_source_account">Аккаунт</string>
+    <string name="models_source_pc">Компьютер</string>
+    <string name="models_group_other">Другие</string>
     <string name="models_locked_title">Модели недоступны</string>
 
     <string name="nav_back">Назад</string>
