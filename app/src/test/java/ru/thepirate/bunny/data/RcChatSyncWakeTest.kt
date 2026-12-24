@@ -168,7 +168,7 @@ class RcChatSyncWakeTest {
         try {
             visibility.enter(KEY)
             sync.onVisible(KEY, SESSION)
-            firstPassStarted.await()
+            awaitUntil("first pass starts on open") { firstPassStarted.isCompleted }
 
             sync.requestSync(KEY, SESSION)
             awaitUntil("requestSync runs its own pass now") {
