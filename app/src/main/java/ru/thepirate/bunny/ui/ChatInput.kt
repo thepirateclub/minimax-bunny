@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,9 +58,9 @@ fun ChatInputBar(
     val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
     val borderColor by animateColorAsState(
         targetValue = if (state.draft.isNotBlank()) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            bunnyActiveOutlineColor()
         } else {
-            MaterialTheme.colorScheme.outlineVariant
+            bunnyOutlineColor()
         },
         animationSpec = tween(200),
         label = "inputBorder",
@@ -77,19 +76,18 @@ fun ChatInputBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, borderColor),
-            shadowElevation = 1.dp,
+            border = bunnyHairlineBorder(borderColor),
         ) {
-            Column(modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)) {
+            Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
                 BasicTextField(
                     value = state.draft,
                     onValueChange = { chat.updateDraft(key, it) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
                     enabled = enabled && !state.sending,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
@@ -115,7 +113,7 @@ fun ChatInputBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onNewChat != null) {
@@ -139,7 +137,7 @@ fun ChatInputBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 8.dp),
+                .padding(top = 8.dp, bottom = 10.dp),
         )
     }
 }
