@@ -6,7 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class RcApiSelectModelTest {
     private class FakeHttp(private val response: RcHttpResponse) : RcJsonHttp {
         var method: String? = null
@@ -37,8 +42,37 @@ class RcApiSelectModelTest {
         selected = false,
         variant = "thinking",
         origin = ModelOrigin.PC,
-        fromPcCatalog = true,
     )
+
+    @Test
+    fun listModelsRequestsRemoteControlModelsWithSessionIdAndParsesPcFields() = runBlocking {
+        val http = FakeHttp(
+            RcHttpResponse(
+                200,
+                """{"models":[
+                  {"provider_id":"custom_provider:openrouter","model_id":"fireworks/ember-1","display_name":"Ember-1","selected":true,"variant":"thinking","provider_name":"OpenRouter","supported_variants":["thinking",""],"thinking_config":{"mode":"switchable","default_value":"true"},"effort_options":["low","high"],"default_effort":"high","thinking":{"effort":"low"}},
+                  {"provider_id":"minimax","model_id":"MiniMax-M4","display_name":"M4"}
+                ]}""",
+            )
+        )
+        val models = RcApi(http).listModels("token", "phone-1", 22L, "mvs_main")
+        assertEquals(1, http.calls)
+        assertEquals("GET", http.method)
+        assertEquals(
+            "https://agent.minimax.io/minimax-cloud/api/v1/remote-control/models?client=desktop&sessionId=mvs_main",
+            http.url,
+        )
+        assertEquals("22", http.headers["X-Binding-Id"])
+        assertEquals(2, models.size)
+        val first = models.first()
+        assertEquals("OpenRouter", first.providerName)
+        assertEquals(listOf("thinking", ""), first.supportedVariants)
+        assertEquals("switchable", first.thinkingMode)
+        assertEquals("true", first.thinkingDefault)
+        assertEquals(listOf("low", "high"), first.effortOptions)
+        assertEquals("high", first.defaultEffort)
+        assertEquals("low", first.thinkingEffort)
+    }
 
     @Test
     fun selectModelSendsPutToRemoteControlSelectWithBindingHeadersAndBody() = runBlocking {
@@ -68,12 +102,49 @@ class RcApiSelectModelTest {
     }
 
     @Test
-    fun selectModelOmitsBlankVariant() = runBlocking {
+    fun selectModelOmitsAbsentVariant() = runBlocking {
         val http = FakeHttp(RcHttpResponse(200, """{"success":true}"""))
         RcApi(http).selectModel("token", "phone-1", 22L, "mvs_main", ember.copy(variant = null))
         val body = JSONObject(http.body ?: error("body missing"))
         assertEquals(setOf("provider_id", "model_id", "session_id"), body.keys().asSequence().toSet())
         assertNull(body.opt("variant"))
+        assertNull(body.opt("reasoning"))
+        assertNull(body.opt("thinking"))
+    }
+
+    @Test
+    fun selectModelSendsEffortForEffortChoice() = runBlocking {
+        val effortModel = ember.copy(
+            variant = "thinking",
+            effortOptions = listOf("low", "high"),
+            thinkingEffort = "high",
+        )
+        val http = FakeHttp(RcHttpResponse(200, """{"success":true}"""))
+        RcApi(http).selectModel("token", "phone-1", 22L, "mvs_main", effortModel)
+        val body = JSONObject(http.body ?: error("body missing"))
+        assertEquals("thinking", body.getString("variant"))
+        assertEquals("high", body.getJSONObject("thinking").getString("effort"))
+        assertNull(body.opt("reasoning"))
+    }
+
+    @Test
+    fun selectModelSendsReasoningForToggle() = runBlocking {
+        val toggleModel = ember.copy(
+            variant = "thinking",
+            supportedVariants = listOf("thinking", ""),
+        )
+        val onHttp = FakeHttp(RcHttpResponse(200, """{"success":true}"""))
+        RcApi(onHttp).selectModel("token", "phone-1", 22L, "mvs_main", toggleModel)
+        val onBody = JSONObject(onHttp.body ?: error("body missing"))
+        assertEquals("thinking", onBody.getString("variant"))
+        assertEquals(true, onBody.getBoolean("reasoning"))
+
+        val off = withThinking(toggleModel, on = false)
+        val offHttp = FakeHttp(RcHttpResponse(200, """{"success":true}"""))
+        RcApi(offHttp).selectModel("token", "phone-1", 22L, "mvs_main", off)
+        val offBody = JSONObject(offHttp.body ?: error("body missing"))
+        assertEquals("", offBody.getString("variant"))
+        assertEquals(false, offBody.getBoolean("reasoning"))
     }
 
     @Test

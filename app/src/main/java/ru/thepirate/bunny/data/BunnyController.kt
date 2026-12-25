@@ -60,7 +60,7 @@ class BunnyController internal constructor(
         private set
 
     /** Выбор моделей Bunny assistant и Task model из облачного config. Создаётся до чата: чат при создании читает models. */
-    val models = ModelSettingsController(context.applicationContext, this, api)
+    val models = ModelSettingsController(context.applicationContext, this, rcApi)
 
     /** Общий чат с Bunny и переписка в старых облачных чатах. */
     val chat = chatController(this, api)

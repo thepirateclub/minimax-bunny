@@ -18,7 +18,6 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.CloudModel
 import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelSettingsHost
-import ru.thepirate.bunny.data.ModelOrigin
 import ru.thepirate.bunny.data.ModelSettingsStore
 import ru.thepirate.bunny.data.ModelTarget
 import ru.thepirate.bunny.data.RcDeviceBinding
@@ -43,29 +42,6 @@ class ModelSettingsScreenRefreshTest {
             values[key] = value
         }
         override fun clear() = values.clear()
-    }
-
-    private class Gateway : RcModelsGateway {
-        override suspend fun listConsumerBindings(
-            accessToken: String,
-            deviceId: String,
-            consumerType: String,
-        ): List<RcDeviceBinding> = emptyList()
-
-        override suspend fun listModels(
-            accessToken: String,
-            deviceId: String,
-            bindingId: Long,
-            sessionId: String?,
-        ): List<CloudModel> = emptyList()
-
-        override suspend fun selectModel(
-            accessToken: String,
-            deviceId: String,
-            bindingId: Long,
-            sessionId: String,
-            model: CloudModel,
-        ) = Unit
     }
 
     private class SwitchingHost(var pcMainDialogId: String? = null) : ModelSettingsHost {
@@ -104,15 +80,22 @@ class ModelSettingsScreenRefreshTest {
         ) = Unit
     }
 
+    private fun model(modelId: String, selected: Boolean = false) = CloudModel(
+        providerId = "minimax",
+        modelId = modelId,
+        displayName = modelId,
+        selected = selected,
+        variant = null,
+    )
+
     @Test
-    fun openingModelScreenReloadsCatalog() {
-        var cloud = listOf(CloudModel("minimax", "MiniMax-M4", "M4", false, null))
+    fun openingModelScreenReloadsPcCatalog() {
+        val gateway = RecordingGateway().apply { pcModels = listOf(model("MiniMax-M4", selected = true)) }
         val controller = ModelSettingsController(
             host = Host(),
             store = Store(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            cloudSource = { cloud },
-            rcModels = Gateway(),
+            rcModels = gateway,
             deviceId = { "phone-1" },
         )
         val first = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -127,10 +110,7 @@ class ModelSettingsScreenRefreshTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("MiniMax-M4"), controller.state.models.map { it.modelId })
 
-        cloud = listOf(
-            CloudModel("minimax", "MiniMax-M4", "M4", false, null),
-            CloudModel("minimax", "MiniMax-M3", "M3", false, null),
-        )
+        gateway.pcModels = listOf(model("MiniMax-M4", selected = true), model("MiniMax-M3"))
         val reopened = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         reopened.setContent {
             ModelSettingsContent(
@@ -141,23 +121,18 @@ class ModelSettingsScreenRefreshTest {
             )
         }
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(
-            listOf("MiniMax-M4", "MiniMax-M3"),
-            controller.state.models.map { it.modelId },
-        )
+        assertEquals(listOf("MiniMax-M4", "MiniMax-M3"), controller.state.models.map { it.modelId })
     }
 
-    /** Каталог перезагружается, когда главный диалог ПК появляется и когда исчезает. */
+    /** Каталог перезагружается с sessionId, когда главный диалог ПК появляется и когда исчезает. */
     @Test
     fun catalogReloadsWhenPairedPcMainDialogAppearsAndDisappears() {
         val host = SwitchingHost()
-        val gateway = RecordingGateway()
-        var cloud = listOf(CloudModel("minimax", "MiniMax-M4", "M4", false, null))
+        val gateway = RecordingGateway().apply { pcModels = listOf(model("MiniMax-M4", selected = true)) }
         val controller = ModelSettingsController(
             host = host,
             store = Store(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            cloudSource = { cloud },
             rcModels = gateway,
             deviceId = { "phone-1" },
         )
@@ -177,29 +152,16 @@ class ModelSettingsScreenRefreshTest {
 
         host.pcMainDialogId = "mvs_main"
         pcMainId.value = "mvs_main"
-        gateway.pcModels = listOf(
-            CloudModel(
-                "custom_provider:openrouter",
-                "fireworks/ember-1",
-                "Ember-1",
-                false,
-                null,
-                ModelOrigin.PC,
-                fromPcCatalog = true,
-            ),
-        )
+        gateway.pcModels = listOf(model("Ember-1", selected = true))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(null, "mvs_main"), gateway.sessionIds)
-        assertEquals(
-            listOf("MiniMax-M4", "fireworks/ember-1"),
-            controller.state.models.map { it.modelId },
-        )
+        assertEquals(listOf("Ember-1"), controller.state.models.map { it.modelId })
 
         host.pcMainDialogId = null
         pcMainId.value = null
         gateway.pcModels = emptyList()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(null, "mvs_main", null), gateway.sessionIds)
-        assertEquals(listOf("MiniMax-M4"), controller.state.models.map { it.modelId })
+        assertEquals(emptyList<String>(), controller.state.models.map { it.modelId })
     }
 }

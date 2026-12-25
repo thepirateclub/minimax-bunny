@@ -9,7 +9,7 @@ import java.lang.reflect.Modifier
 import java.time.Duration
 
 internal fun clearSyncTestState(context: Context) {
-    listOf("bunny_auth", "bunny_rc_check", "bunny_rc_main").forEach { name ->
+    listOf("bunny_auth", "bunny_rc_check", "bunny_rc_main", "bunny_models").forEach { name ->
         context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
     }
 }
@@ -60,7 +60,6 @@ internal fun installProcessBunnyController(controller: BunnyController): () -> U
 internal class FakeCloudApi(
     var agents: List<CloudAgent> = listOf(CloudAgent("bunny", "mavis")),
     var sessionsPage: CloudPage<CloudSession> = CloudPage(emptyList(), null, false),
-    var models: List<CloudModel> = emptyList(),
     var createdSessionId: String = "cloud-session",
     var messagesPage: CloudPage<CloudMessage> = CloudPage(emptyList(), null, false),
 ) : CloudApi() {
@@ -81,8 +80,6 @@ internal class FakeCloudApi(
         cursor: String?,
         limit: Int,
     ): CloudPage<CloudSession> = sessionsPage
-
-    override suspend fun listModels(accessToken: String): List<CloudModel> = models
 
     override suspend fun createSession(accessToken: String, agentName: String, model: CloudModel?): String {
         createdSessions += agentName

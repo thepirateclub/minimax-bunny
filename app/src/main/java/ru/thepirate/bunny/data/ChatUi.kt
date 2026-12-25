@@ -15,6 +15,5 @@ interface ChatUiController {
     fun setConversationVisible(key: String) {}
     fun clearConversationVisible(key: String) {}
     fun refreshMissingAnswer(key: String, sessionId: String) {}
-    fun sendWithAccountModel(key: String, knownSessionId: String?) {}
     fun dismissBlockedModel(key: String) {}
 }

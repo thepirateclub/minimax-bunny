@@ -171,7 +171,7 @@ fun ConversationScreen(
         val failureShown = state.failedAssistantMessageId != null &&
             state.messages.any { it.id == state.failedAssistantMessageId && !it.streaming }
         SendErrorBar(chat, chatKey, state, hidden = failureShown)
-        ModelBlockedBar(chat, chatKey, sessionId, state, onOpenModels)
+        ModelBlockedBar(key = chatKey, state = state, onOpenModels = onOpenModels, chat = chat)
         ChatInputBar(
             chat = chat,
             key = chatKey,

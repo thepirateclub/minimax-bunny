@@ -260,7 +260,7 @@ open class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGa
             null,
             bindingHeaders(deviceId, bindingId),
         )
-        return parseModelList(body, ModelOrigin.PC)
+        return parsePcModelList(body)
     }
 
     /** Выбор модели сессии на ПК: PUT /remote-control/models/select. */
@@ -271,12 +271,7 @@ open class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGa
         sessionId: String,
         model: CloudModel,
     ) {
-        val payload = JSONObject().apply {
-            put("provider_id", model.providerId)
-            put("model_id", model.modelId)
-            put("session_id", sessionId)
-            model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
-        }.toString()
+        val payload = modelSelectPayload(model, sessionId).toString()
         val body = requestJson(
             accessToken,
             "PUT",

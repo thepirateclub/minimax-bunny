@@ -23,6 +23,7 @@ class ErrorTextMappingTest {
         assertEquals(R.string.error_session_busy, errorMessageRes(UiError.SessionBusy))
         assertEquals(R.string.error_pc_offline, errorMessageRes(UiError.PcOffline))
         assertEquals(R.string.models_pc_unavailable, errorMessageRes(UiError.PcModelUnavailable))
+        assertEquals(R.string.models_task_pc_unavailable, errorMessageRes(UiError.PcTaskModelUnavailable))
         assertEquals(R.string.error_chat_model_account_failed, errorMessageRes(UiError.ChatModelUnavailable))
         assertEquals(R.string.error_interrupted, errorMessageRes(UiError.Interrupted))
         assertEquals(R.string.error_unknown, errorMessageRes(UiError.Unknown))

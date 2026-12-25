@@ -44,7 +44,6 @@ class RcApiPipelineTest {
         selected = false,
         variant = "thinking",
         origin = ModelOrigin.PC,
-        fromPcCatalog = true,
     )
 
     private val gatewayPrefix = "https://agent.minimax.io/minimax-cloud/api/v1/remote-control/"

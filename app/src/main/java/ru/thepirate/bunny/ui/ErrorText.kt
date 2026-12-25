@@ -24,6 +24,7 @@ internal fun errorMessageRes(error: UiError, context: ErrorContext = ErrorContex
     UiError.SessionBusy -> R.string.error_session_busy
     UiError.PcOffline -> R.string.error_pc_offline
     UiError.PcModelUnavailable -> R.string.models_pc_unavailable
+    UiError.PcTaskModelUnavailable -> R.string.models_task_pc_unavailable
     UiError.ChatModelUnavailable -> R.string.error_chat_model_account_failed
     UiError.Interrupted -> R.string.error_interrupted
     UiError.Unknown -> R.string.error_unknown

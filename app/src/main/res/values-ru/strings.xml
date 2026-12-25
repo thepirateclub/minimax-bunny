@@ -173,16 +173,25 @@
     <string name="pc_status_action_retry">Проверить снова</string>
 
     <string name="models_sign_in_required">Войдите в аккаунт, чтобы загрузить модели.</string>
-    <string name="models_empty">Моделей пока нет</string>
-    <string name="models_note">Для чатов на компьютере выбранная модель применяется к главному диалогу. Без компьютера чаты Bunny используют модель аккаунта.</string>
-    <string name="models_pc_unavailable">Эта модель доступна только в главном диалоге на подключённом компьютере.</string>
-    <string name="chat_model_pc_unavailable">Выбрана модель компьютера %1$s. В чате без компьютера она недоступна. Отправьте сообщение на модели аккаунта или выберите другую модель.</string>
-    <string name="chat_send_with_account_model">Отправить на %1$s</string>
+    <string name="models_empty">Компьютер не прислал ни одной модели</string>
+    <string name="models_empty_message">Проверьте список моделей на компьютере и обновите.</string>
+    <string name="models_note">Список моделей приходит с подключённого компьютера. Выбранная модель применяется к главному диалогу на компьютере.</string>
+    <string name="models_pc_unavailable">Не удалось применить модель к текущему чату. Выбор остался прежним.</string>
+    <string name="models_task_pc_unavailable">Модель задач меняется на компьютере. С телефона выбрать её нельзя.</string>
+    <string name="models_load_failed_title">Не удалось загрузить список моделей</string>
+    <string name="models_load_failed_text">Произошла ошибка: %1$s</string>
+    <string name="models_reasoning_title">Рассуждения</string>
+    <string name="models_reasoning_on">С рассуждениями</string>
+    <string name="models_reasoning_off">Без рассуждений</string>
+    <string name="models_effort_default">По умолчанию</string>
+    <string name="models_effort_minimal">Минимальный</string>
+    <string name="models_effort_low">Низкий</string>
+    <string name="models_effort_medium">Средний</string>
+    <string name="models_effort_high">Высокий</string>
+    <string name="chat_model_pc_unavailable">Выбрана модель компьютера %1$s. В чате без компьютера она недоступна. Выберите модель в настройках.</string>
     <string name="chat_change_model">Сменить модель</string>
     <string name="error_chat_model_account_failed">Не удалось переключить чат на модель аккаунта. Выберите модель заново.</string>
     <string name="models_selected_title">Выбранная модель</string>
-    <string name="models_source_account">Аккаунт</string>
-    <string name="models_source_pc">Компьютер</string>
     <string name="models_group_other">Другие</string>
     <string name="models_locked_title">Модели недоступны</string>
 
