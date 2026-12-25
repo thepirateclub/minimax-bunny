@@ -143,11 +143,15 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
     /** Строка содержания: собственного узла у неё нет, границы берём по тексту и полям строки. */
     private fun detailRowBounds(text: String, like: Rect): Rect {
         val label = textBounds(text)
-        val pad = px(3f)
+        val pad = px(StepTreeDetailTop.value)
         return Rect(like.left, label.top - pad, like.right, label.bottom + pad)
     }
 
-    private fun assertLineMeetsRowCenter(
+    /**
+     * У шага ветка приходит в центр строки, к иконке. У строки содержания иконки нет,
+     * поэтому ветка приходит в верхнюю точку текста, а не в середину абзаца.
+     */
+    private fun assertLineMeetsRowAnchor(
         bitmap: Bitmap,
         text: String,
         depth: Int,
@@ -156,10 +160,11 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
     ) {
         val label = textBounds(text)
         val lineY = branchLineY(bitmap, row, depth)
-        val offsetDp = abs(lineY - label.center.y) / density
+        val expected = if (detail) label.top else label.center.y
+        val offsetDp = abs(lineY - expected) / density
         assertTrue(
-            "ветка приходит не в центр строки: " + text + " линия=" + lineY +
-                " центр=" + label.center.y + " смещение=" + offsetDp + " dp",
+            "ветка приходит не туда: " + text + " линия=" + lineY +
+                " ожидалось=" + expected + " смещение=" + offsetDp + " dp",
             offsetDp <= 1.5f,
         )
         val reach = if (detail) StepTreeBranch.value + StepTreeIconColumn.value else StepTreeBranch.value
@@ -167,12 +172,12 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
     }
 
     @Test
-    fun branchLinesMeetIconAndTextCenterInLightTheme() {
+    fun branchLinesMeetRowAnchorsInLightTheme() {
         show(darkTheme = false, expandFirstStep = true)
         val bitmap = shot()
-        assertLineMeetsRowCenter(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
-        assertLineMeetsRowCenter(bitmap, context.getString(R.string.step_command_done), depth = 0)
-        assertLineMeetsRowCenter(
+        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
+        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_command_done), depth = 0)
+        assertLineMeetsRowAnchor(
             bitmap,
             context.getString(
                 R.string.step_edit_file_done,
@@ -181,15 +186,17 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
             depth = 0,
         )
         val detailRow = detailRowBounds("First detail line", rowBounds(context.getString(R.string.step_command_done)))
-        assertLineMeetsRowCenter(bitmap, "First detail line", depth = 1, row = detailRow, detail = true)
+        assertLineMeetsRowAnchor(bitmap, "First detail line", depth = 1, row = detailRow, detail = true)
     }
 
     @Test
-    fun branchLinesMeetIconAndTextCenterInDarkTheme() {
-        show(darkTheme = true, expandFirstStep = false)
+    fun branchLinesMeetRowAnchorsInDarkTheme() {
+        show(darkTheme = true, expandFirstStep = true)
         val bitmap = shot()
-        assertLineMeetsRowCenter(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
-        assertLineMeetsRowCenter(bitmap, context.getString(R.string.step_command_done), depth = 0)
+        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
+        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_command_done), depth = 0)
+        val detailRow = detailRowBounds("First detail line", rowBounds(context.getString(R.string.step_command_done)))
+        assertLineMeetsRowAnchor(bitmap, "First detail line", depth = 1, row = detailRow, detail = true)
     }
 
     @Test

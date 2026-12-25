@@ -39,6 +39,9 @@ internal val StepTreeGap: Dp = 6.dp
 internal val StepTreeIconColumn: Dp = 22.dp
 internal val StepTreeLineWidth: Dp = 1.5.dp
 
+/** Поле над текстом строки содержания: сюда приходит её ветка, в верхнюю точку текста. */
+internal val StepTreeDetailTop: Dp = 3.dp
+
 private fun stepContentStart(depth: Int): Dp =
     StepTreeRailStart + StepTreeIndent * depth + StepTreeBranch + StepTreeGap
 
@@ -140,7 +143,7 @@ private fun StepTreeDetailRow(row: StepTreeRow, node: StepNode.Detail) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = start, top = 3.dp, bottom = 3.dp),
+                .padding(start = start, top = StepTreeDetailTop, bottom = StepTreeDetailTop),
         )
     }
 }
@@ -155,9 +158,12 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
     val indentPx = with(density) { StepTreeIndent.toPx() }
     val branchPx = with(density) { StepTreeBranch.toPx() }
     val detailReach = with(density) { (StepTreeBranch + StepTreeIconColumn).toPx() }
+    val detailTopPx = with(density) { StepTreeDetailTop.toPx() }
     val rowRail = with(density) { railOffset(row.depth).toPx() }
     Canvas(modifier = modifier) {
-        val centerY = size.height / 2f
+        // У шага ветка приходит в центр строки, к иконке. У строки содержания иконки нет,
+        // поэтому ветка приходит в верхнюю точку текста, а не в середину абзаца.
+        val anchorY = if (row.node is StepNode.Detail) detailTopPx else size.height / 2f
         row.guides.forEach { depth ->
             val x = startPx + indentPx * depth
             drawLine(
@@ -168,7 +174,7 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
                 cap = StrokeCap.Round,
             )
         }
-        val verticalEnd = if (row.isLast) centerY else size.height
+        val verticalEnd = if (row.isLast) anchorY else size.height
         drawLine(
             color = color,
             start = Offset(rowRail, 0f),
@@ -179,8 +185,8 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
         val reach = if (row.node is StepNode.Detail) detailReach else branchPx
         drawLine(
             color = color,
-            start = Offset(rowRail, centerY),
-            end = Offset(rowRail + reach, centerY),
+            start = Offset(rowRail, anchorY),
+            end = Offset(rowRail + reach, anchorY),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
