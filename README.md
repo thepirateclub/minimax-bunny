@@ -39,12 +39,12 @@ stop working at any time.
 |---|---|
 | Sign-in | OAuth 2.0 Device Authorization Flow with PKCE S256 on the MiniMax account host; the user opens the browser link and confirms the code; tokens stay in private SharedPreferences and are never logged |
 | Chat | Main dialog on the paired PC (and a secondary cloud chat mode when no PC is paired): streaming answer over SSE, readable step descriptions in plain language, wait card with the current step, last actions, timer and average answer time |
-| Waiting game | Optional "Carrot garden" mini-game offered while an answer is pending: a 7x6 board, seeded levels verified as solvable by a BFS solver, touch swipe and on-screen controls |
+| Waiting game | Optional "Carrot garden" mini-game offered from 20 seconds of waiting for an answer: a 7x6 board, seeded levels verified as solvable by a BFS solver, touch swipe and on-screen controls |
 | Projects | PC project spaces with nested task chats, activity sections, counters, statuses, relative time and search; projects are created on the PC because the phone API has no create-project route |
 | History | Flat list of spawned tasks (Bunny assignments, local and background tasks, child tasks) from the real `assignment` and `purpose` fields, with an open task screen and its real conversation |
-| Remote Control | Pairing wizard for the PC, connected PC screen, PC chat list, PC main dialog and PC task chats |
+| Remote Control | Pairing wizard for the PC (4-digit code, connection check through a chat on the PC and verification of the main chat), connected PC screen, and the paired computer's main dialog chat on the Chat screen; PC task chats open from Projects and History |
 | Models | Catalog loaded only from the paired PC; assistant model selection is applied on the PC through `PUT /remote-control/models/select` and saved only after success; reasoning effort or on/off switch depending on the model; honest error panel when the catalog cannot be loaded |
-| Interface | English and Russian, light and dark Material 3 themes, custom linear icon set; no analytics, no advertising and no third-party SDKs |
+| Interface | English and Russian, light and dark Material 3 themes, custom linear icon set; no analytics, no advertising and no third-party service SDKs (the HTTP client is OkHttp) |
 | Placeholders | Tasks, Model mode and Schedule task are empty placeholder routes and are not reachable from the menu or settings |
 
 ## Requirements
@@ -100,9 +100,10 @@ keyAlias=bunny
 keyPassword=change-me
 ```
 
-Keep the keystore and the properties file outside the working tree (or in the
-ignored `signing.properties` file in the repository root) and pass the path
-explicitly:
+Keep the keystore and the properties file outside the working tree and pass
+the path explicitly. The build also reads an ignored `signing.properties` file
+from the repository root if it exists, but keeping the material outside the
+tree is recommended.
 
 ```powershell
 $env:BUNNY_SIGNING_PROPERTIES = 'H:/path/to/keystore.properties'
@@ -133,8 +134,9 @@ other; remove the old build first or install cleanly if you switch between them.
 ## How it works
 
 The application is a single Android Activity written in Kotlin with Jetpack
-Compose and Material 3. It has the `INTERNET` permission only, no background
-services, no analytics and no third-party SDKs; the network layer uses OkHttp.
+Compose and Material 3. It has the `INTERNET` permission only, with no
+background services, no analytics and no advertising; the network layer uses
+OkHttp.
 
 - **Account sign-in.** OAuth 2.0 Device Authorization Flow with PKCE S256 on
   `https://account.minimax.io/oauth2/*`. Login, password and confirmation are
@@ -143,17 +145,23 @@ services, no analytics and no third-party SDKs; the network layer uses OkHttp.
   from the PC are never copied.
 - **Cloud chats.** Requests go to the MiniMax cloud gateway used by the desktop
   client (`https://code.minimax.io/minimax-cloud/api/v1/...` and the
-  `https://agent-stream.minimax.io/...` SSE stream) with request signing that
-  mirrors the desktop client. This is an observed, undocumented interface, not
-  a published API contract.
+  `https://agent-stream.minimax.io/minimax-cloud/api/v1/...` SSE stream) with
+  request signing that mirrors the desktop client. This is an observed,
+  undocumented interface, not a published API contract.
 - **Remote Control.** Pairing, PC chats, projects, task history, the model
-  catalog and assistant model selection use the Remote Control routes of the
-  paired computer through the same gateway. The phone does not change the task
-  model; only the assistant model selected on the PC.
-- **State and privacy.** Chat state, reply statistics (`bunny_stats`), the
-  chosen interface language (`bunny_language`) and onboarding flags are kept
-  locally on the device. Nothing is sent anywhere except the MiniMax account
-  and gateway endpoints listed above.
+  catalog and assistant model selection use the Remote Control gateway at
+  `https://agent.minimax.io/minimax-cloud/api/v1/remote-control/...` and its
+  stream at `https://agent-stream.minimax.io/minimax-cloud/api/v1/remote-control/...`.
+  The phone does not change the task model; only the assistant model selected on
+  the PC.
+- **State and privacy.** OAuth tokens live only in the private `bunny_auth`
+  SharedPreferences. Reply timing statistics and the mini-game record live in
+  `bunny_stats`, the interface language in `bunny_language`, model preferences
+  in `bunny_models`, and onboarding and Remote Control state in `bunny_onboarding`,
+  `bunny_rc`, `bunny_rc_main` and `bunny_rc_check`. Chat messages are kept in
+  memory for the current app session. Nothing is sent anywhere except the
+  MiniMax hosts `account.minimax.io`, `code.minimax.io`, `agent.minimax.io` and
+  `agent-stream.minimax.io`.
 
 ## Limitations and disclaimers
 
@@ -183,7 +191,7 @@ services, no analytics and no third-party SDKs; the network layer uses OkHttp.
 ./gradlew assembleDebug
 ```
 
-CI runs the same two commands on every push and pull request, see
+CI runs the same two commands on pushes to `main` and on pull requests, see
 [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 Project rules from [AGENTS.md](AGENTS.md) apply to changes: only Bunny
@@ -203,7 +211,6 @@ app/src/main/java/ru/thepirate/bunny/
   data/                    OAuth, cloud gateway, Remote Control API, parsers, stores
   ui/                      Compose screens, components, icons, theme, mini-game
 app/src/main/res/          strings (English, Russian), themes, launcher icons, game art
-app/src/main/assets/game/  game atlas, manifest and board background
 app/src/debug/java/ru/thepirate/bunny/ui/
                            Icon check screen and its debug-only route and strings
 app/src/release/java/ru/thepirate/bunny/ui/

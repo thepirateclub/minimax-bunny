@@ -8,7 +8,8 @@ MiniMax product and is not supported by MiniMax.
 
 The application talks to MiniMax cloud endpoints used by the desktop MiniMax Code
 client (OAuth device flow on `account.minimax.io`, the cloud chat gateway on
-`code.minimax.io` and the answer stream on `agent-stream.minimax.io`). Those
+`code.minimax.io`, Remote Control on `agent.minimax.io` and the answer streams
+on `agent-stream.minimax.io`). Those
 endpoints are not a documented public API and their behaviour can change at any
 time. The project does not claim compatibility with future desktop or cloud
 releases beyond what is verified by its tests.
@@ -29,8 +30,8 @@ Do not open a public issue for a vulnerability before a fix exists.
 ## Known exposure and design boundaries
 
 - The application requests only the `INTERNET` permission. It has no background
-  services, no analytics, no advertising and no third-party SDKs; the HTTP client
-  is OkHttp.
+  services, no analytics, no advertising and no third-party service SDKs; the HTTP
+  client is OkHttp.
 - OAuth access and refresh tokens are stored only in the private `bunny_auth`
   SharedPreferences and are never logged. Tokens from the computer are never
   copied to the phone.
