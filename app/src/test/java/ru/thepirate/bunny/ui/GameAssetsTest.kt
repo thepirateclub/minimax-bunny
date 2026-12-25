@@ -362,4 +362,23 @@ class GameAssetsTest {
         }
     }
 
+    /**
+     * У каждого нового элемента есть исходник сгенерированной картинки рядом с остальными исходниками
+     * графики: без него перерисовать элемент в том же стиле нечем.
+     */
+    @Test
+    fun newElementSourcesAreStoredNextToOtherArtwork() {
+        val names = listOf("key", "gate", "gate_open", "barrier", "lever", "lever_on", "bridge", "hole")
+        names.forEach { name ->
+            val source = File(assetsDir, "src-original/icon_" + name + ".jpg")
+            assertTrue("missing source for " + name, source.isFile)
+            assertTrue(name + " source must not be empty", source.length() > 10_000L)
+            val image = ImageIO.read(source) ?: error("unreadable source for " + name)
+            assertTrue(
+                name + " source must be a real picture, got " + image.width + "x" + image.height,
+                image.width >= TILE_SIZE && image.height >= TILE_SIZE,
+            )
+        }
+    }
+
 }
