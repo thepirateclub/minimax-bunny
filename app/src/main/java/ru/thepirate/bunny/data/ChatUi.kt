@@ -16,4 +16,9 @@ interface ChatUiController {
     fun clearConversationVisible(key: String) {}
     fun refreshMissingAnswer(key: String, sessionId: String) {}
     fun dismissBlockedModel(key: String) {}
+
+    /** Отправка файлов с телефона: работает только в диалоге привязанного ПК. */
+    val supportsAttachments: Boolean get() = false
+    fun addAttachment(key: String, attachment: LocalAttachment) {}
+    fun removeAttachment(key: String, id: String) {}
 }

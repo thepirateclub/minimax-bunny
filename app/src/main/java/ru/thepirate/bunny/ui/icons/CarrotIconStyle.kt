@@ -51,6 +51,11 @@ internal data class Bar(
     val path: String,
     val width: Float = 2.8f,
     val tone: Tone = Tone.BODY,
+    /**
+     * Толщина штриха в одноцветном виде без контура. Нужна плотным формам: в одноцветном виде
+     * контур и тело сливаются в одну полосу, и близкие нити скрепки сходятся в пятно.
+     */
+    val monoWidth: Float? = null,
 ) : Layer
 
 /** Точка без контура. */
@@ -116,20 +121,30 @@ private fun addLayer(builder: ImageVector.Builder, layer: Layer, mono: Boolean) 
             }
         }
         is Bar -> {
-            builder.addPath(
-                pathData = addPathNodes(layer.path),
-                stroke = inkBrush(layer.tone, mono),
-                strokeLineWidth = layer.width + OUTLINE,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-            builder.addPath(
-                pathData = addPathNodes(layer.path),
-                stroke = fillBrush(layer.tone, mono),
-                strokeLineWidth = layer.width,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
+            if (mono && layer.monoWidth != null) {
+                builder.addPath(
+                    pathData = addPathNodes(layer.path),
+                    stroke = inkBrush(layer.tone, mono),
+                    strokeLineWidth = layer.monoWidth,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            } else {
+                builder.addPath(
+                    pathData = addPathNodes(layer.path),
+                    stroke = inkBrush(layer.tone, mono),
+                    strokeLineWidth = layer.width + OUTLINE,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+                builder.addPath(
+                    pathData = addPathNodes(layer.path),
+                    stroke = fillBrush(layer.tone, mono),
+                    strokeLineWidth = layer.width,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
         }
         is Dot -> builder.addPath(
             pathData = addPathNodes(circlePath(layer.cx, layer.cy, layer.r)),

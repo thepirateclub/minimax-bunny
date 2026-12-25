@@ -197,6 +197,15 @@ internal object CarrotGlyphs {
             ),
         ),
         glyph(
+            "Paperclip", R.string.icon_name_paperclip,
+            bar(
+                "M20.5 11.15l-8.27 8.27a5.4 5.4 0 0 1-7.64-7.64l8.27-8.27a3.6 3.6 0 0 1 5.09 5.09" +
+                    "l-8.28 8.27a1.8 1.8 0 0 1-2.55-2.55l7.64-7.63",
+                2.4f,
+                monoWidth = 1.9f,
+            ),
+        ),
+        glyph(
             "OpenLink", R.string.icon_name_open_link,
             bar(
                 "M13.4 4.6h6v6M19.4 4.6l-8.2 8.2" +
@@ -243,7 +252,12 @@ private fun fill(path: String, tone: Tone = Tone.BODY, holes: List<String> = emp
 
 private fun flat(path: String, tone: Tone): Layer = Fill(path, tone, outline = false)
 
-private fun bar(path: String, width: Float = 2.8f, tone: Tone = Tone.BODY): Layer = Bar(path, width, tone)
+private fun bar(
+    path: String,
+    width: Float = 2.8f,
+    tone: Tone = Tone.BODY,
+    monoWidth: Float? = null,
+): Layer = Bar(path, width, tone, monoWidth)
 
 private fun line(path: String, width: Float = 1.5f): Layer = Line(path, width)
 

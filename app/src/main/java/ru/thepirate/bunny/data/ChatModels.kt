@@ -22,6 +22,7 @@ data class ChatMessage(
     val durationMs: Long? = null,
     val streaming: Boolean = false,
     val outcome: MessageOutcome? = null,
+    val attachments: List<ChatAttachment> = emptyList(),
 )
 
 /** Ожидание ответа в занятом диалоге ПК, приостановленное уходом с экрана. */
@@ -58,6 +59,9 @@ data class ConversationState(
     val refreshingAnswer: Boolean = false,
     val pendingBusy: PendingBusyWait? = null,
     val draft: String = "",
+    val pendingAttachments: List<LocalAttachment> = emptyList(),
+    val attachmentError: UiError? = null,
+    val uploadingAttachments: Boolean = false,
     val blockedModel: CloudModel? = null,
     val blockedSend: BlockedModelSend? = null,
     val remoteRunning: Boolean = false,

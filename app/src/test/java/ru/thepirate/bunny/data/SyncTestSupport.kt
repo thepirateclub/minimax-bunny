@@ -110,7 +110,11 @@ internal class FakeCloudApi(
 internal class FakeRcApi : RcApi() {
     data class BindingCall(val accessToken: String, val deviceId: String, val consumerType: String)
     data class MessageCall(val sessionId: String, val before: String?)
-    data class SendCall(val sessionId: String, val content: String)
+    data class SendCall(
+        val sessionId: String,
+        val content: String,
+        val attachments: List<RcSendAttachment> = emptyList(),
+    )
 
     val bindingCalls = mutableListOf<BindingCall>()
     val projectCalls = mutableListOf<Long>()
@@ -211,9 +215,10 @@ internal class FakeRcApi : RcApi() {
         bindingId: Long,
         sessionId: String,
         content: String,
+        attachments: List<RcSendAttachment>,
     ): Flow<StreamEvent> {
         sendStreamCalls++
-        val call = SendCall(sessionId, content)
+        val call = SendCall(sessionId, content, attachments)
         sendCalls += call
         return sendStreamHandler(call)
     }

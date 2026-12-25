@@ -27,6 +27,11 @@ internal fun errorMessageRes(error: UiError, context: ErrorContext = ErrorContex
     UiError.PcTaskModelUnavailable -> R.string.models_task_pc_unavailable
     UiError.ChatModelUnavailable -> R.string.error_chat_model_account_failed
     UiError.Interrupted -> R.string.error_interrupted
+    UiError.AttachmentTooLarge -> R.string.error_attachment_too_large
+    UiError.AttachmentTotalTooLarge -> R.string.error_attachment_total_too_large
+    UiError.AttachmentUnreadable -> R.string.error_attachment_unreadable
+    UiError.AttachmentUploadFailed -> R.string.error_attachment_upload_failed
+    UiError.AttachmentBusy -> R.string.error_attachment_busy
     UiError.Unknown -> R.string.error_unknown
     is UiError.Http -> httpMessageRes(error.status, context)
     is UiError.Server, is UiError.Upstream -> if (context == ErrorContext.Pairing) {

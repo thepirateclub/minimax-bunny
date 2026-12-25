@@ -55,10 +55,15 @@ fun ChatInputBar(
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
     festive: Boolean = true,
 ) {
-    val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
+    val controls = chatInputState(
+        enabled = enabled,
+        draft = state.draft,
+        sending = state.sending,
+        hasAttachments = state.pendingAttachments.isNotEmpty(),
+    )
     val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
     val borderColor by animateColorAsState(
-        targetValue = if (state.draft.isNotBlank()) {
+        targetValue = if (state.draft.isNotBlank() || state.pendingAttachments.isNotEmpty()) {
             bunnyActiveOutlineColor()
         } else {
             bunnyOutlineColor()
@@ -86,6 +91,22 @@ fun ChatInputBar(
                 border = bunnyHairlineBorder(borderColor),
             ) {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+                    PendingAttachmentChips(
+                        attachments = state.pendingAttachments,
+                        enabled = enabled && !state.sending,
+                        onRemove = { id -> chat.removeAttachment(key, id) },
+                    )
+                    val attachmentError = state.attachmentError
+                    if (attachmentError != null) {
+                        Text(
+                            text = errorText(attachmentError),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 4.dp),
+                        )
+                    }
                     BasicTextField(
                         value = state.draft,
                         onValueChange = { chat.updateDraft(key, it) },
@@ -120,6 +141,13 @@ fun ChatInputBar(
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (chat.supportsAttachments) {
+                            AttachButton(
+                                enabled = enabled && !state.sending,
+                                onAttachment = { attachment -> chat.addAttachment(key, attachment) },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         if (onNewChat != null) {
                             NewChatButton(enabled = controls.canNewChat, onNewChat = onNewChat)
                         }

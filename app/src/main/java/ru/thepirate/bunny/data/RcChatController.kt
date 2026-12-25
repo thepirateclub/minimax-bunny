@@ -17,8 +17,11 @@ class RcChatController internal constructor(
     context: Context,
     private val owner: BunnyController,
     private val api: RcApi = RcApi(),
+    private val uploader: RcAttachmentUploader = RcAttachmentUploader(),
 ) : ChatUiController {
+    private val appContext = context.applicationContext
     private val sessions = RcSessionsManager(context, owner, api)
+    private val sentAttachments = mutableMapOf<String, List<LocalAttachment>>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyJobs = mutableMapOf<String, Job>()
     private val olderJobs = mutableMapOf<String, Job>()
@@ -27,10 +30,17 @@ class RcChatController internal constructor(
     private var localCounter = 0L
 
     private val gateway = object : RcSendGateway {
-        override suspend fun sendStream(key: String, text: String, onEvent: (StreamEvent) -> Unit) {
+        override suspend fun sendStream(
+            key: String,
+            text: String,
+            attachments: List<LocalAttachment>,
+            onEvent: (StreamEvent) -> Unit,
+        ) {
             owner.authorized { token ->
                 val binding = sessions.resolveBinding(token)
-                api.sendMessageStream(token, sessions.deviceId(), binding, key, text).collect { onEvent(it) }
+                val prepared = uploadRcAttachments(appContext, uploader, token, attachments)
+                api.sendMessageStream(token, sessions.deviceId(), binding, key, text, prepared)
+                    .collect { onEvent(it) }
             }
         }
 
@@ -98,6 +108,7 @@ class RcChatController internal constructor(
 
     val sessionsState: RcSessionsUiState get() = sessions.state
     override val conversations = mutableStateMapOf<String, ConversationState>()
+    override val supportsAttachments: Boolean = true
 
     fun reset() {
         sync.reset()
@@ -111,6 +122,7 @@ class RcChatController internal constructor(
         sendFlow.reset()
         visibility.reset()
         conversations.clear()
+        sentAttachments.clear()
         localCounter = 0L
     }
 
@@ -227,8 +239,9 @@ class RcChatController internal constructor(
         if (state.sending) return
         if (knownSessionId != null && (!state.historyLoaded || state.sessionId != knownSessionId)) return
         val text = state.draft.trim()
-        if (text.isEmpty()) return
-        startSend(key, text, null, null)
+        val attachments = state.pendingAttachments
+        if (text.isEmpty() && attachments.isEmpty()) return
+        startSend(key, text, null, null, attachments)
     }
 
     override fun retry(key: String) {
@@ -236,7 +249,8 @@ class RcChatController internal constructor(
         if (state.sending) return
         val text = state.failedUserText ?: return
         val existingUser = state.failedUserMessageId?.takeIf { id -> state.messages.any { it.id == id } }
-        startSend(key, text, existingUser, state.failedAssistantMessageId)
+        val question = existingUser?.let { id -> state.messages.firstOrNull { it.id == id } }
+        startSend(key, text, existingUser, state.failedAssistantMessageId, retryAttachments(key, question))
     }
 
     override fun stop(key: String) {
@@ -268,6 +282,7 @@ class RcChatController internal constructor(
             failedUserMessageId = null,
             failedAssistantMessageId = null,
             pendingBusy = null,
+            uploadingAttachments = false,
         )
     }
 
@@ -282,7 +297,8 @@ class RcChatController internal constructor(
         if (target.outcome != MessageOutcome.FAILED && target.outcome != MessageOutcome.STOPPED) return
         val userIndex = (index - 1 downTo 0).firstOrNull { state.messages[it].role == "user" } ?: return
         val user = state.messages[userIndex]
-        startSend(key, user.content, user.id, assistantMessageId)
+        val attachments = user.attachments.mapNotNull(::localAttachmentFromMessage)
+        startSend(key, user.content, user.id, assistantMessageId, attachments)
     }
 
     override fun newChat(key: String) = Unit
@@ -360,8 +376,15 @@ class RcChatController internal constructor(
         }
     }
 
-    private fun startSend(key: String, text: String, existingUserId: String?, dropAssistantId: String?) {
+    private fun startSend(
+        key: String,
+        text: String,
+        existingUserId: String?,
+        dropAssistantId: String?,
+        attachments: List<LocalAttachment> = emptyList(),
+    ) {
         val state = conversations[key] ?: ConversationState()
+        sentAttachments[key] = attachments
         val base = if (dropAssistantId != null) {
             state.messages.filterNot { it.id == dropAssistantId }
         } else {
@@ -376,6 +399,7 @@ class RcChatController internal constructor(
                 role = "user",
                 content = text,
                 timestampMs = now,
+                attachments = attachments.map { it.toChatAttachment() },
             )
         } else {
             null
@@ -406,11 +430,32 @@ class RcChatController internal constructor(
             failedAssistantMessageId = null,
             refreshingAnswer = false,
             pendingBusy = null,
+            pendingAttachments = emptyList(),
+            attachmentError = null,
+            uploadingAttachments = attachments.isNotEmpty(),
         )
         refreshJobs.remove(key)?.cancel()
         // В занятом диалоге наш вопрос остаётся в переписке, даже если resume не пришлёт эхо.
         val baseMessages = if (newUser != null) base + newUser else base
-        sendFlow.startSend(key, assistantId, text, baseMessages, baseline)
+        sendFlow.startSend(key, assistantId, text, attachments, baseMessages, baseline)
+    }
+
+    override fun addAttachment(key: String, attachment: LocalAttachment) {
+        update(key) { it.withAddedAttachment(attachment) }
+    }
+
+    override fun removeAttachment(key: String, id: String) {
+        update(key) { it.withoutAttachment(id) }
+    }
+
+    /**
+     * Файлы повторной отправки: из сообщения с вопросом, а если шлюз уже заменил его своим -
+     * из последней отправки, пока документы телефона ещё доступны.
+     */
+    private fun retryAttachments(key: String, user: ChatMessage?): List<LocalAttachment> {
+        val fromMessage = user?.attachments?.mapNotNull(::localAttachmentFromMessage).orEmpty()
+        if (fromMessage.size == (user?.attachments?.size ?: 0)) return fromMessage
+        return sentAttachments[key].orEmpty()
     }
 
     private fun isVisible(key: String): Boolean = visibility.isVisible(key)

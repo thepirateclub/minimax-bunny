@@ -20,7 +20,15 @@ class RcSendFlowTest {
         var deliverCalls = 0
         var resumeHandler: suspend (String, (StreamEvent) -> Unit) -> Unit = { _, _ -> }
 
-        override suspend fun sendStream(key: String, text: String, onEvent: (StreamEvent) -> Unit) {
+        var lastAttachments: List<LocalAttachment> = emptyList()
+
+        override suspend fun sendStream(
+            key: String,
+            text: String,
+            attachments: List<LocalAttachment>,
+            onEvent: (StreamEvent) -> Unit,
+        ) {
+            lastAttachments = attachments
             sendError?.let { throw it }
         }
 
@@ -80,7 +88,7 @@ class RcSendFlowTest {
             sending = true,
             messages = past + question + placeholder,
         )
-        flow.startSend(KEY, "local-a-9", TEXT, past + question, baseline)
+        flow.startSend(KEY, "local-a-9", TEXT, emptyList(), past + question, baseline)
     }
 
     private fun busyError() = CloudApiException(
