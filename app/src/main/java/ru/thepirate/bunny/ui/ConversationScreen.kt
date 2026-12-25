@@ -80,7 +80,7 @@ fun ConversationScreen(
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
     var turnState by remember(chatKey) { mutableStateOf(TurnState()) }
-    val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, displayMessageText(it.content).isNotBlank()) }
+    val snapshots = state.messages.map { AnswerSnapshot(it.id, it.role, it.streaming, it.outcome, hasVisibleMessageContent(it.content)) }
     val historySeedReady = sessionId == null || state.historyLoaded
     val turnInput = TurnInput(
         snapshots = snapshots,
@@ -230,7 +230,7 @@ private fun MessageList(
     ) {
         itemsIndexed(reversed, key = { _, item -> item.id }) { revIndex, message ->
             val isLatest = message.id == latestId
-            val hasText = message.role == "assistant" && displayMessageText(message.content).isNotBlank()
+            val hasText = message.role == "assistant" && hasVisibleMessageContent(message.content)
             val preparingLatest = preparing && isLatest && message.role == "assistant" &&
                 !message.streaming && !hasText
             val presentation = answerPresentation(
@@ -317,8 +317,8 @@ private fun MessageItem(
 
 @Composable
 private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
-    val text = remember(message.content) { displayMessageText(message.content) }
-    if (text.isBlank()) return
+    val segments = remember(message.content) { messageSegments(message.content) }
+    if (segments.isEmpty()) return
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -332,9 +332,10 @@ private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                SelectionContainer {
-                    Text(text = text, style = MaterialTheme.typography.bodyLarge)
-                }
+                MessageSegmentsView(
+                    segments = segments,
+                    textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
         }
     }
@@ -356,6 +357,7 @@ private fun AssistantMessage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val segments = remember(message.content) { messageSegments(message.content) }
     val text = remember(message.content) { displayMessageText(message.content) }
     val steps = if (message.streaming && message.content.isBlank()) {
         emptyList()
@@ -367,14 +369,12 @@ private fun AssistantMessage(
         if (steps.isNotEmpty()) {
             StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp))
         }
-        if (text.isNotBlank()) {
-            SelectionContainer {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        if (segments.isNotEmpty()) {
+            MessageSegmentsView(
+                segments = segments,
+                textColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         if (message.streaming) {
             if (message.content.isBlank() || gameVisibleWhileWaiting(message.streaming, turnUi.gameOpen)) {
@@ -400,17 +400,17 @@ private fun AssistantMessage(
                 modifier = Modifier.padding(top = 8.dp),
                 timeText = presentation.cardTimeMs?.let { formatAnswerTime(it) },
                 detail = detail,
-                onCopy = if (actions.canCopy) {
+                onCopy = if (actions.canCopy && text.isNotBlank()) {
                     { copyAnswer(context, text) }
                 } else {
                     null
                 },
                 onRepeat = if (actions.canRetry) onRepeat else null,
             )
-        } else if (text.isNotBlank() || steps.isNotEmpty()) {
+        } else if (segments.isNotEmpty() || steps.isNotEmpty()) {
             AssistantActions(
                 content = text,
-                canCopy = actions.canCopy,
+                canCopy = actions.canCopy && text.isNotBlank(),
                 durationMs = message.durationMs,
             )
         }

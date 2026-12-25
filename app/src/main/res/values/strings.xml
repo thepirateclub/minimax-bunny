@@ -418,4 +418,13 @@
     <string name="workbench_task_open_parent">Open the parent task</string>
     <string name="workbench_refresh">Refresh tasks</string>
     <string name="workbench_task_children">Child tasks: %1$d</string>
+    <string name="icon_name_file">File</string>
+    <string name="icon_name_image">Image</string>
+    <string name="deliver_type_file">File</string>
+    <string name="deliver_type_image">Image</string>
+    <string name="deliver_type_link">Link</string>
+    <string name="deliver_type_other">Attachment</string>
+    <string name="deliver_role_evidence">Evidence</string>
+    <string name="deliver_unavailable">The file stays on the computer: the app cannot fetch it from the PC.</string>
+    <string name="deliver_path">Path: %1$s</string>
 </resources>

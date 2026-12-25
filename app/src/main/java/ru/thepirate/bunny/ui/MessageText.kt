@@ -16,9 +16,21 @@ private val MULTI_SPACE = Regex("[ \\t]{2,}")
 private val SPACE_BEFORE_PUNCT = Regex(" +([.,;:!?])")
 private val EXTRA_BLANKS = Regex("\\n{3,}")
 
-/** Текст ответа Bunny без служебных ссылок, внутренних ID и сырой markdown-разметки. */
-fun displayMessageText(content: String): String {
-    var text = TASK_REPORT.replace(content, "")
+private val DELIVER_BLOCK = Regex("(?is)<deliver-assets(?:\\s[^>]*)?>.*?</deliver-assets\\s*>")
+private val DELIVER_OPEN_TAIL = Regex("(?is)<deliver-assets(?:\\s[^>]*)?>.*$")
+private val DELIVER_OPEN_TAG = Regex("(?i)<deliver-assets(?:\\s[^>]*)?>")
+private val DELIVER_CLOSE_TAG = Regex("(?i)</deliver-assets\\s*>")
+private val MEDIA_TAG = Regex("(?is)<media\\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*/?>")
+private val PARTIAL_MARKUP_PREFIXES = listOf("<deliver-assets", "</deliver-assets", "<media")
+
+/** Очистка текста сообщения без служебных ссылок, внутренних ID и сырой markdown-разметки. */
+internal fun cleanMessageText(content: String): String {
+    var text = DELIVER_BLOCK.replace(content, " ")
+    text = DELIVER_OPEN_TAIL.replace(text, "")
+    text = MEDIA_TAG.replace(text, " ")
+    text = DELIVER_OPEN_TAG.replace(text, " ")
+    text = DELIVER_CLOSE_TAG.replace(text, " ")
+    text = TASK_REPORT.replace(text, "")
     text = TASK_REPORT_OPEN.replace(text, "")
     text = TASK_LINK_LINE.replace(text, "")
     text = SESSION_LABEL.replace(text, "")
@@ -34,12 +46,34 @@ fun displayMessageText(content: String): String {
     text = INLINE_CODE.replace(text) { it.groupValues[1] }
     text = BOLD_TEXT.replace(text) { it.groupValues[1] }
     text = HEADING.replace(text, "")
-    return text.lines()
+    val cleaned = text.lines()
         .joinToString("\n") { line ->
             line.replace(MULTI_SPACE, " ")
                 .replace(SPACE_BEFORE_PUNCT) { it.groupValues[0].trim() }
                 .trim()
         }
         .replace(EXTRA_BLANKS, "\n\n")
+        .trim()
+    return stripIncompleteMarkupTail(cleaned)
+}
+
+/** Обрезает недописанный тег выдачи файлов, пока ответ ещё идёт потоком. */
+private fun stripIncompleteMarkupTail(text: String): String {
+    val lastOpen = text.lastIndexOf('<')
+    if (lastOpen < 0) return text
+    val tail = text.substring(lastOpen)
+    if (tail.contains('>')) return text
+    val lower = tail.lowercase()
+    if (PARTIAL_MARKUP_PREFIXES.any { prefix -> prefix.startsWith(lower) || lower.startsWith(prefix) }) {
+        return text.substring(0, lastOpen).trimEnd()
+    }
+    return text
+}
+
+/** Текст ответа Bunny без служебных ссылок, внутренних ID, блока выдачи файлов и сырой markdown-разметки. */
+fun displayMessageText(content: String): String {
+    return messageSegments(content)
+        .filterIsInstance<MessageSegment.TextPart>()
+        .joinToString("\n") { it.text }
         .trim()
 }

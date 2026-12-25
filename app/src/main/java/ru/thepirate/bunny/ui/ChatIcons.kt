@@ -160,6 +160,19 @@ object ChatIcons {
         "M12 16v4",
     )
 
+    val File: ImageVector = stroke(
+        "File",
+        "M7 3h7l4 4v14H7z",
+        "M14 3v4h4",
+    )
+
+    val Image: ImageVector = stroke(
+        "Image",
+        "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+        "M4 16l4.5-4.5 4 4L15 13l5 5",
+        "M9 9h.01",
+    )
+
     val Link: ImageVector = stroke(
         "Link",
         "M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1",
