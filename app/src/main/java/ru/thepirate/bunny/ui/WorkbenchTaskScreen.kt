@@ -38,6 +38,7 @@ fun WorkbenchTaskScreen(
     sessionId: String,
     onOpenTask: (String) -> Unit,
     onSessionExpired: () -> Unit,
+    onOpenChatLink: (String) -> Unit = {},
 ) {
     val state = controller.rcChat.sessionsState
     val ready = state as? RcSessionsUiState.Ready
@@ -62,6 +63,7 @@ fun WorkbenchTaskScreen(
         sessionId = sessionId,
         onNewChat = null,
         onSessionExpired = onSessionExpired,
+        onChatLinkClick = onOpenChatLink,
         banner = {
             if (task != null) {
                 WorkbenchTaskBanner(task = task, nowMs = nowMs, onOpenTask = onOpenTask)

@@ -46,9 +46,10 @@ fun ChatScreen(
     controller: BunnyController,
     onOpenRemoteControl: () -> Unit = {},
     onOpenModels: () -> Unit = {},
+    onOpenChatLink: (String) -> Unit = {},
 ) {
     when (controller.authState) {
-        AuthUiState.LoggedIn -> BunnyChatPane(controller, onOpenRemoteControl, onOpenModels)
+        AuthUiState.LoggedIn -> BunnyChatPane(controller, onOpenRemoteControl, onOpenModels, onOpenChatLink)
         else -> LoginPane(controller)
     }
 }
@@ -58,6 +59,7 @@ private fun BunnyChatPane(
     controller: BunnyController,
     onOpenRemoteControl: () -> Unit,
     onOpenModels: () -> Unit,
+    onOpenChatLink: (String) -> Unit,
 ) {
     LaunchedEffect(Unit) { controller.refreshPcState() }
     val status = controller.pcStatus
@@ -91,6 +93,7 @@ private fun BunnyChatPane(
             onNewChat = null,
             onSessionExpired = {},
             onOpenModels = onOpenModels,
+            onChatLinkClick = onOpenChatLink,
             banner = if (status == PcStatus.Connected) {
                 null
             } else {
@@ -104,7 +107,7 @@ private fun BunnyChatPane(
             },
         )
 
-        else -> CloudWithoutPcConversation(controller, status, onStatusAction, onOpenModels)
+        else -> CloudWithoutPcConversation(controller, status, onStatusAction, onOpenModels, onOpenChatLink)
     }
 }
 
@@ -141,6 +144,7 @@ private fun CloudWithoutPcConversation(
     status: PcStatus,
     onStatusAction: (PcStatusAction) -> Unit,
     onOpenModels: () -> Unit,
+    onOpenChatLink: (String) -> Unit,
 ) {
     ConversationScreen(
         chat = controller.chat,
@@ -150,6 +154,7 @@ private fun CloudWithoutPcConversation(
         onNewChat = { controller.chat.newChat(ChatController.NEW_CHAT_KEY) },
         onSessionExpired = {},
         onOpenModels = onOpenModels,
+        onChatLinkClick = onOpenChatLink,
         banner = {
             PcStatusCard(
                 status = status,

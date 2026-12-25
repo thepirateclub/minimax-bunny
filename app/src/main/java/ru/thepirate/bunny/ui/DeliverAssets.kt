@@ -17,7 +17,11 @@ data class DeliverableItem(
 
 /** Часть сообщения в порядке текста: обычный текст или карточки выданных файлов. */
 sealed interface MessageSegment {
-    data class TextPart(val text: String) : MessageSegment
+    data class TextPart(
+        val text: String,
+        val codeSpans: List<InlineCodeSpan> = emptyList(),
+        val chatLinkSpans: List<ChatLinkSpan> = emptyList(),
+    ) : MessageSegment
     data class Assets(val items: List<DeliverableItem>) : MessageSegment
 }
 
@@ -30,11 +34,9 @@ fun messageSegments(content: String): List<MessageSegment> {
     val result = ArrayList<MessageSegment>()
     for (segment in splitRawSegments(content)) {
         when (segment) {
-            is MessageSegment.TextPart -> {
-                val cleaned = cleanMessageText(segment.text)
-                if (cleaned.isNotEmpty()) result.add(MessageSegment.TextPart(cleaned))
-            }
+            is MessageSegment.TextPart -> result.addAll(parseTextAndServiceSegments(segment.text))
             is MessageSegment.Assets -> appendAssets(result, segment.items)
+            is ServiceQuote, is ServiceAnswer, is ServiceNotice -> Unit
         }
     }
     return result
@@ -49,7 +51,7 @@ private fun splitRawSegments(content: String): List<MessageSegment> {
     val result = ArrayList<MessageSegment>()
     var cursor = 0
     while (cursor < content.length) {
-        val open = DELIVER_OPEN.find(content, cursor)
+        val open = findOutsideInlineCode(content, cursor, DELIVER_OPEN)
         if (open == null) {
             appendTextWithMedia(content.substring(cursor), result)
             break
@@ -76,7 +78,7 @@ private fun splitRawSegments(content: String): List<MessageSegment> {
 private fun appendTextWithMedia(raw: String, out: MutableList<MessageSegment>) {
     var cursor = 0
     while (cursor < raw.length) {
-        val media = MEDIA_TAG.find(raw, cursor)
+        val media = findOutsideInlineCode(raw, cursor, MEDIA_TAG)
         if (media == null) {
             out.add(MessageSegment.TextPart(raw.substring(cursor)))
             break
@@ -177,3 +179,26 @@ private fun decodeEntities(value: String): String = value
     .replace("&lt;", "<")
     .replace("&gt;", ">")
     .replace("&amp;", "&")
+
+/** Ищет тег вне фрагментов встроенного кода: теги внутри обратных кавычек показываются буквально. */
+private fun findOutsideInlineCode(text: String, start: Int, regex: Regex): MatchResult? {
+    var from = start
+    while (from < text.length) {
+        val match = regex.find(text, from) ?: return null
+        val codeStart = nextInlineCodeStart(text, from, match.range.first)
+        if (codeStart < 0) return match
+        val codeEnd = inlineCodeEndAt(text, codeStart)
+        if (codeEnd <= codeStart) return match
+        from = codeEnd
+    }
+    return null
+}
+
+private fun nextInlineCodeStart(text: String, from: Int, limit: Int): Int {
+    var index = from
+    while (index < limit) {
+        if (text[index] == '`' && inlineCodeEndAt(text, index) > index) return index
+        index++
+    }
+    return -1
+}

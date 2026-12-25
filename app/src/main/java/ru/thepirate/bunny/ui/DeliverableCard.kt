@@ -34,15 +34,16 @@ internal fun MessageSegmentsView(
     segments: List<MessageSegment>,
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
+    onChatLinkClick: (String) -> Unit = {},
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         segments.forEach { segment ->
             when (segment) {
                 is MessageSegment.TextPart -> SelectionContainer {
-                    Text(
-                        text = segment.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = textColor,
+                    InlineCodeMessageText(
+                        part = segment,
+                        textColor = textColor,
+                        onChatLinkClick = onChatLinkClick,
                     )
                 }
                 is MessageSegment.Assets -> Column(
@@ -52,6 +53,17 @@ internal fun MessageSegmentsView(
                         DeliverableCard(item = item, modifier = Modifier.fillMaxWidth())
                     }
                 }
+                is ServiceQuote -> QuoteBlock(
+                    quote = segment,
+                    textColor = textColor,
+                    onChatLinkClick = onChatLinkClick,
+                )
+                is ServiceAnswer -> AnswerPlate(answer = segment)
+                is ServiceNotice -> ServiceNoticePlate(
+                    notice = segment,
+                    textColor = textColor,
+                    onChatLinkClick = onChatLinkClick,
+                )
             }
         }
     }

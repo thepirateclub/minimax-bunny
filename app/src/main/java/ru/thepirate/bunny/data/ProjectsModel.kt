@@ -185,6 +185,11 @@ fun findSessionTitleInState(state: RcSessionsUiState, sessionId: String?): Strin
     val ready = state as? RcSessionsUiState.Ready ?: return null
     val direct = ready.sessions.firstOrNull { it.sessionId == sessionId }?.title
     if (!direct.isNullOrBlank()) return direct
+    ready.sessions.forEach { session ->
+        session.childSessions.firstOrNull { it.sessionId == sessionId }?.title
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+    }
     ready.projects.forEach { project ->
         project.sessions.firstOrNull { it.sessionId == sessionId }?.title
             ?.takeIf { it.isNotBlank() }
