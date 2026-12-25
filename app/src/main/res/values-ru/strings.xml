@@ -436,4 +436,13 @@
     <string name="workbench_task_open_parent">Открыть родительскую задачу</string>
     <string name="workbench_refresh">Обновить задачи</string>
     <string name="workbench_task_children">Дочерних задач: %1$d</string>
+    <string name="icon_name_file">Файл</string>
+    <string name="icon_name_image">Картинка</string>
+    <string name="deliver_type_file">Файл</string>
+    <string name="deliver_type_image">Картинка</string>
+    <string name="deliver_type_link">Ссылка</string>
+    <string name="deliver_type_other">Вложение</string>
+    <string name="deliver_role_evidence">Подтверждение</string>
+    <string name="deliver_unavailable">Файл остаётся на компьютере: приложение не может получить его с ПК.</string>
+    <string name="deliver_path">Путь: %1$s</string>
 </resources>

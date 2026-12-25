@@ -80,6 +80,8 @@ private val actionIcons = listOf(
     IconEntry(R.string.icon_name_inbox, ChatIcons.Inbox),
     IconEntry(R.string.icon_name_monitor, ChatIcons.Monitor),
     IconEntry(R.string.icon_name_open_link, ChatIcons.OpenLink),
+    IconEntry(R.string.icon_name_file, ChatIcons.File),
+    IconEntry(R.string.icon_name_image, ChatIcons.Image),
     IconEntry(R.string.icon_name_lock, ChatIcons.Lock),
     IconEntry(R.string.icon_name_help, ChatIcons.Help),
 )
