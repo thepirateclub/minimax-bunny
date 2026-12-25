@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.FestiveSettingsController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.ChatController
 import ru.thepirate.bunny.data.ChatLinkLookup
@@ -443,6 +444,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         onNewChat = null,
                         onSessionExpired = backToLogin,
                         onChatLinkClick = openChatLink,
+                        festive = FestiveSettingsController.get(context).enabled,
                     )
                 }
             }

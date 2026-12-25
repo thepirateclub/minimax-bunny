@@ -211,6 +211,7 @@ fun ConversationScreen(
             onGameOpenChange = { open, inWait ->
                 turnState = if (open) TurnOwner.openGame(turnState, inWait) else TurnOwner.closeGame(turnState)
             },
+            festive = festive,
         )
     }
 }

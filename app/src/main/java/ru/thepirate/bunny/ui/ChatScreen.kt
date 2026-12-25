@@ -37,6 +37,7 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.ChatController
+import ru.thepirate.bunny.data.FestiveSettingsController
 import ru.thepirate.bunny.data.PcStatus
 import ru.thepirate.bunny.data.placeExamplePrompt
 
@@ -72,6 +73,7 @@ private fun BunnyChatPane(
         }
     }
     val bindingsSettled = controller.rc.state.loaded || controller.rc.state.error != null
+    val festive = FestiveSettingsController.get(LocalContext.current).enabled
     val examplePrompt = stringResource(R.string.onboarding_example_prompt)
     val targetReady = mainId != null || (bindingsSettled && status != PcStatus.Checking)
     LaunchedEffect(targetReady, mainId) {
@@ -94,6 +96,7 @@ private fun BunnyChatPane(
             onSessionExpired = {},
             onOpenModels = onOpenModels,
             onChatLinkClick = onOpenChatLink,
+            festive = festive,
             banner = if (status == PcStatus.Connected) {
                 null
             } else {
@@ -107,7 +110,7 @@ private fun BunnyChatPane(
             },
         )
 
-        else -> CloudWithoutPcConversation(controller, status, onStatusAction, onOpenModels, onOpenChatLink)
+        else -> CloudWithoutPcConversation(controller, status, onStatusAction, onOpenModels, onOpenChatLink, festive)
     }
 }
 
@@ -145,6 +148,7 @@ private fun CloudWithoutPcConversation(
     onStatusAction: (PcStatusAction) -> Unit,
     onOpenModels: () -> Unit,
     onOpenChatLink: (String) -> Unit,
+    festive: Boolean,
 ) {
     ConversationScreen(
         chat = controller.chat,
@@ -155,6 +159,7 @@ private fun CloudWithoutPcConversation(
         onSessionExpired = {},
         onOpenModels = onOpenModels,
         onChatLinkClick = onOpenChatLink,
+        festive = festive,
         banner = {
             PcStatusCard(
                 status = status,
