@@ -427,4 +427,10 @@
     <string name="deliver_role_evidence">Evidence</string>
     <string name="deliver_unavailable">The file stays on the computer: the app cannot fetch it from the PC.</string>
     <string name="deliver_path">Path: %1$s</string>
+    <string name="chat_link_missing_title">Chat not found</string>
+    <string name="chat_link_missing_text">The link points to a chat that is not among the loaded computer chats. It may have been removed or has not loaded yet.</string>
+    <string name="chat_link_unavailable_title">Could not open the chat</string>
+    <string name="chat_link_unavailable_error">Could not load the list of chats from the computer. %1$s</string>
+    <string name="chat_link_unavailable_loading">The list of chats from the computer is still loading. Try opening the link again in a minute.</string>
+    <string name="chat_link_notice_close">Got it</string>
 </resources>

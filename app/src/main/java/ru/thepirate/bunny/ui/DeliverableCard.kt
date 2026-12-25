@@ -34,6 +34,7 @@ internal fun MessageSegmentsView(
     segments: List<MessageSegment>,
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
+    onChatLinkClick: (String) -> Unit = {},
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         segments.forEach { segment ->
@@ -42,6 +43,7 @@ internal fun MessageSegmentsView(
                     InlineCodeMessageText(
                         part = segment,
                         textColor = textColor,
+                        onChatLinkClick = onChatLinkClick,
                     )
                 }
                 is MessageSegment.Assets -> Column(

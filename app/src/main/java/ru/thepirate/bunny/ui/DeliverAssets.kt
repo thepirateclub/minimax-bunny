@@ -20,6 +20,7 @@ sealed interface MessageSegment {
     data class TextPart(
         val text: String,
         val codeSpans: List<InlineCodeSpan> = emptyList(),
+        val chatLinkSpans: List<ChatLinkSpan> = emptyList(),
     ) : MessageSegment
     data class Assets(val items: List<DeliverableItem>) : MessageSegment
 }

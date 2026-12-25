@@ -63,8 +63,10 @@ import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.ChatController
+import ru.thepirate.bunny.data.ChatLinkLookup
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ModelTarget
+import ru.thepirate.bunny.data.RcSessionsUiState
 import ru.thepirate.bunny.data.findSessionTitleInState
 
 object Routes {
@@ -164,6 +166,24 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var projectsSearchOpen by rememberSaveable { mutableStateOf(false) }
     var projectsAddVisible by rememberSaveable { mutableStateOf(false) }
+    var chatLinkNotice by remember { mutableStateOf<ChatLinkNotice?>(null) }
+    val openChatLink: (String) -> Unit = { sessionId ->
+        when (val lookup = controller.rcChat.findChatLink(sessionId)) {
+            is ChatLinkLookup.Found -> {
+                if (activeKey != sessionId) {
+                    navController.navigate(Routes.workbenchTask(sessionId)) { launchSingleTop = true }
+                }
+            }
+            is ChatLinkLookup.Missing -> chatLinkNotice = ChatLinkNotice.Missing
+            is ChatLinkLookup.Unavailable -> {
+                val catalog = controller.rcChat.sessionsState
+                if (catalog is RcSessionsUiState.Idle || catalog is RcSessionsUiState.Failed) {
+                    controller.rcChat.loadSessions()
+                }
+                chatLinkNotice = ChatLinkNotice.Unavailable(lookup.error)
+            }
+        }
+    }
     LaunchedEffect(currentRoute) {
         if (currentRoute != Routes.PROJECTS) projectsSearchOpen = false
     }
@@ -343,6 +363,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         controller = controller,
                         onOpenRemoteControl = { navController.navigate(Routes.REMOTE_CONTROL) },
                         onOpenModels = { navController.navigate(Routes.BUNNY_ASSISTANT_MODEL) },
+                        onOpenChatLink = openChatLink,
                     )
                 }
                 composable(Routes.PROJECTS) {
@@ -374,6 +395,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                             navController.navigate(Routes.workbenchTask(id)) { launchSingleTop = true }
                         },
                         onSessionExpired = backToLogin,
+                        onOpenChatLink = openChatLink,
                     )
                 }
                 composable(Routes.TASKS) {
@@ -424,6 +446,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         sessionId = rcSessionId,
                         onNewChat = null,
                         onSessionExpired = backToLogin,
+                        onChatLinkClick = openChatLink,
                     )
                 }
             }
@@ -440,5 +463,8 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                 }
             },
         )
+    }
+    chatLinkNotice?.let { notice ->
+        ChatLinkNoticeDialog(notice = notice, onDismiss = { chatLinkNotice = null })
     }
 }

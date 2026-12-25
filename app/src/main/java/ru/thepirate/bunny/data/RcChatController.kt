@@ -116,6 +116,15 @@ class RcChatController internal constructor(
 
     fun sessionTitle(sessionId: String?): String? = sessions.sessionTitle(sessionId)
 
+    /** Поиск чата по ссылке из сообщения: каталог ПК, открытые диалоги и главный диалог. */
+    fun findChatLink(sessionId: String): ChatLinkLookup {
+        val known = buildSet {
+            addAll(conversations.keys)
+            owner.mainDialogId?.takeIf { it.isNotBlank() }?.let(::add)
+        }
+        return lookupChatLink(sessionId, sessions.state, known)
+    }
+
     fun loadSessions() = sessions.load()
 
     fun loadMoreSessions() = sessions.loadMore()

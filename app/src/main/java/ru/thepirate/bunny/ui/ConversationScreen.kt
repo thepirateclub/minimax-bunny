@@ -59,6 +59,7 @@ fun ConversationScreen(
     onSessionExpired: () -> Unit,
     banner: (@Composable () -> Unit)? = null,
     onOpenModels: (() -> Unit)? = null,
+    onChatLinkClick: (String) -> Unit = {},
 ) {
     LaunchedEffect(loggedIn) {
         if (!loggedIn) onSessionExpired()
@@ -159,6 +160,7 @@ fun ConversationScreen(
                 else -> MessageList(
                     chat, chatKey, sessionId, state, preparing,
                     turnUi = turnUi,
+                    onChatLinkClick = onChatLinkClick,
                     onGameOpenChange = { open ->
                         turnState = if (open) TurnOwner.openGame(turnState, inWait = true) else TurnOwner.closeGame(turnState)
                     },
@@ -195,6 +197,7 @@ private fun MessageList(
     state: ConversationState,
     preparing: Boolean,
     turnUi: TurnUi = TurnUi(),
+    onChatLinkClick: (String) -> Unit = {},
     onGameOpenChange: (Boolean) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -264,6 +267,7 @@ private fun MessageList(
                 failureText = failureText,
                 actions = actions,
                 turnUi = turnUi,
+                onChatLinkClick = onChatLinkClick,
                 onGameOpenChange = onGameOpenChange,
                 isLatest = isLatest,
                 preparing = preparingLatest,
@@ -289,6 +293,7 @@ private fun MessageItem(
     actions: AnswerActions,
     presentation: AnswerPresentation,
     turnUi: TurnUi,
+    onChatLinkClick: (String) -> Unit,
     onGameOpenChange: (Boolean) -> Unit,
     isLatest: Boolean,
     preparing: Boolean,
@@ -296,7 +301,7 @@ private fun MessageItem(
     modifier: Modifier = Modifier,
 ) {
     if (message.role == "user") {
-        UserBubble(message, modifier)
+        UserBubble(message, modifier, onChatLinkClick)
     } else {
         AssistantMessage(
             message = message,
@@ -306,6 +311,7 @@ private fun MessageItem(
             actions = actions,
             presentation = presentation,
             turnUi = turnUi,
+            onChatLinkClick = onChatLinkClick,
             onGameOpenChange = onGameOpenChange,
             isLatest = isLatest,
             preparing = preparing,
@@ -316,7 +322,11 @@ private fun MessageItem(
 }
 
 @Composable
-private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
+private fun UserBubble(
+    message: ChatMessage,
+    modifier: Modifier = Modifier,
+    onChatLinkClick: (String) -> Unit = {},
+) {
     val segments = remember(message.content) { messageSegments(message.content) }
     if (segments.isEmpty()) return
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -335,6 +345,7 @@ private fun UserBubble(message: ChatMessage, modifier: Modifier = Modifier) {
                 MessageSegmentsView(
                     segments = segments,
                     textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onChatLinkClick = onChatLinkClick,
                 )
             }
         }
@@ -350,6 +361,7 @@ private fun AssistantMessage(
     actions: AnswerActions,
     presentation: AnswerPresentation,
     turnUi: TurnUi,
+    onChatLinkClick: (String) -> Unit,
     onGameOpenChange: (Boolean) -> Unit,
     isLatest: Boolean,
     preparing: Boolean,
@@ -374,6 +386,7 @@ private fun AssistantMessage(
                 segments = segments,
                 textColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
+                onChatLinkClick = onChatLinkClick,
             )
         }
         if (message.streaming) {
