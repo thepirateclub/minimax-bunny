@@ -21,7 +21,8 @@ import ru.thepirate.bunny.ui.theme.BunnyTheme
 import kotlin.math.abs
 
 /**
- * Линии дерева шагов приходят в центр строки: к иконке и тексту, а не ниже них.
+ * Линии дерева шагов: у шага ветка приходит в центр строки, к иконке, и не пересекает её.
+ * У строки содержания ветки нет совсем, остаётся только вертикальный ствол.
  * Проверяется по реально нарисованным пикселям снимка, а не по константам:
  * на устройстве линии стояли ниже элементов, и заметить это можно было только глазами.
  */
@@ -37,6 +38,9 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
 
     private var background: Color = Color.White
     private var lineColor: Color = Color.Black
+
+    /** Поле над и под текстом строки содержания. */
+    private val detailPadDp: Float = 3f
 
     private fun px(dp: Float): Float = dp * density
 
@@ -107,9 +111,11 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
     private fun rowBounds(text: String): Rect =
         compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
 
+    private fun railOf(depth: Int): Float = StepTreeRailStart.value + StepTreeIndent.value * depth
+
     /** Центр горизонтальной ветки строки по пикселям снимка. */
     private fun branchLineY(bitmap: Bitmap, row: Rect, depth: Int): Float {
-        val rail = StepTreeRailStart.value + StepTreeIndent.value * depth
+        val rail = railOf(depth)
         val from = (row.left + px(rail + 2f)).toInt()
         val to = (row.left + px(rail + StepTreeBranch.value - 1f)).toInt()
         val need = (to - from) / 2
@@ -129,55 +135,89 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
         return sum / count
     }
 
-    /** Ветка заканчивается в зазоре до иконки или текста и не доходит до их колонки. */
-    private fun assertBranchStopsBeforeContent(bitmap: Bitmap, row: Rect, depth: Int, lineY: Float, reach: Float) {
-        val rail = StepTreeRailStart.value + StepTreeIndent.value * depth
-        val gapFrom = (row.left + px(rail + reach + 1f)).toInt()
-        val contentLeft = (row.left + px(rail + reach + StepTreeGap.value)).toInt()
+    /** Ветка заканчивается в зазоре до иконки и не доходит до её колонки. */
+    private fun assertBranchStopsBeforeIcon(bitmap: Bitmap, row: Rect, depth: Int, lineY: Float) {
+        val rail = railOf(depth)
+        val gapFrom = (row.left + px(rail + StepTreeBranch.value + 1f)).toInt()
+        val iconLeft = (row.left + px(rail + StepTreeBranch.value + StepTreeGap.value)).toInt()
         val y = lineY.toInt()
-        for (x in gapFrom until contentLeft) {
-            assertTrue("ветка дошла до иконки или текста: x=" + x + " строка " + row, !isLine(bitmap.getPixel(x, y)))
+        for (x in gapFrom until iconLeft) {
+            assertTrue("ветка дошла до иконки: x=" + x + " строка " + row, !isLine(bitmap.getPixel(x, y)))
         }
     }
 
     /** Строка содержания: собственного узла у неё нет, границы берём по тексту и полям строки. */
     private fun detailRowBounds(text: String, like: Rect): Rect {
         val label = textBounds(text)
-        val pad = px(StepTreeDetailTop.value)
+        val pad = px(detailPadDp)
         return Rect(like.left, label.top - pad, like.right, label.bottom + pad)
     }
 
-    /**
-     * У шага ветка приходит в центр строки, к иконке. У строки содержания иконки нет,
-     * поэтому ветка приходит в верхнюю точку текста, а не в середину абзаца.
-     */
-    private fun assertLineMeetsRowAnchor(
-        bitmap: Bitmap,
-        text: String,
-        depth: Int,
-        row: Rect = rowBounds(text),
-        detail: Boolean = false,
-    ) {
+    /** У шага ветка приходит в центр строки, к иконке, и не пересекает её. */
+    private fun assertStepBranchMeetsIconCenter(bitmap: Bitmap, text: String, depth: Int) {
+        val row = rowBounds(text)
         val label = textBounds(text)
         val lineY = branchLineY(bitmap, row, depth)
-        val expected = if (detail) label.top else label.center.y
-        val offsetDp = abs(lineY - expected) / density
+        val offsetDp = abs(lineY - label.center.y) / density
         assertTrue(
-            "ветка приходит не туда: " + text + " линия=" + lineY +
-                " ожидалось=" + expected + " смещение=" + offsetDp + " dp",
+            "ветка шага приходит не в центр строки: " + text + " линия=" + lineY +
+                " центр=" + label.center.y + " смещение=" + offsetDp + " dp",
             offsetDp <= 1.5f,
         )
-        val reach = if (detail) StepTreeBranch.value + StepTreeIconColumn.value else StepTreeBranch.value
-        assertBranchStopsBeforeContent(bitmap, row, depth, lineY, reach)
+        assertBranchStopsBeforeIcon(bitmap, row, depth, lineY)
+    }
+
+    /** У строки содержания горизонтальной ветки нет совсем: между стволом и текстом пусто. */
+    private fun assertNoBranchForDetailRow(bitmap: Bitmap, row: Rect, depth: Int) {
+        val rail = railOf(depth)
+        val from = (row.left + px(rail + 2f)).toInt()
+        val textLeft = rail + StepTreeBranch.value + StepTreeGap.value + StepTreeIconColumn.value
+        val to = (row.left + px(textLeft - 1f)).toInt()
+        for (y in row.top.toInt() until row.bottom.toInt()) {
+            for (x in from..to) {
+                assertTrue(
+                    "у строки содержания нарисована ветка: x=" + x + " y=" + y + " строка " + row,
+                    !isLine(bitmap.getPixel(x, y)),
+                )
+            }
+        }
+    }
+
+    /** Вертикальный ствол строки содержания на месте и идёт через всю строку. */
+    private fun assertTrunkStaysForDetailRow(bitmap: Bitmap, row: Rect, depth: Int) {
+        val rail = row.left + px(railOf(depth))
+        val fromX = (rail - 1f).toInt()
+        val toX = (rail + 1f).toInt()
+        var inked = 0
+        var total = 0
+        var y = row.top.toInt()
+        while (y < row.bottom.toInt()) {
+            total++
+            var any = false
+            for (x in fromX..toX) if (isLine(bitmap.getPixel(x, y))) any = true
+            if (any) inked++
+            y++
+        }
+        assertTrue(
+            "ствол строки содержания не найден: " + row + " строк=" + inked + " из " + total,
+            inked * 10 >= total * 8,
+        )
+    }
+
+    private fun assertDetailRowHasNoBranch(bitmap: Bitmap) {
+        val like = rowBounds(context.getString(R.string.step_command_done))
+        val detailRow = detailRowBounds("First detail line", like)
+        assertNoBranchForDetailRow(bitmap, detailRow, depth = 1)
+        assertTrunkStaysForDetailRow(bitmap, detailRow, depth = 1)
     }
 
     @Test
-    fun branchLinesMeetRowAnchorsInLightTheme() {
+    fun stepBranchesMeetIconCenterAndDetailHasNoBranchInLightTheme() {
         show(darkTheme = false, expandFirstStep = true)
         val bitmap = shot()
-        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
-        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_command_done), depth = 0)
-        assertLineMeetsRowAnchor(
+        assertStepBranchMeetsIconCenter(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
+        assertStepBranchMeetsIconCenter(bitmap, context.getString(R.string.step_command_done), depth = 0)
+        assertStepBranchMeetsIconCenter(
             bitmap,
             context.getString(
                 R.string.step_edit_file_done,
@@ -185,18 +225,16 @@ class StepTreeLineAlignmentTest : RoboComposeTest() {
             ),
             depth = 0,
         )
-        val detailRow = detailRowBounds("First detail line", rowBounds(context.getString(R.string.step_command_done)))
-        assertLineMeetsRowAnchor(bitmap, "First detail line", depth = 1, row = detailRow, detail = true)
+        assertDetailRowHasNoBranch(bitmap)
     }
 
     @Test
-    fun branchLinesMeetRowAnchorsInDarkTheme() {
+    fun stepBranchesMeetIconCenterAndDetailHasNoBranchInDarkTheme() {
         show(darkTheme = true, expandFirstStep = true)
         val bitmap = shot()
-        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
-        assertLineMeetsRowAnchor(bitmap, context.getString(R.string.step_command_done), depth = 0)
-        val detailRow = detailRowBounds("First detail line", rowBounds(context.getString(R.string.step_command_done)))
-        assertLineMeetsRowAnchor(bitmap, "First detail line", depth = 1, row = detailRow, detail = true)
+        assertStepBranchMeetsIconCenter(bitmap, context.getString(R.string.step_read_file_done, "notes.txt"), depth = 0)
+        assertStepBranchMeetsIconCenter(bitmap, context.getString(R.string.step_command_done), depth = 0)
+        assertDetailRowHasNoBranch(bitmap)
     }
 
     @Test
