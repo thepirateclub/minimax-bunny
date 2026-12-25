@@ -1,5 +1,6 @@
 # MiniMax Bunny
 
+[![CI](https://github.com/thepirateclub/minimax-bunny/actions/workflows/ci.yml/badge.svg)](https://github.com/thepirateclub/minimax-bunny/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Made with MiniMax M4](docs/badges/minimax-m4-made-with.svg)
 
@@ -195,6 +196,7 @@ All paths are relative to the repository root.
 - `app/src/release/java/ru/thepirate/bunny/ui/` - release stub without the diagnostics screen.
 - `app/src/test/java/ru/thepirate/bunny/` - JVM unit and Robolectric Compose behaviour tests.
 - `docs/badges/` - README badges.
+- `.github/workflows/ci.yml` - CI workflow.
 
 ## Development and verification
 
@@ -203,7 +205,8 @@ All paths are relative to the repository root.
 ./gradlew assembleDebug
 ```
 
-CI runs the same two commands on pushes to `main` and on pull requests.
+CI runs the same two commands on pushes to `main` and on pull requests, see
+[.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 Project rules from [AGENTS.md](AGENTS.md) apply to changes: only Bunny
 functionality, UI strings in `app/src/main/res/values/strings.xml` and
