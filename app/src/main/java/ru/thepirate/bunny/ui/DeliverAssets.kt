@@ -34,10 +34,9 @@ fun messageSegments(content: String): List<MessageSegment> {
     val result = ArrayList<MessageSegment>()
     for (segment in splitRawSegments(content)) {
         when (segment) {
-            is MessageSegment.TextPart -> {
-                cleanMessageTextPart(segment.text)?.let { result.add(it) }
-            }
+            is MessageSegment.TextPart -> result.addAll(parseTextAndServiceSegments(segment.text))
             is MessageSegment.Assets -> appendAssets(result, segment.items)
+            is ServiceQuote, is ServiceAnswer, is ServiceNotice -> Unit
         }
     }
     return result

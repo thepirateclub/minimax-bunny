@@ -451,4 +451,15 @@
     <string name="chat_link_unavailable_error">Не удалось загрузить список чатов с компьютера. %1$s</string>
     <string name="chat_link_unavailable_loading">Список чатов с компьютера ещё загружается. Попробуйте открыть ссылку ещё раз через минуту.</string>
     <string name="chat_link_notice_close">Понятно</string>
+    <string name="question_default_title">Bunny спрашивает</string>
+    <string name="question_recommended">Рекомендуется</string>
+    <string name="question_answer_sent">Ответ отправлен</string>
+    <string name="answer_plate_label">Ответ</string>
+    <string name="answer_plate_unreadable">Ответ на вопрос</string>
+    <string name="answer_no_answer">Без ответа</string>
+    <string name="quote_label">Цитата</string>
+    <string name="service_notice_system_reminder">Системная заметка</string>
+    <string name="service_notice_task_attention">Задача ждёт вашего ответа</string>
+    <string name="service_notice_background_task">Фоновая задача завершена</string>
+    <string name="service_notice_unknown">Служебный блок</string>
 </resources>

@@ -21,6 +21,7 @@ private val DELIVER_OPEN_TAG = Regex("(?i)<deliver-assets(?:\\s[^>]*)?>")
 private val DELIVER_CLOSE_TAG = Regex("(?i)</deliver-assets\\s*>")
 private val MEDIA_TAG = Regex("(?is)<media\\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*/?>")
 private val PARTIAL_MARKUP_PREFIXES = listOf("<deliver-assets", "</deliver-assets", "<media")
+private val PARTIAL_SERVICE_TAG = Regex("^</?[\\p{L}][\\p{L}\\p{N}]*(?:[-_][\\p{L}\\p{N}]+)+$")
 
 private data class RestoredMessageText(
     val text: String,
@@ -137,6 +138,9 @@ private fun stripIncompleteMarkupTail(text: String): String {
     if (tail.contains('>')) return text
     val lower = tail.lowercase()
     if (PARTIAL_MARKUP_PREFIXES.any { prefix -> prefix.startsWith(lower) || lower.startsWith(prefix) }) {
+        return text.substring(0, lastOpen).trimEnd()
+    }
+    if (PARTIAL_SERVICE_TAG.matches(tail)) {
         return text.substring(0, lastOpen).trimEnd()
     }
     return text

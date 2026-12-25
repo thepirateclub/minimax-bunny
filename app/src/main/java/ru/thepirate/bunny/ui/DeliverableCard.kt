@@ -53,6 +53,17 @@ internal fun MessageSegmentsView(
                         DeliverableCard(item = item, modifier = Modifier.fillMaxWidth())
                     }
                 }
+                is ServiceQuote -> QuoteBlock(
+                    quote = segment,
+                    textColor = textColor,
+                    onChatLinkClick = onChatLinkClick,
+                )
+                is ServiceAnswer -> AnswerPlate(answer = segment)
+                is ServiceNotice -> ServiceNoticePlate(
+                    notice = segment,
+                    textColor = textColor,
+                    onChatLinkClick = onChatLinkClick,
+                )
             }
         }
     }

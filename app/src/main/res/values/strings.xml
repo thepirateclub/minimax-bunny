@@ -433,4 +433,15 @@
     <string name="chat_link_unavailable_error">Could not load the list of chats from the computer. %1$s</string>
     <string name="chat_link_unavailable_loading">The list of chats from the computer is still loading. Try opening the link again in a minute.</string>
     <string name="chat_link_notice_close">Got it</string>
+    <string name="question_default_title">Bunny asks</string>
+    <string name="question_recommended">Recommended</string>
+    <string name="question_answer_sent">Answer sent</string>
+    <string name="answer_plate_label">Answer</string>
+    <string name="answer_plate_unreadable">Answer to the question</string>
+    <string name="answer_no_answer">No answer</string>
+    <string name="quote_label">Quote</string>
+    <string name="service_notice_system_reminder">System note</string>
+    <string name="service_notice_task_attention">A task needs your answer</string>
+    <string name="service_notice_background_task">Background task finished</string>
+    <string name="service_notice_unknown">Service block</string>
 </resources>

@@ -125,6 +125,7 @@ internal val MULTI_LINE_SPACE = Regex("[ \\t]{2,}")
 fun activitySteps(message: ChatMessage): List<ActivityStep> {
     if (message.role != "assistant") return emptyList()
     val steps = message.toolCalls
+        .filterNot { isAskUserTool(it) }
         .mapNotNull { stepFor(it, ActivityStatus.DONE) }
         .filterNot { it.kind == StepKind.ANSWER }
     if (steps.isNotEmpty()) return steps.takeLast(MAX_RECENT_STEPS)
@@ -143,7 +144,7 @@ fun activitySteps(message: ChatMessage): List<ActivityStep> {
 
 /** Текущий шаг и последние действия по реальным событиям потока, без опоры только на таймер. */
 fun liveProgress(message: ChatMessage, elapsedSec: Int): LiveProgress {
-    val all = message.toolCalls.mapNotNull { call ->
+    val all = message.toolCalls.filterNot { isAskUserTool(it) }.mapNotNull { call ->
         stepFor(call, if (message.streaming) ActivityStatus.RUNNING else ActivityStatus.DONE)
     }
     val visible = all.filterNot { it.kind == StepKind.ANSWER }

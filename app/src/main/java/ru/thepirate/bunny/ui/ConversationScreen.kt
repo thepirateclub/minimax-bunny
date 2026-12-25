@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +78,24 @@ fun ConversationScreen(
         if (sessionId != null) chat.ensureConversationLoaded(chatKey, sessionId)
     }
     val state = chat.conversations[chatKey] ?: ConversationState()
+    val chatAnswers = remember(state.messages) { collectQuestionAnswers(state.messages) }
+    val localAnswers = remember(chatKey) { mutableStateMapOf<String, String>() }
+    val sendQuestionAnswer: (String) -> Boolean = { text ->
+        val current = chat.conversations[chatKey] ?: ConversationState()
+        val canSend = !current.sending &&
+            (sessionId == null || (current.historyLoaded && current.sessionId == sessionId))
+        if (!canSend) {
+            false
+        } else {
+            val previousDraft = current.draft
+            chat.updateDraft(chatKey, text)
+            chat.sendMessage(chatKey, sessionId)
+            val after = chat.conversations[chatKey]
+            val started = after?.draft?.isBlank() == true && after.messages.size > current.messages.size
+            if (!started || previousDraft.isNotBlank()) chat.updateDraft(chatKey, previousDraft)
+            started
+        }
+    }
     val timeSource = LocalBunnyTimeSource.current
     val needsRefresh = state.needsAnswerRefresh()
     val preparing = state.refreshingAnswer || needsRefresh
@@ -160,6 +179,9 @@ fun ConversationScreen(
                 else -> MessageList(
                     chat, chatKey, sessionId, state, preparing,
                     turnUi = turnUi,
+                    chatAnswers = chatAnswers,
+                    localAnswers = localAnswers,
+                    onSendQuestionAnswer = sendQuestionAnswer,
                     onChatLinkClick = onChatLinkClick,
                     onGameOpenChange = { open ->
                         turnState = if (open) TurnOwner.openGame(turnState, inWait = true) else TurnOwner.closeGame(turnState)
@@ -197,6 +219,9 @@ private fun MessageList(
     state: ConversationState,
     preparing: Boolean,
     turnUi: TurnUi = TurnUi(),
+    chatAnswers: Map<String, String> = emptyMap(),
+    localAnswers: MutableMap<String, String> = mutableMapOf(),
+    onSendQuestionAnswer: (String) -> Boolean = { false },
     onChatLinkClick: (String) -> Unit = {},
     onGameOpenChange: (Boolean) -> Unit = {},
 ) {
@@ -233,7 +258,9 @@ private fun MessageList(
     ) {
         itemsIndexed(reversed, key = { _, item -> item.id }) { revIndex, message ->
             val isLatest = message.id == latestId
-            val hasText = message.role == "assistant" && hasVisibleMessageContent(message.content)
+            val hasQuestions = message.role == "assistant" &&
+                remember(message.toolCalls) { message.toolCalls.any { parseAskUserPrompt(it) != null } }
+            val hasText = message.role == "assistant" && (hasVisibleMessageContent(message.content) || hasQuestions)
             val preparingLatest = preparing && isLatest && message.role == "assistant" &&
                 !message.streaming && !hasText
             val presentation = answerPresentation(
@@ -269,6 +296,10 @@ private fun MessageList(
                 turnUi = turnUi,
                 onChatLinkClick = onChatLinkClick,
                 onGameOpenChange = onGameOpenChange,
+                chatAnswers = chatAnswers,
+                localAnswers = localAnswers,
+                onSendQuestionAnswer = onSendQuestionAnswer,
+                answersEnabled = !state.sending,
                 isLatest = isLatest,
                 preparing = preparingLatest,
                 presentation = presentation,
@@ -295,6 +326,10 @@ private fun MessageItem(
     turnUi: TurnUi,
     onChatLinkClick: (String) -> Unit,
     onGameOpenChange: (Boolean) -> Unit,
+    chatAnswers: Map<String, String>,
+    localAnswers: MutableMap<String, String>,
+    onSendQuestionAnswer: (String) -> Boolean,
+    answersEnabled: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -313,6 +348,10 @@ private fun MessageItem(
             turnUi = turnUi,
             onChatLinkClick = onChatLinkClick,
             onGameOpenChange = onGameOpenChange,
+            chatAnswers = chatAnswers,
+            localAnswers = localAnswers,
+            onSendQuestionAnswer = onSendQuestionAnswer,
+            answersEnabled = answersEnabled,
             isLatest = isLatest,
             preparing = preparing,
             onRepeat = onRepeat,
@@ -363,6 +402,10 @@ private fun AssistantMessage(
     turnUi: TurnUi,
     onChatLinkClick: (String) -> Unit,
     onGameOpenChange: (Boolean) -> Unit,
+    chatAnswers: Map<String, String>,
+    localAnswers: MutableMap<String, String>,
+    onSendQuestionAnswer: (String) -> Boolean,
+    answersEnabled: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
     onRepeat: () -> Unit,
@@ -371,6 +414,9 @@ private fun AssistantMessage(
     val context = LocalContext.current
     val segments = remember(message.content) { messageSegments(message.content) }
     val text = remember(message.content) { displayMessageText(message.content) }
+    val questions = remember(message.toolCalls) {
+        message.toolCalls.mapNotNull { call -> parseAskUserPrompt(call)?.let { call to it } }
+    }
     val steps = if (message.streaming && message.content.isBlank()) {
         emptyList()
     } else {
@@ -387,6 +433,22 @@ private fun AssistantMessage(
                 textColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
                 onChatLinkClick = onChatLinkClick,
+            )
+        }
+        questions.forEach { (call, prompt) ->
+            val preAnswers = remember(call.result) {
+                answersFromToolResult(call)?.map { if (it.skipped) null else it.answer }.orEmpty()
+            }
+            QuestionCard(
+                prompt = prompt,
+                messageId = message.id,
+                toolCallId = call.id,
+                preAnswers = preAnswers,
+                chatAnswers = chatAnswers,
+                localAnswers = localAnswers,
+                enabled = answersEnabled,
+                onAnswer = onSendQuestionAnswer,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         if (message.streaming) {
