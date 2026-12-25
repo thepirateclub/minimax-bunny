@@ -21,4 +21,7 @@ interface ChatUiController {
     val supportsAttachments: Boolean get() = false
     fun addAttachment(key: String, attachment: LocalAttachment) {}
     fun removeAttachment(key: String, id: String) {}
+
+    /** Байты вложения, которое лежит на компьютере: без привязанного ПК файл не достать. */
+    suspend fun attachmentBytes(attachment: ChatAttachment): ByteArray? = null
 }

@@ -5,6 +5,8 @@ import org.json.JSONObject
 /**
  * Вложение сообщения в том виде, в котором его отдаёт шлюз: картинка или файл.
  * Адрес берётся только из ответа шлюза; вложение без адреса показывается заглушкой.
+ * У вложения, загруженного на ПК, адреса нет, но есть путь к файлу на компьютере:
+ * такой файл телефон читает через шлюз.
  */
 data class ChatAttachment(
     val id: String,
@@ -13,8 +15,12 @@ data class ChatAttachment(
     val sizeBytes: Long?,
     val url: String?,
     val isImage: Boolean,
+    val localPath: String? = null,
 ) {
     val isAvailable: Boolean get() = !url.isNullOrBlank()
+
+    /** Файл лежит на компьютере: адреса нет, байты читаются через шлюз. */
+    val hasLocalFile: Boolean get() = !localPath.isNullOrBlank()
 
     val displayName: String get() = name.ifBlank { id }
 }
@@ -65,6 +71,11 @@ internal fun parseAttachment(entry: JSONObject, fallbackId: String): ChatAttachm
     val file = entry.obj("file")
     val cloud = entry.obj("cloud")
     val meta = entry.obj("meta")
+    val local = entry.obj("local")
+    val localPath = firstText(local, "file_path", "filePath", "path")
+        ?.takeIf(::isLocalFilePath)
+        ?: firstText(file, "file_path", "filePath")?.takeIf(::isLocalFilePath)
+        ?: firstText(entry, "file_path", "filePath")?.takeIf(::isLocalFilePath)
     val url = firstUrl(file, "file_url", "fileUrl", "url", "data_url", "dataUrl")
         ?: firstUrl(cloud, "url", "file_url", "data_url", "dataUrl")
         ?: firstUrl(entry, "attachment", "url", "data_url", "dataUrl")
@@ -98,8 +109,27 @@ internal fun parseAttachment(entry: JSONObject, fallbackId: String): ChatAttachm
         sizeBytes = size?.takeIf { it >= 0L },
         url = url,
         isImage = isImageAttachment(typeNumber, typeText, resolvedMime, name),
+        localPath = localPath,
     )
 }
+
+/**
+ * Путь к файлу на компьютере: диск Windows, сетевая папка или путь от корня.
+ * Имена файлов, относительные адреса и ссылки путём не считаются.
+ */
+internal fun isLocalFilePath(value: String?): Boolean {
+    val path = value?.trim() ?: return false
+    if (path.isEmpty() || path.length > 1024) return false
+    if (path.any { it.code < 0x20 || it.code == 0x7f }) return false
+    // Относительный адрес предпросмотра с параметрами и любой адрес со схемой путём не являются.
+    if (path.any { it == '?' || it == '#' }) return false
+    if (path.contains("://")) return false
+    if (path.startsWith("\\\\")) return path.length > 2
+    if (WINDOWS_DRIVE.containsMatchIn(path)) return true
+    return path.startsWith("/") && path.indexOf('/', 1) > 1
+}
+
+private val WINDOWS_DRIVE = Regex("^[A-Za-z]:[\\\\/]")
 
 /** Картинкой считается тип 1, слово image, mime картинки или расширение имени файла. */
 internal fun isImageAttachment(

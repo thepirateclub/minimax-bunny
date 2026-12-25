@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.data
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -55,7 +56,13 @@ internal class RcAttachmentUploader(
         if (bytes.isEmpty()) throw RcAttachmentUploadError("empty_attachment")
         val mime = mimeType.substringBefore(';').trim().lowercase().ifBlank { mimeFromName(name) }
         val instruction = gateway.prepare(token, name, mime, bytes.size.toLong())
-        validateUploadInstruction(instruction, mime, bytes.size.toLong())
+        try {
+            validateUploadInstruction(instruction, mime, bytes.size.toLong())
+        } catch (e: RcAttachmentUploadError) {
+            // Причина отказа видна в журнале: код проверки без адресов, ключей и подписей.
+            logUpload("code=" + e.code)
+            throw e
+        }
         gateway.upload(instruction, name, mime, bytes)
         return instruction.objectKey
     }
@@ -86,8 +93,10 @@ internal fun validateUploadInstruction(
     } catch (e: Exception) {
         throw RcAttachmentUploadError("invalid_upload_url")
     }
+    // Шлюз отдаёт адрес хранилища без завершающего слэша: путь такого адреса пуст, и это корень.
+    val path = url.path.ifEmpty { "/" }
     if (url.protocol != "https" || url.userInfo != null || url.port != -1 ||
-        url.path != "/" || url.query != null || url.ref != null ||
+        path != "/" || url.query != null || url.ref != null ||
         url.host.lowercase() !in TRUSTED_UPLOAD_HOSTS
     ) {
         throw RcAttachmentUploadError("untrusted_upload_url")
@@ -123,6 +132,13 @@ internal fun validateUploadInstruction(
 
 internal const val REMOTE_CONTROL_PURPOSE_NAME = "REMOTE_CONTROL_ATTACHMENT"
 internal const val REMOTE_CONTROL_UPLOAD_PURPOSE = 8
+
+private const val UPLOAD_LOG_TAG = "BunnyUpload"
+
+/** Запись в журнал не должна ломать отправку: в модульных тестах журнала нет. */
+private fun logUpload(message: String) {
+    runCatching { Log.w(UPLOAD_LOG_TAG, message.take(600)) }
+}
 
 private class OkHttpUploadGateway : RcAttachmentUploadGateway {
     override suspend fun prepare(
@@ -196,6 +212,12 @@ private class OkHttpUploadGateway : RcAttachmentUploadGateway {
         }
         response.use { res ->
             if (res.code != 204) {
+                val raw = res.body?.string().orEmpty()
+                // Ответ хранилища без ключей и подписей: по нему видна причина отказа.
+                logUpload(
+                    "name=" + name + " size=" + bytes.size + " status=" + res.code +
+                        " proto=" + res.protocol + " body=" + raw,
+                )
                 throw RcAttachmentUploadError("upload_failed")
             }
         }

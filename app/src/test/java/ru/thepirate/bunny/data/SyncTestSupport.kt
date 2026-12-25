@@ -122,6 +122,7 @@ internal class FakeRcApi : RcApi() {
     val sidebarCalls = mutableListOf<String?>()
     val sessionCalls = mutableListOf<String>()
     val messageCalls = mutableListOf<MessageCall>()
+    val fileContentCalls = mutableListOf<String>()
     val sendCalls = mutableListOf<SendCall>()
     var sendStreamCalls = 0
     var resumeStreamCalls = 0
@@ -141,6 +142,7 @@ internal class FakeRcApi : RcApi() {
     var messagesHandler: suspend (String, String?) -> CloudPage<CloudMessage> = { _, _ ->
         CloudPage(emptyList(), null, false)
     }
+    var fileContentHandler: suspend (String) -> ByteArray? = { null }
 
     /** Поток отправки в диалог ПК: по умолчанию падает, тесты задают свои события. */
     var sendStreamHandler: (SendCall) -> Flow<StreamEvent> = {
@@ -207,6 +209,17 @@ internal class FakeRcApi : RcApi() {
     ): CloudPage<CloudMessage> {
         messageCalls += MessageCall(sessionId, before)
         return messagesHandler(sessionId, before)
+    }
+
+    override suspend fun readFileContent(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        path: String,
+        maxBytes: Long,
+    ): ByteArray? {
+        fileContentCalls += path
+        return fileContentHandler(path)
     }
 
     override fun sendMessageStream(

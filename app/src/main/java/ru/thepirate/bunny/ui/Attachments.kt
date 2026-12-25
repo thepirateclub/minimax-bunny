@@ -26,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,15 @@ import ru.thepirate.bunny.data.AttachmentFiles
 import ru.thepirate.bunny.data.AttachmentTooLargeException
 import ru.thepirate.bunny.data.AttachmentUnreadableException
 import ru.thepirate.bunny.data.ChatAttachment
+import ru.thepirate.bunny.data.ChatUiController
 import java.io.File
+import java.io.IOException
+
+/**
+ * Источник байтов для вложений без адреса: файл лежит на привязанном компьютере.
+ * В облачном чате источника нет, и вложение без адреса остаётся честной заглушкой.
+ */
+internal val LocalAttachmentSource = staticCompositionLocalOf<ChatUiController?> { null }
 
 /** Вложения сообщения: картинки с пропорциями, карточки файлов и честные заглушки. */
 @Composable
@@ -53,17 +62,19 @@ internal fun MessageAttachments(
     modifier: Modifier = Modifier,
 ) {
     if (attachments.isEmpty()) return
+    val source = LocalAttachmentSource.current
     var opened by remember { mutableStateOf<ChatAttachment?>(null) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         attachments.forEach { attachment ->
+            val readable = attachment.isAvailable || (source != null && attachment.hasLocalFile)
             when {
-                !attachment.isAvailable -> AttachmentPlaceholder(
+                !readable -> AttachmentPlaceholder(
                     attachment = attachment,
                     reason = stringResource(R.string.attachment_unavailable),
                 )
 
-                attachment.isImage -> AttachmentImageItem(attachment) { opened = attachment }
-                else -> AttachmentFileCard(attachment)
+                attachment.isImage -> AttachmentImageItem(attachment, source) { opened = attachment }
+                else -> AttachmentFileCard(attachment, source)
             }
         }
     }
@@ -78,20 +89,28 @@ internal sealed interface AttachmentImageState {
     data object Failed : AttachmentImageState
 }
 
-/** Картинка вложения: загружается один раз на адрес и размер. */
+/**
+ * Картинка вложения: загружается один раз на вложение и размер.
+ * Без адреса байты берутся из источника компьютера, иначе картинка не показывается.
+ */
 @Composable
 internal fun rememberAttachmentImage(
-    url: String?,
+    attachment: ChatAttachment,
+    source: ChatUiController? = null,
     maxDimension: Int = AttachmentFiles.PREVIEW_MAX_DIMENSION,
 ): AttachmentImageState {
     val context = LocalContext.current
-    val state = produceState<AttachmentImageState>(AttachmentImageState.Loading, url, maxDimension) {
+    val state = produceState<AttachmentImageState>(AttachmentImageState.Loading, attachment, source, maxDimension) {
         value = AttachmentImageState.Loading
-        if (url.isNullOrBlank()) {
-            value = AttachmentImageState.Failed
-            return@produceState
-        }
-        val bitmap = runCatching { AttachmentFiles.image(context, url, maxDimension) }.getOrNull()
+        val bitmap = runCatching {
+            val url = attachment.url
+            if (!url.isNullOrBlank()) {
+                AttachmentFiles.image(context, url, maxDimension)
+            } else {
+                val key = attachment.id + "|" + attachment.localPath.orEmpty()
+                AttachmentFiles.imageFromSource(key, maxDimension) { source?.attachmentBytes(attachment) }
+            }
+        }.getOrNull()
         value = if (bitmap == null) {
             AttachmentImageState.Failed
         } else {
@@ -120,8 +139,8 @@ internal fun attachmentImageSize(
 }
 
 @Composable
-private fun AttachmentImageItem(attachment: ChatAttachment, onOpen: () -> Unit) {
-    val state = rememberAttachmentImage(attachment.url)
+private fun AttachmentImageItem(attachment: ChatAttachment, source: ChatUiController?, onOpen: () -> Unit) {
+    val state = rememberAttachmentImage(attachment, source)
     when (state) {
         AttachmentImageState.Loading -> Box(
             modifier = Modifier
@@ -160,7 +179,7 @@ private sealed interface FileOpenState {
 }
 
 @Composable
-private fun AttachmentFileCard(attachment: ChatAttachment) {
+private fun AttachmentFileCard(attachment: ChatAttachment, source: ChatUiController?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var state by remember(attachment.id) { mutableStateOf<FileOpenState>(FileOpenState.Idle) }
@@ -216,7 +235,13 @@ private fun AttachmentFileCard(attachment: ChatAttachment) {
                         scope.launch {
                             state = FileOpenState.Downloading
                             state = try {
-                                val file = AttachmentFiles.downloadToCache(context, attachment)
+                                val url = attachment.url
+                                val raw = if (!url.isNullOrBlank()) {
+                                    AttachmentFiles.bytes(context, url, AttachmentFiles.MAX_FILE_BYTES)
+                                } else {
+                                    source?.attachmentBytes(attachment) ?: throw IOException("no_source")
+                                }
+                                val file = AttachmentFiles.saveToCache(context, attachment, raw)
                                 if (openAttachmentFile(context, file, attachment.mimeType)) {
                                     FileOpenState.Idle
                                 } else {

@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -180,17 +181,23 @@ fun ConversationScreen(
                     }
                 }
 
-                else -> MessageList(
-                    chat, chatKey, sessionId, state, preparing,
-                    turnUi = turnUi,
-                    chatAnswers = chatAnswers,
-                    localAnswers = localAnswers,
-                    onSendQuestionAnswer = sendQuestionAnswer,
-                    onChatLinkClick = onChatLinkClick,
-                    onGameOpenChange = { open ->
-                        turnState = if (open) TurnOwner.openGame(turnState, inWait = true) else TurnOwner.closeGame(turnState)
-                    },
-                )
+                else -> CompositionLocalProvider(LocalAttachmentSource provides chat) {
+                    MessageList(
+                        chat, chatKey, sessionId, state, preparing,
+                        turnUi = turnUi,
+                        chatAnswers = chatAnswers,
+                        localAnswers = localAnswers,
+                        onSendQuestionAnswer = sendQuestionAnswer,
+                        onChatLinkClick = onChatLinkClick,
+                        onGameOpenChange = { open ->
+                            turnState = if (open) {
+                                TurnOwner.openGame(turnState, inWait = true)
+                            } else {
+                                TurnOwner.closeGame(turnState)
+                            }
+                        },
+                    )
+                }
             }
         }
         if (state.remoteRunning && !state.sending && !preparing && sessionId != null) {

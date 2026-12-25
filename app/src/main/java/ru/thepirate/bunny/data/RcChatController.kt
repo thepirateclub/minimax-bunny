@@ -448,6 +448,15 @@ class RcChatController internal constructor(
         update(key) { it.withoutAttachment(id) }
     }
 
+    /** Вложение без адреса лежит на компьютере: байты читаются через шлюз по пути файла. */
+    override suspend fun attachmentBytes(attachment: ChatAttachment): ByteArray? {
+        val path = attachment.localPath ?: return null
+        return owner.authorized { token ->
+            val binding = sessions.resolveBinding(token)
+            api.readFileContent(token, sessions.deviceId(), binding, path, AttachmentFiles.MAX_FILE_BYTES)
+        }
+    }
+
     /**
      * Файлы повторной отправки: из сообщения с вопросом, а если шлюз уже заменил его своим -
      * из последней отправки, пока документы телефона ещё доступны.

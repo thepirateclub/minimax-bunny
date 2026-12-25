@@ -17,11 +17,18 @@ internal object AttachmentFiles {
     const val MAX_IMAGE_BYTES = 15L * 1024L * 1024L
     const val MAX_FILE_BYTES = 20L * 1024L * 1024L
     private const val CACHE_ENTRIES = 6
+    private const val RAW_CACHE_ENTRIES = 2
+    private const val RAW_CACHE_MAX_BYTES = 8L * 1024L * 1024L
     private const val CACHE_DIR = "attachments"
 
     private val images = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
             size > CACHE_ENTRIES
+    }
+
+    private val rawFiles = object : LinkedHashMap<String, ByteArray>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean =
+            size > RAW_CACHE_ENTRIES
     }
 
     /** Байты вложения: документ телефона читается системой, data: декодируется, http(s) скачивается. */
@@ -44,6 +51,28 @@ internal object AttachmentFiles {
             bitmap
         }
 
+    /**
+     * Картинка из байтов источника: байты читаются один раз, полноэкранный просмотр их не запрашивает заново.
+     * Декодирование то же, что у скачанной по адресу картинки.
+     */
+    suspend fun imageFromSource(
+        key: String,
+        maxDimension: Int = PREVIEW_MAX_DIMENSION,
+        load: suspend () -> ByteArray?,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val cacheKey = "$key@$maxDimension"
+        synchronized(images) { images[cacheKey] }?.let { return@withContext it }
+        val cached = synchronized(rawFiles) { rawFiles[key] }
+        val raw = cached ?: load()?.also { fresh ->
+            if (fresh.size.toLong() <= RAW_CACHE_MAX_BYTES) {
+                synchronized(rawFiles) { rawFiles[key] = fresh }
+            }
+        } ?: return@withContext null
+        val bitmap = decode(raw, maxDimension) ?: return@withContext null
+        synchronized(images) { images[cacheKey] = bitmap }
+        bitmap
+    }
+
     /** Размеры картинки без полного декодирования: нужны для честных пропорций. */
     suspend fun imageSize(context: Context, url: String): Pair<Int, Int>? = withContext(Dispatchers.IO) {
         val raw = bytes(context, url, MAX_IMAGE_BYTES)
@@ -56,25 +85,29 @@ internal object AttachmentFiles {
     suspend fun downloadToCache(context: Context, attachment: ChatAttachment): File =
         withContext(Dispatchers.IO) {
             val url = attachment.url ?: throw IOException("no_url")
-            val dir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
-            val target = File(dir, safeFileName(attachment.displayName))
-            val temporary = File(dir, target.name + ".part")
-            try {
-                val raw = bytes(context, url, MAX_FILE_BYTES)
-                temporary.writeBytes(raw)
-                if (!temporary.renameTo(target)) {
-                    temporary.copyTo(target, overwrite = true)
-                    temporary.delete()
-                }
-                target
-            } catch (e: AttachmentTooLargeException) {
-                temporary.delete()
-                throw e
-            } catch (e: IOException) {
-                temporary.delete()
-                throw e
-            }
+            save(context, attachment, bytes(context, url, MAX_FILE_BYTES))
         }
+
+    /** Уже полученные байты вложения в кэше приложения: файл открывает системный просмотрщик. */
+    suspend fun saveToCache(context: Context, attachment: ChatAttachment, raw: ByteArray): File =
+        withContext(Dispatchers.IO) { save(context, attachment, raw) }
+
+    private fun save(context: Context, attachment: ChatAttachment, raw: ByteArray): File {
+        val dir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
+        val target = File(dir, safeFileName(attachment.displayName))
+        val temporary = File(dir, target.name + ".part")
+        try {
+            temporary.writeBytes(raw)
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+            return target
+        } catch (e: IOException) {
+            temporary.delete()
+            throw e
+        }
+    }
 
     internal fun safeFileName(name: String): String {
         val base = name.substringAfterLast('/').substringAfterLast('\\').trim()

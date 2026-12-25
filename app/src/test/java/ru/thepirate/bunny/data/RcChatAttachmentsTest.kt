@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -230,6 +231,27 @@ class RcChatAttachmentsTest {
         assertEquals(1, api.sendStreamCalls)
         assertNotNull(state().failedUserText)
         assertEquals(listOf("report.pdf"), state().messages.last { it.role == "user" }.attachments.map { it.name })
+    }
+
+    @Test
+    fun attachmentWithoutAddressIsReadFromTheComputerByPath() = runBlocking {
+        api.fileContentHandler = { byteArrayOf(1, 2, 3) }
+        val onComputer = ChatAttachment(
+            "a1",
+            "image-1.png",
+            "image/png",
+            3L,
+            null,
+            true,
+            "C:\\Users\\me\\.minimax\\v2\\assets\\image-1.png",
+        )
+
+        val bytes = chat.attachmentBytes(onComputer)
+
+        assertTrue(bytes!!.contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals(listOf("C:\\Users\\me\\.minimax\\v2\\assets\\image-1.png"), api.fileContentCalls)
+        assertNull(chat.attachmentBytes(ChatAttachment("a2", "x.png", "image/png", 1L, null, true)))
+        assertEquals(1, api.fileContentCalls.size)
     }
 
     @Test

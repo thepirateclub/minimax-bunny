@@ -79,6 +79,20 @@ class RcAttachmentUploadTest {
     }
 
     @Test
+    fun addressWithoutTrailingSlashIsTheStorageRoot() {
+        validateUploadInstruction(
+            instruction(url = "https://matrix-internal.oss-us-east-1.aliyuncs.com"),
+            "text/plain",
+            12L,
+        )
+        validateUploadInstruction(
+            instruction(url = "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com"),
+            "text/plain",
+            12L,
+        )
+    }
+
+    @Test
     fun untrustedAddressIsRejected() {
         val cases = mapOf(
             "plain http" to instruction(url = "http://matrix-internal.oss-us-east-1.aliyuncs.com/"),

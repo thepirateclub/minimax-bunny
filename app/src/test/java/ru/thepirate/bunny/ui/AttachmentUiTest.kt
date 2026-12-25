@@ -6,8 +6,10 @@ import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,6 +47,13 @@ class AttachmentUiTest : RoboComposeTest() {
         var sendCalls = 0
         val removed = mutableListOf<String>()
         val added = mutableListOf<LocalAttachment>()
+        var computerBytes: ByteArray? = null
+        val requested = mutableListOf<String>()
+
+        override suspend fun attachmentBytes(attachment: ChatAttachment): ByteArray? {
+            requested += attachment.displayName
+            return computerBytes
+        }
 
         override fun updateDraft(key: String, text: String) = Unit
         override fun ensureConversationLoaded(key: String, sessionId: String) = Unit
@@ -145,19 +154,24 @@ class AttachmentUiTest : RoboComposeTest() {
         assertEquals(360.dp, unknown.second)
     }
 
-    @Test
-    fun sentImageIsShownFromThePhoneDocument() {
+    private fun pngBytes(): ByteArray {
         val bitmap = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.RED)
         val bytes = ByteArrayOutputStream()
         assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        return bytes.toByteArray()
+    }
+
+    @Test
+    fun sentImageIsShownFromThePhoneDocument() {
+        val bytes = pngBytes()
         val uri = "content://test/photo.png"
         Shadows.shadowOf(context.contentResolver)
-            .registerInputStream(Uri.parse(uri), ByteArrayInputStream(bytes.toByteArray()))
+            .registerInputStream(Uri.parse(uri), ByteArrayInputStream(bytes))
 
         show {
             MessageAttachments(
-                listOf(ChatAttachment(uri, "photo.png", "image/png", bytes.size().toLong(), uri, true)),
+                listOf(ChatAttachment(uri, "photo.png", "image/png", bytes.size.toLong(), uri, true)),
             )
         }
         compose.waitUntil(5_000L) {
@@ -166,6 +180,86 @@ class AttachmentUiTest : RoboComposeTest() {
 
         compose.onNodeWithContentDescription("photo.png").assertExists()
         compose.onNodeWithText(context.getString(R.string.attachment_load_failed)).assertDoesNotExist()
+    }
+
+    @Test
+    fun imageFromTheComputerIsShownAndOpensFullScreen() {
+        val chat = RecordingChat()
+        chat.computerBytes = pngBytes()
+        val attachment = ChatAttachment(
+            "a3",
+            "photo.png",
+            "image/png",
+            10L,
+            null,
+            true,
+            "C:\\Users\\me\\.minimax\\v2\\assets\\photo.png",
+        )
+
+        show {
+            CompositionLocalProvider(LocalAttachmentSource provides chat) {
+                MessageAttachments(listOf(attachment))
+            }
+        }
+        compose.waitUntil(5_000L) {
+            compose.onAllNodesWithContentDescription("photo.png").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText(context.getString(R.string.attachment_unavailable)).assertDoesNotExist()
+        compose.onNodeWithContentDescription("photo.png").performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.attachment_close)).assertExists()
+        assertEquals(listOf("photo.png"), chat.requested)
+    }
+
+    @Test
+    fun fileFromTheComputerCanBeOpened() {
+        val chat = RecordingChat()
+        chat.computerBytes = byteArrayOf(1, 2, 3)
+        val attachment = ChatAttachment(
+            "a4",
+            "report.pdf",
+            "application/pdf",
+            3L,
+            null,
+            false,
+            "C:\\Users\\me\\.minimax\\v2\\assets\\report.pdf",
+        )
+
+        show {
+            CompositionLocalProvider(LocalAttachmentSource provides chat) {
+                MessageAttachments(listOf(attachment))
+            }
+        }
+
+        compose.onNodeWithText("report.pdf").assertExists()
+        compose.onNodeWithText(context.getString(R.string.attachment_open)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.attachment_unavailable)).assertDoesNotExist()
+    }
+
+    @Test
+    fun missingFileOnTheComputerShowsHonestFailure() {
+        val chat = RecordingChat()
+        val attachment = ChatAttachment(
+            "a5",
+            "photo.png",
+            "image/png",
+            10L,
+            null,
+            true,
+            "C:\\Users\\me\\.minimax\\v2\\assets\\photo.png",
+        )
+
+        show {
+            CompositionLocalProvider(LocalAttachmentSource provides chat) {
+                MessageAttachments(listOf(attachment))
+            }
+        }
+        compose.waitUntil(5_000L) {
+            compose.onAllNodesWithText(context.getString(R.string.attachment_load_failed))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText(context.getString(R.string.attachment_load_failed)).assertExists()
     }
 
     @Test
