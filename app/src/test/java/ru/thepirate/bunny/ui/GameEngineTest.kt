@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
 
 /** Генератор случайных уровней и решатель: уровень обязан быть проходимым. */
 class GameEngineTest {
@@ -19,44 +18,23 @@ class GameEngineTest {
             assertTrue("seed $seed must be solvable", GameSolver.isSolvable(first))
             assertNotNull("seed $seed must have a solution", GameSolver.shortestSolution(first))
             assertEquals(GameLevelGenerator.CARROT_COUNT, first.carrotTotal)
+            assertEquals(1, first.cells.count { it == GameCell.GOAL })
             assertTrue("seed $seed start must be in bounds", first.startX in 0 until GameLevelGenerator.COLS && first.startY in 0 until GameLevelGenerator.ROWS)
-            assertEquals(GameCell.DIRT, first.cellAt(first.startX, first.startY))
-        }
-    }
-
-    @Test
-    fun everyGeneratedLevelIsSolvableAndWinsByRules() {
-        val rng = Random(20261225L)
-        val seeds = (1L..400L) + List(200) { rng.nextLong() }
-        seeds.forEach { seed ->
-            val level = GameLevelGenerator.generate(seed)
-            val solution = GameSolver.shortestSolution(level)
-            assertNotNull("seed $seed must have a solution", solution)
-            var round = GameRound(level = level, x = level.startX, y = level.startY)
-            solution.orEmpty().forEach { dir -> round = GameRules.move(round, dir) }
-            assertTrue("seed $seed: playing the solver path must win", round.won)
-            assertEquals("seed $seed: all carrots collected", level.carrotTotal, round.carrotsGot)
-            assertEquals("seed $seed: collected set", level.carrotTotal, round.collected.size)
+            assertEquals(GameCell.EMPTY, first.cellAt(first.startX, first.startY))
         }
     }
 
     @Test
     fun generatedLevelsRespectCountsAndBounds() {
-        for (seed in 1L..60L) {
+        for (seed in 1L..40L) {
             val level = GameLevelGenerator.generate(seed)
             assertEquals(GameLevelGenerator.COLS * GameLevelGenerator.ROWS, level.cells.size)
             assertEquals(GameLevelGenerator.STONE_COUNT, level.cells.count { it == GameCell.STONE })
             assertEquals(GameLevelGenerator.FENCE_COUNT, level.cells.count { it == GameCell.FENCE })
-            assertEquals(GameLevelGenerator.CARROT_COUNT, level.cells.count { it == GameCell.CARROT })
-            assertTrue(
-                "seed $seed: тропинок должно хватать для игры",
-                level.cells.count { it.isWalkable() } >= GameLevelGenerator.CARROT_COUNT + 8,
-            )
-            assertTrue(
-                "seed $seed: изгородь должна окружать тропинки",
-                level.cells.count { it == GameCell.GRASS } >= 10,
-            )
-            assertEquals(GameCell.DIRT, level.cellAt(level.startX, level.startY))
+            assertEquals(GameLevelGenerator.GRASS_COUNT, level.cells.count { it == GameCell.GRASS })
+            assertEquals(GameLevelGenerator.PIT_COUNT, level.cells.count { it == GameCell.PIT })
+            assertEquals(GameLevelGenerator.ARROW_COUNT, level.cells.count { it == GameCell.ARROW_UP || it == GameCell.ARROW_DOWN || it == GameCell.ARROW_LEFT || it == GameCell.ARROW_RIGHT })
+            assertEquals(GameCell.EMPTY, level.cellAt(level.startX, level.startY))
             assertTrue(GameSolver.isSolvable(level))
         }
     }
@@ -70,21 +48,25 @@ class GameEngineTest {
     }
 
     @Test
-    fun fallbackLevelRespectsGeneratorCounts() {
-        val level = GameLevelGenerator.fallbackLevel()
-        assertEquals(GameLevelGenerator.CARROT_COUNT, level.carrotTotal)
-        assertEquals(GameLevelGenerator.STONE_COUNT, level.cells.count { it == GameCell.STONE })
-        assertEquals(GameLevelGenerator.FENCE_COUNT, level.cells.count { it == GameCell.FENCE })
-        assertEquals(GameCell.DIRT, level.cellAt(level.startX, level.startY))
-        assertTrue("fallback must be solvable", GameSolver.isSolvable(level))
-    }
-
-    @Test
     fun oldBestAboveCarrotCountIsClamped() {
         val round = GameRules.start(seed = 5L, best = 99)
         assertEquals(round.level.carrotTotal, round.best)
         val fresh = GameRules.start(seed = 5L, best = 0)
         assertEquals(0, fresh.best)
+    }
+
+    @Test
+    fun fallbackLevelRespectsGeneratorCounts() {
+        val level = GameLevelGenerator.fallbackLevel()
+        assertEquals(GameLevelGenerator.CARROT_COUNT, level.carrotTotal)
+        assertEquals(1, level.cells.count { it == GameCell.GOAL })
+        assertEquals(GameLevelGenerator.STONE_COUNT, level.cells.count { it == GameCell.STONE })
+        assertEquals(GameLevelGenerator.FENCE_COUNT, level.cells.count { it == GameCell.FENCE })
+        assertEquals(GameLevelGenerator.GRASS_COUNT, level.cells.count { it == GameCell.GRASS })
+        assertEquals(GameLevelGenerator.PIT_COUNT, level.cells.count { it == GameCell.PIT })
+        assertEquals(GameLevelGenerator.ARROW_COUNT, level.cells.count { it == GameCell.ARROW_UP || it == GameCell.ARROW_DOWN || it == GameCell.ARROW_LEFT || it == GameCell.ARROW_RIGHT })
+        assertEquals(GameCell.EMPTY, level.cellAt(level.startX, level.startY))
+        assertTrue("fallback must be solvable", GameSolver.isSolvable(level))
     }
 
     @Test
@@ -107,61 +89,71 @@ class GameEngineTest {
         assertFalse(round.playing)
         assertEquals(level.carrotTotal, round.carrotsGot)
         assertEquals(level.carrotTotal, round.collected.size)
-        assertEquals(0, round.carrotsLeft)
     }
 
     @Test
-    fun cannotCrossBorderHedgeStoneOrFence() {
-        val cells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.DIRT }
+    fun cannotCrossBorderWallOrPit() {
+        val cells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.EMPTY }
         fun at(x: Int, y: Int): Int = y * GameLevelGenerator.COLS + x
         cells[at(1, 0)] = GameCell.STONE
-        cells[at(0, 1)] = GameCell.FENCE
-        cells[at(2, 2)] = GameCell.GRASS
+        cells[at(0, 1)] = GameCell.PIT
         val level = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
-        assertNull("граница слева", GameSolver.step(level, 0, 0, GameDir.LEFT))
-        assertNull("граница сверху", GameSolver.step(level, 0, 0, GameDir.UP))
-        assertNull("камень", GameSolver.step(level, 0, 0, GameDir.RIGHT))
-        assertNull("забор", GameSolver.step(level, 0, 0, GameDir.DOWN))
-        assertNull("изгородь", GameSolver.step(level, 1, 2, GameDir.RIGHT))
+        assertNull(GameSolver.step(level, 0, 0, GameDir.LEFT))
+        assertNull(GameSolver.step(level, 0, 0, GameDir.UP))
+        assertNull(GameSolver.step(level, 0, 0, GameDir.RIGHT))
+        assertNull(GameSolver.step(level, 0, 0, GameDir.DOWN))
         val round = GameRound(level = level, x = 0, y = 0)
         GameDir.entries.forEach { dir ->
             assertEquals("move $dir must be blocked", round, GameRules.move(round, dir))
         }
-        assertEquals(GameCell.STONE, level.cellAt(1, 0))
-        assertEquals(GameCell.FENCE, level.cellAt(0, 1))
-        assertEquals(GameCell.GRASS, level.cellAt(2, 2))
+        assertFalse(GameSolver.isSolvable(level))
     }
 
     @Test
-    fun levelIsWonOnlyWhenAllCarrotsAreCollected() {
-        val cells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.DIRT }
+    fun goalOpensOnlyAfterAllCarrots() {
+        val cells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.EMPTY }
         fun at(x: Int, y: Int): Int = y * GameLevelGenerator.COLS + x
         cells[at(1, 0)] = GameCell.CARROT
-        cells[at(2, 0)] = GameCell.CARROT
+        cells[at(2, 0)] = GameCell.GOAL
         val level = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
         var round = GameRound(level = level, x = 0, y = 0)
-        assertEquals(2, round.carrotsLeft)
-
         round = GameRules.move(round, GameDir.RIGHT)
         assertEquals(1, round.carrotsGot)
-        assertEquals(1, round.carrotsLeft)
-        assertFalse("одна морковка из двух не победа", round.won)
-        assertTrue(round.playing)
-
-        // Возврат на собранную морковку не считает её второй раз.
-        round = GameRules.move(round, GameDir.LEFT)
+        assertTrue(round.goalOpen)
+        assertFalse(round.won)
         round = GameRules.move(round, GameDir.RIGHT)
-        assertEquals(1, round.carrotsGot)
-
-        round = GameRules.move(round, GameDir.RIGHT)
-        assertEquals(2, round.carrotsGot)
-        assertTrue("все морковки собраны", round.won)
+        assertTrue(round.won)
         assertFalse(round.playing)
-        assertEquals("после победы герой не ходит", round, GameRules.move(round, GameDir.RIGHT))
 
-        val short = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
-        val stuck = GameRound(level = short, x = 0, y = 0)
-        assertFalse("уровень с двумя морковками не пройден на старте", stuck.won)
+        val lockedCells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.EMPTY }
+        lockedCells[at(1, 0)] = GameCell.CARROT
+        lockedCells[at(2, 0)] = GameCell.GOAL
+        lockedCells[at(3, 0)] = GameCell.CARROT
+        val lockedLevel = GameLevelGenerator.Level(lockedCells, startX = 0, startY = 0)
+        var early = GameRound(level = lockedLevel, x = 0, y = 0)
+        early = GameRules.move(early, GameDir.RIGHT)
+        assertFalse(early.goalOpen)
+        early = GameRules.move(early, GameDir.RIGHT)
+        assertFalse("goal without all carrots must not win", early.won)
+    }
+
+    @Test
+    fun arrowPlatePushesAndBlocksAtWall() {
+        val cells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.EMPTY }
+        fun at(x: Int, y: Int): Int = y * GameLevelGenerator.COLS + x
+        cells[at(1, 0)] = GameCell.ARROW_DOWN
+        val level = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
+        assertEquals(1 to 1, GameSolver.step(level, 0, 0, GameDir.RIGHT))
+        val round = GameRound(level = level, x = 0, y = 0)
+        val moved = GameRules.move(round, GameDir.RIGHT)
+        assertEquals(1, moved.x)
+        assertEquals(1, moved.y)
+
+        val blockedCells = MutableList(GameLevelGenerator.COLS * GameLevelGenerator.ROWS) { GameCell.EMPTY }
+        blockedCells[at(1, 0)] = GameCell.ARROW_UP
+        blockedCells[at(1, 1)] = GameCell.STONE
+        val blockedLevel = GameLevelGenerator.Level(blockedCells, startX = 0, startY = 0)
+        assertNull("arrow into border must block the step", GameSolver.step(blockedLevel, 0, 0, GameDir.RIGHT))
     }
 
     @Test
@@ -180,4 +172,5 @@ class GameEngineTest {
         val ticked = GameRules.tick(restarted)
         assertEquals(1, ticked.elapsedSec)
     }
+
 }

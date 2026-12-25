@@ -128,7 +128,7 @@ class GameShortScreenTest {
         startChatWithGame()
 
         val cardBefore = card().fetchSemanticsNode().fullBounds()
-        val goal = host.compose.onNodeWithText(host.text(R.string.chat_game_goal_title))
+        val goal = host.compose.onNodeWithText(host.text(R.string.chat_game_goal_step_carrots))
             .fetchSemanticsNode().fullBounds()
         assertTrue("подпись цели видна до прокрутки: карточка $cardBefore, подпись $goal", inside(cardBefore, goal))
         GameDir.entries.forEach { dir ->

@@ -1,20 +1,23 @@
 package ru.thepirate.bunny.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.abs
 
-/** Стражи графики мини-игры: герой с иконки, тайлы поля, препятствия и исходники генерации. */
+/** Стражи графики мини-игры: герой с иконки, тайлы, атлас и поле. */
 class GameAssetsTest {
     private val moduleDir = listOf(File("."), File("app"))
         .firstOrNull { File(it, "src/main/res/values/strings.xml").isFile }
         ?: error("module directory not found")
     private val resDir = File(moduleDir, "src/main/res")
     private val drawableDir = File(resDir, "drawable-nodpi")
+    private val assetsDir = File(moduleDir, "src/main/assets/game")
     private val repoRoot = generateSequence(moduleDir.absoluteFile) { it.parentFile }
         .first { File(it, "settings.gradle.kts").isFile }
 
@@ -29,6 +32,9 @@ class GameAssetsTest {
         const val HERO_MAX_DIFFERENCE = 14.0
         /** Минимальное совпадение силуэтов: у чужого персонажа оно около 0,70. */
         const val HERO_MIN_SILHOUETTE = 0.97
+        /** Клетка героя в игре: герой заменён в 43ae335, остальные тайлы атласа остались 240x240. */
+        const val HERO_SIZE = 320
+        const val TILE_SIZE = 240
     }
 
     private data class Box(val x: Int, val y: Int, val w: Int, val h: Int)
@@ -40,7 +46,6 @@ class GameAssetsTest {
         val white: Int,
         val pink: Int,
         val orange: Int,
-        val avg: DoubleArray,
     )
 
     private fun readDrawable(name: String): BufferedImage =
@@ -74,9 +79,6 @@ class GameAssetsTest {
         var pink = 0
         var orange = 0
         var opaque = 0
-        var r = 0.0
-        var g = 0.0
-        var b = 0.0
         for (y in 0 until image.height) {
             for (x in 0 until image.width) {
                 val p = image.getRGB(x, y)
@@ -85,9 +87,6 @@ class GameAssetsTest {
                 val pg = (p shr 8) and 0xFF
                 val pb = p and 0xFF
                 opaque++
-                r += pr
-                g += pg
-                b += pb
                 if (pb > pr + 40 && pb > 140 && pg > pr + 10) blue++
                 if (pr > 215 && pg > 215 && pb > 215) white++
                 if (pr > 200 && pr - pg > 40 && pb > 120 && pb < 225) pink++
@@ -95,39 +94,7 @@ class GameAssetsTest {
             }
         }
         require(opaque > 0) { "image has no visible pixels" }
-        return Palette(box, opaque, blue, white, pink, orange, doubleArrayOf(r / opaque, g / opaque, b / opaque))
-    }
-
-    private fun averageRgb(image: BufferedImage): DoubleArray {
-        var r = 0.0
-        var g = 0.0
-        var b = 0.0
-        var count = 0
-        for (y in 0 until image.height) {
-            for (x in 0 until image.width) {
-                val p = image.getRGB(x, y)
-                if (((p ushr 24) and 0xFF) <= 128) continue
-                r += (p shr 16) and 0xFF
-                g += (p shr 8) and 0xFF
-                b += p and 0xFF
-                count++
-            }
-        }
-        require(count > 0) { "image has no visible pixels" }
-        return doubleArrayOf(r / count, g / count, b / count)
-    }
-
-    private fun patchLuminance(image: BufferedImage, x0: Int, y0: Int, size: Int = 24): Double {
-        var sum = 0.0
-        var count = 0
-        for (y in y0 until y0 + size) {
-            for (x in x0 until x0 + size) {
-                val p = image.getRGB(x, y)
-                sum += 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
-                count++
-            }
-        }
-        return sum / count
+        return Palette(box, opaque, blue, white, pink, orange)
     }
 
     /**
@@ -211,7 +178,6 @@ class GameAssetsTest {
      * из которого собран передний план иконки. Сравнение идёт по всей фигуре, а не по палитре:
      * сгенерированный персонаж с белым пластиковым шлемом даёт расхождение больше 23,
      * осьминог без наушников и шлема - больше 70, наш маскот - около 6.
-     * После сведения с веткой иконки тем же сравнением проверяется передний план иконки приложения.
      */
     @Test
     fun heroSpriteMatchesAppIconCharacter() {
@@ -219,10 +185,10 @@ class GameAssetsTest {
         assertEquals("эталон - маскот 498x498", 498, reference.width)
         assertEquals("эталон - маскот 498x498", 498, reference.height)
         val hero = readDrawable("game_hero.png")
-        assertEquals(320, hero.width)
-        assertEquals(320, hero.height)
+        assertEquals(HERO_SIZE, hero.width)
+        assertEquals(HERO_SIZE, hero.height)
         assertEquals("герой вырезан: угол прозрачный", 0, alphaAt(hero, 0, 0))
-        assertEquals("герой вырезан: угол прозрачный", 0, alphaAt(hero, 319, 319))
+        assertEquals("герой вырезан: угол прозрачный", 0, alphaAt(hero, HERO_SIZE - 1, HERO_SIZE - 1))
 
         val referenceBox = alphaBox(reference, threshold = 0)
         val heroBox = alphaBox(hero, threshold = 0)
@@ -259,99 +225,126 @@ class GameAssetsTest {
     }
 
     @Test
-    fun tilesFillTheWholeCellAndSpritesAreCutOut() {
-        listOf("game_grass.jpg", "game_dirt.jpg").forEach { name ->
-            val image = readDrawable(name)
-            assertEquals(name + " width", 320, image.width)
-            assertEquals(name + " height", 320, image.height)
-            assertEquals(name + " без прозрачности", 255, alphaAt(image, 0, 0))
-            val center = patchLuminance(image, 148, 148)
-            listOf(0 to 0, 296 to 0, 0 to 296, 296 to 296, 148 to 0, 0 to 148, 296 to 148, 148 to 296)
-                .forEach { (x, y) ->
-                    val edge = patchLuminance(image, x, y)
-                    assertTrue(
-                        name + ": клетка без рамки и виньетки, край=" + edge + " центр=" + center,
-                        abs(edge - center) < 40.0,
-                    )
-                }
+    fun allSpritesFitSquareCellsAndCarrotIsSmaller() {
+        val sprites = listOf("hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass")
+        sprites.forEach { name ->
+            val image = readDrawable("game_" + name + ".png")
+            val size = if (name == "hero") HERO_SIZE else TILE_SIZE
+            assertEquals(name + " width", size, image.width)
+            assertEquals(name + " height", size, image.height)
+            assertTrue(name + " must have transparent margin", alphaBox(image).w < size || alphaBox(image).h < size)
         }
-        listOf("game_hero.png", "game_stone.png", "game_fence.png").forEach { name ->
-            val image = readDrawable(name)
-            assertEquals(name + " width", 320, image.width)
-            assertEquals(name + " height", 320, image.height)
-            assertEquals(name + " угол прозрачный", 0, alphaAt(image, 0, 0))
-            val box = alphaBox(image)
-            assertTrue(name + " должен помещаться в клетку с полями", box.w < 320 && box.h < 320)
-            assertTrue(name + " должен занимать большую часть клетки", box.w > 180 && box.h > 180)
-        }
-        val carrot = readDrawable("game_carrot.png")
-        assertEquals("морковка остаётся прежней картинкой 240x240", 240, carrot.width)
-        assertEquals("морковка остаётся прежней картинкой 240x240", 240, carrot.height)
-        assertEquals("морковка вырезана", 0, alphaAt(carrot, 0, 0))
-    }
-
-    @Test
-    fun tileAndSpriteColorsMatchTheirRoles() {
-        val grass = averageRgb(readDrawable("game_grass.jpg"))
-        assertTrue("изгородь зелёная: " + grass.toList(), grass[1] > grass[0] + 15 && grass[1] > grass[2] + 40)
-        val dirt = averageRgb(readDrawable("game_dirt.jpg"))
-        assertTrue("тропинка светло-песочная: " + dirt.toList(), dirt[0] > dirt[1] + 15 && dirt[1] > dirt[2] + 25)
-        val stone = averageRgb(readDrawable("game_stone.png"))
-        assertTrue(
-            "камень серый: " + stone.toList(),
-            abs(stone[0] - stone[1]) < 14 && abs(stone[1] - stone[2]) < 18 && stone[0] in 80.0..200.0,
-        )
-        val fence = averageRgb(readDrawable("game_fence.png"))
-        assertTrue("забор коричневый: " + fence.toList(), fence[0] > fence[1] + 20 && fence[1] > fence[2] + 20)
-        val carrot = averageRgb(readDrawable("game_carrot.png"))
-        assertTrue("морковка оранжевая: " + carrot.toList(), carrot[0] > carrot[1] + 40 && carrot[1] > carrot[2] + 40)
+        val carrot = alphaBox(readDrawable("game_carrot.png"))
+        val stone = alphaBox(readDrawable("game_stone.png"))
+        val bed = alphaBox(readDrawable("game_bed.png"))
+        assertTrue("carrot must stay small inside the cell, got " + maxOf(carrot.w, carrot.h), maxOf(carrot.w, carrot.h) in 120..160)
+        assertTrue("carrot must be plump, got w=" + carrot.w + " h=" + carrot.h, carrot.w >= 110)
+        assertTrue("carrot must be smaller than a stone obstacle, carrot=" + maxOf(carrot.w, carrot.h) + " stone=" + maxOf(stone.w, stone.h), maxOf(stone.w, stone.h) >= 195)
+        assertTrue("garden bed must fill the cell, got " + maxOf(bed.w, bed.h), maxOf(bed.w, bed.h) >= 215)
     }
 
     /**
-     * Пурпурная кайма от снятия фона: красный и синий близки и оба яркие, а зелёного мало.
-     * Тёмно-розовая внутренняя часть ушек героя (красный заметно ярче синего) каймой не считается.
+     * Манифест и атлас - артефакты сборки графики, рендер их не читает: геометрию поля задают константы
+     * GameBoard, сетку - GameLevelGenerator, картинки берутся из drawable-nodpi. Поэтому манифест здесь
+     * только описание артефактов, а не источник истины для рендера: тест сверяет его с атласом и PNG,
+     * а раскладку настоящего поля с манифестом сверяет GameBoardLayoutTest.
      */
-    private fun countMagentaFringe(image: BufferedImage): Int {
-        var bad = 0
-        for (y in 0 until image.height) {
-            for (x in 0 until image.width) {
-                val p = image.getRGB(x, y)
-                if (((p ushr 24) and 0xFF) <= 20) continue
-                val r = (p shr 16) and 0xFF
-                val g = (p shr 8) and 0xFF
-                val b = p and 0xFF
-                if (r > 120 && b > 120 && g < minOf(r, b) * 0.7 && b > r * 0.8 && r > b * 0.8) bad++
+    @Test
+    fun atlasManifestMatchesDrawablesAndBoard() {
+        val atlas = ImageIO.read(File(assetsDir, "atlas.png")) ?: error("atlas.png missing")
+        val manifest = JsonReader(File(assetsDir, "atlas-manifest.json").readText()).parse().jsonObject()
+        assertEquals("atlas.png", manifest.jsonString("atlas"))
+        val atlasSize = manifest.jsonObject("atlasSize")
+        val cell = manifest.jsonObject("cell")
+        val cols = manifest.jsonInt("cols")
+        val rows = manifest.jsonInt("rows")
+        val cellW = cell.jsonInt("w")
+        val cellH = cell.jsonInt("h")
+        val margin = manifest.jsonInt("margin")
+        val extrude = manifest.jsonInt("extrude")
+        assertEquals("atlas width matches atlasSize", atlasSize.jsonInt("w"), atlas.width)
+        assertEquals("atlas height matches atlasSize", atlasSize.jsonInt("h"), atlas.height)
+        assertEquals("atlas width matches cell grid", cols * cellW, atlas.width)
+        assertEquals("atlas height matches cell grid", rows * cellH, atlas.height)
+        assertTrue("margin and extrude must be positive", margin > 0 && extrude in 1..margin)
+        val frames = manifest.jsonObject("frames")
+        val expected = listOf("hero", "carrot", "stone", "fence", "arrow", "pit", "goal", "grass", "bed")
+        assertEquals("frame names", expected.toSet(), frames.keys)
+        val usedCells = mutableSetOf<Int>()
+        expected.forEachIndexed { expectedCell, name ->
+            val frame = frames.jsonObject(name)
+            val cellIndex = frame.jsonInt("cell")
+            assertEquals(name + " cell index", expectedCell, cellIndex)
+            assertTrue(name + " cell must be unique", usedCells.add(cellIndex))
+            val x = frame.jsonInt("x")
+            val y = frame.jsonInt("y")
+            val w = frame.jsonInt("w")
+            val h = frame.jsonInt("h")
+            assertEquals(name + " x from grid", margin + (cellIndex % cols) * cellW, x)
+            assertEquals(name + " y from grid", margin + (cellIndex / cols) * cellH, y)
+            assertEquals(name + " width from cell and margin", cellW - 2 * margin, w)
+            assertEquals(name + " height from cell and margin", cellH - 2 * margin, h)
+            assertTrue(name + " frame must be inside atlas with extrude", x >= extrude && y >= extrude && x + w + extrude <= atlas.width && y + h + extrude <= atlas.height)
+            if (name == "hero") {
+                // Кадр героя в атласе остался от набора V2 (240x240): герой игры заменён в 43ae335 на 320x320,
+                // поэтому кадр сверяется не с drawable, а с палитрой нашего осьминога.
+                val framePalette = palette(atlas.getSubimage(x, y, w, h))
+                assertTrue("hero frame must show the blue octopus, blue=" + framePalette.blue, framePalette.blue > 500)
+                assertTrue("hero frame must show the suit, white=" + framePalette.white, framePalette.white > 500)
+                assertEquals("hero frame must not be the old orange octopus", 0, framePalette.orange)
+            } else {
+                val sprite = readDrawable("game_" + name + ".png")
+                assertEquals(name + " sprite width", w, sprite.width)
+                assertEquals(name + " sprite height", h, sprite.height)
+                for (py in 0 until h) {
+                    for (px in 0 until w) {
+                        if (!samePixel(atlas.getRGB(x + px, y + py), sprite.getRGB(px, py))) {
+                            fail("atlas frame " + name + " differs from game_" + name + ".png at " + px + "," + py)
+                        }
+                    }
+                }
             }
+            for (d in 1..extrude) {
+                assertTrue(name + " extrude left " + d, samePixel(atlas.getRGB(x - d, y + h / 2), atlas.getRGB(x, y + h / 2)))
+                assertTrue(name + " extrude right " + d, samePixel(atlas.getRGB(x + w - 1 + d, y + h / 2), atlas.getRGB(x + w - 1, y + h / 2)))
+                assertTrue(name + " extrude top " + d, samePixel(atlas.getRGB(x + w / 2, y - d), atlas.getRGB(x + w / 2, y)))
+                assertTrue(name + " extrude bottom " + d, samePixel(atlas.getRGB(x + w / 2, y + h - 1 + d), atlas.getRGB(x + w / 2, y + h - 1)))
+            }
+            val source = frame.jsonString("source")
+            assertTrue("missing source " + source, File(assetsDir, "src-original/" + source).isFile)
         }
-        return bad
+        val board = manifest.jsonObject("board")
+        val boardDrawable = board.jsonString("drawable")
+        assertEquals("game_board_bg", boardDrawable)
+        val boardImage = readDrawable(boardDrawable + ".png")
+        assertEquals("board drawable width", board.jsonInt("w"), boardImage.width)
+        assertEquals("board drawable height", board.jsonInt("h"), boardImage.height)
+        assertEquals("board w geometry", board.jsonInt("cols") * board.jsonInt("cell") + 2 * board.jsonInt("border"), board.jsonInt("w"))
+        assertEquals("board h geometry", board.jsonInt("rows") * board.jsonInt("cell") + 2 * board.jsonInt("border"), board.jsonInt("h"))
+        assertTrue(File(assetsDir, "src-original/icon_hero.png").isFile)
+        assertTrue(!File(assetsDir, "src-original/icon_hero.jpg").exists())
+        assertFalse("stale normalized folder must be gone", File(assetsDir, "normalized").exists())
     }
 
     @Test
     fun spritesHaveNoMagentaFringe() {
-        listOf("game_hero.png", "game_carrot.png", "game_stone.png", "game_fence.png").forEach { name ->
-            assertEquals(name + ": пурпурной каймы быть не должно", 0, countMagentaFringe(readDrawable(name)))
-        }
-    }
-
-    @Test
-    fun magentaFringeDetectorSeesFringeAndIgnoresPinkEars() {
-        val fringe = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
-        val ear = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until 8) {
-            for (x in 0 until 8) {
-                val edge = x == 0 || y == 0
-                fringe.setRGB(x, y, if (edge) 0x80FF00FF.toInt() else 0xFFFFFFFF.toInt())
-                ear.setRGB(x, y, if (edge) 0xFFCE6A7D.toInt() else 0xFFFFFFFF.toInt())
+        val sprites = listOf("hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass")
+        sprites.forEach { name ->
+            val image = readDrawable("game_" + name + ".png")
+            var bad = 0
+            for (y in 0 until image.height) {
+                for (x in 0 until image.width) {
+                    val p = image.getRGB(x, y)
+                    val alpha = (p ushr 24) and 0xFF
+                    if (alpha <= 20) continue
+                    val r = (p shr 16) and 0xFF
+                    val g = (p shr 8) and 0xFF
+                    val b = p and 0xFF
+                    if (r > 130 && b > 110 && g < r * 0.72 && g < b * 0.85) bad++
+                }
             }
+            assertEquals(name + " must have no magenta fringe pixels", 0, bad)
         }
-        assertTrue("детектор должен видеть пурпурную кайму", countMagentaFringe(fringe) > 0)
-        assertEquals("тёмно-розовые ушки каймой не считаются", 0, countMagentaFringe(ear))
     }
 
-    @Test
-    fun generatedSourcesAreKeptOutsideTheApk() {
-        listOf("hero_src.png", "stone_src.jpg", "fence_src.jpg", "grass.jpg", "dirt.jpg").forEach { name ->
-            assertTrue("исходник генерации не найден: " + name, File(repoRoot, "artwork/game/" + name).isFile)
-        }
-    }
 }

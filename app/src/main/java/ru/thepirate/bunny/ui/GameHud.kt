@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -34,6 +36,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
+
+private val GoalLockedBg = Color(0xFFFFF4DE)
+private val GoalLockedBorder = Color(0xFFE6C98D)
+private val GoalText = Color(0xFF4A3317)
+private val GoalLink = Color(0xFF9A5A12)
+private val GoalOpenBg = Color(0xFFE4F6D8)
+private val GoalOpenBorder = Color(0xFF7CBF5E)
+private val GoalOpenText = Color(0xFF1E4B16)
+private val OpenGreen = Color(0xFF2E7D1E)
+private val RulesBg = Color(0xFFFFFBF2)
+private val RulesText = Color(0xFF4F3F28)
+private val WinCardTop = Color(0xFFE9F9DF)
+private val WinCardBottom = Color(0xFFC8ECC0)
+private val WinBorder = Color(0xFF6DBA58)
+private val WinText = Color(0xFF1D4517)
+private val WinStatBorder = Color(0xFF9AD189)
 
 /** Шапка игры: название, счётчик морковок, таймер и закрытие. */
 @Composable
@@ -102,60 +120,100 @@ internal fun GameHeader(round: GameRound, onClose: () -> Unit, modifier: Modifie
     }
 }
 
-/**
- * Подсказка прямо на экране игры: что делать, сколько морковок осталось и как ходить.
- * Панель всегда на виду, поэтому правила не нужно искать.
- */
+/** Панель цели: что собрать, сколько осталось, открыта ли мишень и как играть. */
 @Composable
-internal fun GameHintPanel(round: GameRound, onOpenRules: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GameGoalPanel(
+    round: GameRound,
+    onOpenRules: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val open = round.goalOpen
+    val textColor = if (open) GoalOpenText else GoalText
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = if (open) GoalOpenBg else GoalLockedBg,
+        border = BorderStroke(1.5.dp, if (open) GoalOpenBorder else GoalLockedBorder),
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                StepBadge(number = 1, done = open, active = !open)
+                Spacer(Modifier.width(7.dp))
                 Image(
                     painter = painterResource(R.drawable.game_carrot),
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Spacer(Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.chat_game_goal_step_carrots),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        for (i in 0 until round.level.carrotTotal) {
+                            Image(
+                                painter = painterResource(R.drawable.game_carrot),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .graphicsLayer { alpha = if (i < round.carrotsGot) 1f else 0.25f },
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.chat_game_carrots, round.carrotsGot, round.level.carrotTotal),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(textColor.copy(alpha = 0.14f)),
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepBadge(number = 2, done = false, active = open)
+                Spacer(Modifier.width(7.dp))
+                Image(
+                    painter = painterResource(R.drawable.game_goal),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { alpha = if (open) 1f else 0.45f },
                     contentScale = ContentScale.Fit,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.chat_game_goal_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    text = stringResource(
+                        if (open) R.string.chat_game_goal_open_hint else R.string.chat_game_goal_step_target,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.chat_game_carrots_left, round.carrotsLeft),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+                GoalStatusPill(open = open)
             }
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    for (i in 0 until round.level.carrotTotal) {
-                        Image(
-                            painter = painterResource(R.drawable.game_carrot),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(15.dp)
-                                .graphicsLayer { alpha = if (i < round.carrotsGot) 1f else 0.28f },
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -167,22 +225,72 @@ internal fun GameHintPanel(round: GameRound, onOpenRules: () -> Unit, modifier: 
                         imageVector = ChatIcons.HelpMono,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
+                        tint = if (open) GoalOpenText else GoalLink,
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.chat_game_rules_show),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = if (open) GoalOpenText else GoalLink,
                     )
                 }
             }
-            Spacer(Modifier.height(5.dp))
+        }
+    }
+}
+
+@Composable
+private fun StepBadge(number: Int, done: Boolean, active: Boolean) {
+    val background = if (done || active) OpenGreen else Color(0xFFE8D9BC)
+    val content = if (done || active) Color.White else Color(0xFF5A4528)
+    Box(
+        modifier = Modifier.size(20.dp).clip(CircleShape).background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (done) {
+            Icon(
+                imageVector = ChatIcons.CheckMono,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = content,
+            )
+        } else {
             Text(
-                text = stringResource(R.string.chat_game_goal_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                text = number.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = content,
             )
         }
+    }
+}
+
+@Composable
+private fun GoalStatusPill(open: Boolean) {
+    val background = if (open) OpenGreen else Color(0xFFEFE0C2)
+    val content = if (open) Color.White else Color(0xFF6A5330)
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (open) ChatIcons.CheckMono else ChatIcons.LockMono,
+            contentDescription = null,
+            modifier = Modifier.size(11.dp),
+            tint = content,
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = stringResource(if (open) R.string.chat_game_goal_open else R.string.chat_game_goal_locked),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = content,
+            maxLines = 1,
+        )
     }
 }
 
@@ -192,27 +300,33 @@ internal fun GameRulesDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
+        containerColor = RulesBg,
+        titleContentColor = GoalText,
+        textContentColor = RulesText,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = ChatIcons.HelpMono,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
+                    tint = GoalLink,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.chat_game_rules_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = GoalText,
                 )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RuleLine(UiIcon.Picture(R.drawable.game_hero), stringResource(R.string.chat_game_rule_move))
-                RuleLine(UiIcon.Picture(R.drawable.game_carrot), stringResource(R.string.chat_game_rule_collect))
-                RuleLine(UiIcon.Picture(R.drawable.game_stone), stringResource(R.string.chat_game_rule_block))
-                RuleLine(UiIcon.Vector(ChatIcons.Check), stringResource(R.string.chat_game_rule_win))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RuleLine(R.drawable.game_hero, stringResource(R.string.chat_game_rule_move))
+                RuleLine(R.drawable.game_carrot, stringResource(R.string.chat_game_rule_collect))
+                RuleLine(R.drawable.game_stone, stringResource(R.string.chat_game_rule_block))
+                RuleLine(R.drawable.game_arrow, stringResource(R.string.chat_game_rule_arrow))
+                RuleLine(R.drawable.game_goal, stringResource(R.string.chat_game_rule_target))
             }
         },
         confirmButton = {
@@ -221,6 +335,7 @@ internal fun GameRulesDialog(onDismiss: () -> Unit) {
                     text = stringResource(R.string.chat_game_rules_got_it),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
+                    color = GoalLink,
                 )
             }
         },
@@ -228,19 +343,24 @@ internal fun GameRulesDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun RuleLine(icon: UiIcon, text: String) {
+private fun RuleLine(iconRes: Int, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        UiIconImage(icon = icon, modifier = Modifier.size(22.dp))
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            contentScale = ContentScale.Fit,
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = RulesText,
         )
     }
 }
 
-/** Экран победы: подтверждает, что все морковки собраны. */
+/** Экран победы: подтверждает, что все морковки собраны и мишень достигнута. */
 @Composable
 internal fun GameWonPanel(
     round: GameRound,
@@ -248,24 +368,18 @@ internal fun GameWonPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.colorScheme.onTertiaryContainer
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .border(BorderStroke(1.5.dp, accent.copy(alpha = 0.35f)), RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(listOf(WinCardTop, WinCardBottom)))
+            .border(BorderStroke(2.dp, WinBorder), RoundedCornerShape(20.dp))
             .padding(horizontal = 14.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
-            )
+            Box(modifier = Modifier.size(88.dp).clip(CircleShape).background(Color(0xCCFFFFFF)))
             Image(
                 painter = painterResource(R.drawable.game_hero),
                 contentDescription = null,
@@ -288,14 +402,14 @@ internal fun GameWonPanel(
             text = stringResource(R.string.chat_game_won_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = accent,
+            color = WinText,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = stringResource(R.string.chat_game_won_subtitle),
             style = MaterialTheme.typography.bodySmall,
-            color = accent.copy(alpha = 0.85f),
+            color = WinText.copy(alpha = 0.82f),
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
@@ -308,7 +422,7 @@ internal fun GameWonPanel(
             )
             WinStat(
                 modifier = Modifier.weight(1f),
-                iconRes = R.drawable.game_hero,
+                iconRes = R.drawable.game_goal,
                 label = stringResource(R.string.chat_game_won_time),
                 value = stringResource(R.string.chat_game_time, round.elapsedSec),
             )
@@ -317,7 +431,7 @@ internal fun GameWonPanel(
         Text(
             text = stringResource(R.string.chat_game_best, round.best),
             style = MaterialTheme.typography.labelSmall,
-            color = accent.copy(alpha = 0.75f),
+            color = WinText.copy(alpha = 0.72f),
         )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,9 +456,8 @@ private fun WinStat(modifier: Modifier = Modifier, iconRes: Int, label: String, 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = Color(0xB3FFFFFF),
+        border = BorderStroke(1.dp, WinStatBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
@@ -361,13 +474,14 @@ private fun WinStat(modifier: Modifier = Modifier, iconRes: Int, label: String, 
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = WinText.copy(alpha = 0.72f),
                     maxLines = 1,
                 )
                 Text(
                     text = value,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color = WinText,
                     maxLines = 1,
                 )
             }

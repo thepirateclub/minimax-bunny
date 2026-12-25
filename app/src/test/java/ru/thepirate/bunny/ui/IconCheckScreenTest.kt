@@ -52,7 +52,7 @@ class IconCheckScreenTest {
             R.string.icon_check_game_tiles_title,
             R.string.icon_check_game_carrot_title,
             R.string.icon_check_game_preview_start,
-            R.string.icon_check_game_preview_mid,
+            R.string.icon_check_game_preview_open,
             R.string.icon_check_game_preview_won,
             R.string.icon_check_empty_title,
             R.string.icon_check_error_text,
@@ -62,7 +62,7 @@ class IconCheckScreenTest {
             assertTrue("нет строки «" + host.text(resId) + "»", count(resId) > 0)
         }
         assertEquals(
-            "превью поля: начало и сбор морковок",
+            "превью поля: сбор и открытая мишень",
             2,
             host.compose.onAllNodesWithTag(GAME_BOARD_TAG).fetchSemanticsNodes().size,
         )

@@ -52,7 +52,7 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
         val startY = values[1]
         val cellCount = values.getOrElse(10) { GameLevelGenerator.COLS * GameLevelGenerator.ROWS }
         val ordinals = values.subList(11, 11 + cellCount)
-        val cells = ordinals.map { ordinal -> GameCell.entries.getOrElse(ordinal) { GameCell.DIRT } }
+        val cells = ordinals.map { ordinal -> GameCell.entries.getOrElse(ordinal) { GameCell.EMPTY } }
         val collectedCount = values.getOrElse(9) { 0 }
         val collected = values.drop(11 + cellCount).take(collectedCount).toSet()
         GameRound(
@@ -107,7 +107,7 @@ internal fun gameTimerTicks(playing: Boolean, won: Boolean, rulesOpen: Boolean):
     playing && !won && !rulesOpen
 
 /**
- * Мини-игра во время ожидания: клеточное поле, собрать все морковки.
+ * Мини-игра во время ожидания: клеточное поле, собрать морковки, потом встать на мишень.
  * Рекорд читается из ReplyStats.bestScore и при старте нормализуется в том же хранилище.
  */
 @Composable
@@ -224,7 +224,7 @@ internal fun GameContent(
             GameWonPanel(round = round, onAgain = onAgain, onClose = onClose)
         } else {
             Spacer(Modifier.height(6.dp))
-            GameHintPanel(
+            GameGoalPanel(
                 round = round,
                 onOpenRules = { setDialogOpen(true) },
             )
