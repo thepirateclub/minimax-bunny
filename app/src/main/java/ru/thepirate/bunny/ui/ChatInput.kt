@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,14 +53,15 @@ fun ChatInputBar(
     onNewChat: (() -> Unit)?,
     turnUi: TurnUi = TurnUi(),
     onGameOpenChange: (Boolean, Boolean) -> Unit = { _, _ -> },
+    festive: Boolean = true,
 ) {
     val controls = chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)
     val send: () -> Unit = { if (controls.canSend) chat.sendMessage(key, sessionId) }
     val borderColor by animateColorAsState(
         targetValue = if (state.draft.isNotBlank()) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            bunnyActiveOutlineColor()
         } else {
-            MaterialTheme.colorScheme.outlineVariant
+            bunnyOutlineColor()
         },
         animationSpec = tween(200),
         label = "inputBorder",
@@ -74,61 +74,76 @@ fun ChatInputBar(
             turnUi = turnUi,
             onGameOpenChange = onGameOpenChange,
         )
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, borderColor),
-            shadowElevation = 1.dp,
+                .padding(horizontal = 14.dp),
         ) {
-            Column(modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)) {
-                BasicTextField(
-                    value = state.draft,
-                    onValueChange = { chat.updateDraft(key, it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    enabled = enabled && !state.sending,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    maxLines = 5,
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.TopStart) {
-                            if (state.draft.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.chat_input_placeholder),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = bunnyHairlineBorder(borderColor),
+            ) {
+                Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+                    BasicTextField(
+                        value = state.draft,
+                        onValueChange = { chat.updateDraft(key, it) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        enabled = enabled && !state.sending,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        maxLines = 5,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.TopStart) {
+                                if (state.draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.chat_input_placeholder),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                inner()
                             }
-                            inner()
-                        }
-                    },
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onNewChat != null) {
-                        NewChatButton(enabled = controls.canNewChat, onNewChat = onNewChat)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    SendStopButton(
-                        canSend = controls.canSend,
-                        canStop = controls.canStop,
-                        onSend = send,
-                        onStop = { if (controls.canStop) chat.stop(key) },
+                        },
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (onNewChat != null) {
+                            NewChatButton(enabled = controls.canNewChat, onNewChat = onNewChat)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SendStopButton(
+                            canSend = controls.canSend,
+                            canStop = controls.canStop,
+                            onSend = send,
+                            onStop = { if (controls.canStop) chat.stop(key) },
+                        )
+                    }
                 }
+            }
+            if (festive) {
+                ChatContourGarland(
+                    modifier = Modifier.matchParentSize(),
+                    cornerRadius = 26.dp,
+                )
+                ChatSnowCap(
+                    sending = state.sending,
+                    modifier = Modifier.matchParentSize(),
+                    cornerRadius = 26.dp,
+                    chatKey = key,
+                )
             }
         }
         Text(
@@ -139,7 +154,7 @@ fun ChatInputBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 8.dp),
+                .padding(top = 8.dp, bottom = 10.dp),
         )
     }
 }

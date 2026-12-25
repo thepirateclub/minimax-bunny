@@ -1,7 +1,6 @@
 package ru.thepirate.bunny.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,9 +115,9 @@ private fun badgeTint(tone: PcStatusTone): Color = when (tone) {
 
 @Composable
 private fun cardBorder(tone: PcStatusTone): Color = when (tone) {
-    PcStatusTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-    PcStatusTone.Warning -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-    else -> MaterialTheme.colorScheme.outlineVariant
+    PcStatusTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
+    PcStatusTone.Warning -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.38f)
+    else -> bunnyOutlineColor()
 }
 
 @Composable
@@ -174,7 +173,7 @@ fun PcStatusCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(BunnyRadius.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, cardBorder(ui.tone)),
+        border = bunnyHairlineBorder(cardBorder(ui.tone)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

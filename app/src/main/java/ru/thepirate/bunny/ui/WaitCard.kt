@@ -126,7 +126,7 @@ fun BunnyWaitCard(
         ) {
             Column {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = BunnyHairline, color = bunnyOutlineColor())
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.chat_game_offer_title),
@@ -163,7 +163,7 @@ fun BunnyWaitCard(
         ) {
             Column {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = BunnyHairline, color = bunnyOutlineColor())
                 Spacer(Modifier.height(12.dp))
                 CarrotCatchGame(onClose = { onGameOpenChange(false) })
             }

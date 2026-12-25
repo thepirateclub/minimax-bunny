@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -150,7 +151,7 @@ class DeliverAssetsUiTest : RoboComposeTest() {
         compose.onNodeWithText("Заметки").assertExists()
         assertEquals("сырая разметка в свёрнутом виде", 0, rawTagNodes())
 
-        compose.onNodeWithText(context.getString(R.string.steps_block_expand)).performClick()
+        compose.onNodeWithText(context.getString(R.string.steps_block_expand)).performScrollTo().performClick()
         settle()
         compose.onNodeWithText(context.getString(R.string.steps_block_collapse)).assertExists()
         compose.onNodeWithText("notes.txt").assertExists()
