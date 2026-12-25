@@ -17,15 +17,15 @@ class GameRuleConflictsTest {
         // Плита смотрит в препятствие: шаг на неё запрещён, герой не оказывается в препятствии.
         listOf(GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT).forEach { obstacle ->
             val level = levelOf(1, 1, Triple(2, 1, GameCell.ARROW_DOWN), Triple(2, 2, obstacle))
-            assertNull(obstacle.toString() + ": плита не должна заводить героя в препятствие", GameSolver.step(level, 1, 1, GameDir.RIGHT))
+            assertNull(obstacle.toString() + ": плита не должна заводить героя в препятствие", stepFrom(level, 1, 1, GameDir.RIGHT))
             val round = GameRound(level = level, x = 1, y = 1)
             assertEquals(obstacle.toString() + ": герой остаётся на месте", round, GameRules.move(round, GameDir.RIGHT))
         }
         // Плита смотрит за границу поля.
         val topBorder = levelOf(1, 0, Triple(2, 0, GameCell.ARROW_UP))
-        assertNull("плита не выносит героя за верхнюю границу", GameSolver.step(topBorder, 1, 0, GameDir.RIGHT))
+        assertNull("плита не выносит героя за верхнюю границу", stepFrom(topBorder, 1, 0, GameDir.RIGHT))
         val rightBorder = levelOf(6, 1, Triple(6, 0, GameCell.ARROW_RIGHT))
-        assertNull("плита не выносит героя за правую границу", GameSolver.step(rightBorder, 6, 1, GameDir.UP))
+        assertNull("плита не выносит героя за правую границу", stepFrom(rightBorder, 6, 1, GameDir.UP))
     }
 
     @Test
@@ -36,7 +36,7 @@ class GameRuleConflictsTest {
             Triple(2, 1, GameCell.ARROW_RIGHT),
             Triple(3, 1, GameCell.ARROW_DOWN),
         )
-        assertEquals(3 to 2, GameSolver.step(level, 2, 0, GameDir.DOWN))
+        assertEquals(3 to 2, stepFrom(level, 2, 0, GameDir.DOWN))
     }
 
     @Test
@@ -47,7 +47,7 @@ class GameRuleConflictsTest {
             Triple(2, 1, GameCell.ARROW_RIGHT),
             Triple(3, 1, GameCell.ARROW_RIGHT),
         )
-        assertEquals(3 to 1, GameSolver.step(level, 2, 0, GameDir.DOWN))
+        assertEquals(3 to 1, stepFrom(level, 2, 0, GameDir.DOWN))
     }
 
     @Test
@@ -59,7 +59,7 @@ class GameRuleConflictsTest {
             Triple(3, 1, GameCell.ARROW_DOWN),
             Triple(3, 2, GameCell.STONE),
         )
-        assertEquals(2 to 1, GameSolver.step(level, 2, 0, GameDir.DOWN))
+        assertEquals(2 to 1, stepFrom(level, 2, 0, GameDir.DOWN))
     }
 
     @Test
@@ -69,7 +69,7 @@ class GameRuleConflictsTest {
             Triple(2, 1, GameCell.ARROW_RIGHT),
             Triple(3, 1, GameCell.ARROW_LEFT),
         )
-        val landed = GameSolver.step(level, 2, 0, GameDir.DOWN)
+        val landed = stepFrom(level, 2, 0, GameDir.DOWN)
         assertTrue(
             "шаг должен заканчиваться на одной из плит или быть запрещён, получено " + landed,
             landed == null || landed == 2 to 1 || landed == 3 to 1,

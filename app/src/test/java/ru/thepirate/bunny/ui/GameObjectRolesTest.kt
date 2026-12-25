@@ -16,7 +16,7 @@ class GameObjectRolesTest {
     fun arrowPlateCarriesHeroAlongItsDirection() {
         // Герой входит в плиту сверху, плита смотрит вправо: его сносит вправо, а не вниз.
         val level = levelOf(2, 0, Triple(2, 1, GameCell.ARROW_RIGHT))
-        assertEquals(3 to 1, GameSolver.step(level, 2, 0, GameDir.DOWN))
+        assertEquals(3 to 1, stepFrom(level, 2, 0, GameDir.DOWN))
         val moved = GameRules.move(GameRound(level = level, x = 2, y = 0), GameDir.DOWN)
         assertEquals(3, moved.x)
         assertEquals(1, moved.y)
@@ -26,27 +26,27 @@ class GameObjectRolesTest {
     fun arrowPlateKeepsHeroWhenEnteredAlongItsDirection() {
         // Шаг совпадает со стрелкой: герой остаётся на плите и дальше не едет.
         val level = levelOf(1, 1, Triple(2, 1, GameCell.ARROW_RIGHT))
-        assertEquals(2 to 1, GameSolver.step(level, 1, 1, GameDir.RIGHT))
+        assertEquals(2 to 1, stepFrom(level, 1, 1, GameDir.RIGHT))
     }
 
     @Test
     fun arrowPlateDoesNotLetHeroThroughOtherDirections() {
         // Плита смотрит вверх: герой идёт вправо, но сквозь плиту не проходит - его уносит вверх.
         val free = levelOf(1, 1, Triple(2, 1, GameCell.ARROW_UP))
-        assertEquals(2 to 0, GameSolver.step(free, 1, 1, GameDir.RIGHT))
+        assertEquals(2 to 0, stepFrom(free, 1, 1, GameDir.RIGHT))
         // Над плитой камень: шаг запрещён, пройти сквозь плиту вправо или влево нельзя.
         val blocked = levelOf(1, 1, Triple(2, 1, GameCell.ARROW_UP), Triple(2, 0, GameCell.STONE))
-        assertNull("сквозь плиту вправо нельзя", GameSolver.step(blocked, 1, 1, GameDir.RIGHT))
-        assertNull("сквозь плиту влево нельзя", GameSolver.step(blocked, 3, 1, GameDir.LEFT))
+        assertNull("сквозь плиту вправо нельзя", stepFrom(blocked, 1, 1, GameDir.RIGHT))
+        assertNull("сквозь плиту влево нельзя", stepFrom(blocked, 3, 1, GameDir.LEFT))
         // Снизу вверх - вдоль стрелки: герой встаёт на плиту и в камень не проходит.
-        assertEquals("вдоль стрелки герой встаёт на плиту", 2 to 1, GameSolver.step(blocked, 2, 2, GameDir.UP))
+        assertEquals("вдоль стрелки герой встаёт на плиту", 2 to 1, stepFrom(blocked, 2, 2, GameDir.UP))
     }
 
     @Test
     fun stoneFenceHedgeAndPitBlockTheStep() {
         listOf(GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT).forEach { obstacle ->
             val level = levelOf(0, 0, Triple(1, 0, obstacle))
-            assertNull(obstacle.toString() + " должен блокировать шаг", GameSolver.step(level, 0, 0, GameDir.RIGHT))
+            assertNull(obstacle.toString() + " должен блокировать шаг", stepFrom(level, 0, 0, GameDir.RIGHT))
             val round = GameRound(level = level, x = 0, y = 0)
             assertEquals(obstacle.toString() + ": герой остаётся на месте", round, GameRules.move(round, GameDir.RIGHT))
         }
@@ -55,8 +55,8 @@ class GameObjectRolesTest {
     @Test
     fun borderBlocksTheStep() {
         val level = levelOf(0, 0)
-        assertNull(GameSolver.step(level, 0, 0, GameDir.LEFT))
-        assertNull(GameSolver.step(level, 0, 0, GameDir.UP))
+        assertNull(stepFrom(level, 0, 0, GameDir.LEFT))
+        assertNull(stepFrom(level, 0, 0, GameDir.UP))
         val round = GameRound(level = level, x = 0, y = 0)
         assertEquals(round, GameRules.move(round, GameDir.LEFT))
         assertEquals(round, GameRules.move(round, GameDir.UP))

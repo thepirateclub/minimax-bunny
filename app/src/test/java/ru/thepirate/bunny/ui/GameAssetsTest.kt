@@ -72,6 +72,12 @@ class GameAssetsTest {
         return Box(minX, minY, maxX - minX + 1, maxY - minY + 1)
     }
 
+    /** Пиксель на границе с прозрачным фоном: именно там после снятия фона остаётся кайма. */
+    private fun touchesTransparency(image: BufferedImage, x: Int, y: Int): Boolean =
+        listOf(x - 1 to y, x + 1 to y, x to y - 1, x to y + 1).any { (nx, ny) ->
+            nx !in 0 until image.width || ny !in 0 until image.height || alphaAt(image, nx, ny) <= 20
+        }
+
     private fun palette(image: BufferedImage): Palette {
         val box = alphaBox(image, threshold = 128)
         var blue = 0
@@ -226,7 +232,10 @@ class GameAssetsTest {
 
     @Test
     fun allSpritesFitSquareCellsAndCarrotIsSmaller() {
-        val sprites = listOf("hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass")
+        val sprites = listOf(
+            "hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass",
+            "key", "gate", "gate_open", "barrier", "lever", "lever_on", "bridge", "hole",
+        )
         sprites.forEach { name ->
             val image = readDrawable("game_" + name + ".png")
             val size = if (name == "hero") HERO_SIZE else TILE_SIZE
@@ -241,6 +250,9 @@ class GameAssetsTest {
         assertTrue("carrot must be plump, got w=" + carrot.w + " h=" + carrot.h, carrot.w >= 110)
         assertTrue("carrot must be smaller than a stone obstacle, carrot=" + maxOf(carrot.w, carrot.h) + " stone=" + maxOf(stone.w, stone.h), maxOf(stone.w, stone.h) >= 195)
         assertTrue("garden bed must fill the cell, got " + maxOf(bed.w, bed.h), maxOf(bed.w, bed.h) >= 215)
+        val key = alphaBox(readDrawable("game_key.png"))
+        assertTrue("key must stay small inside the cell, got " + maxOf(key.w, key.h), maxOf(key.w, key.h) in 120..160)
+        assertTrue("key must be smaller than a stone obstacle", maxOf(key.w, key.h) < maxOf(stone.w, stone.h))
     }
 
     /**
@@ -328,7 +340,10 @@ class GameAssetsTest {
 
     @Test
     fun spritesHaveNoMagentaFringe() {
-        val sprites = listOf("hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass")
+        val sprites = listOf(
+            "hero", "carrot", "bed", "stone", "fence", "arrow", "pit", "goal", "grass",
+            "key", "gate", "gate_open", "barrier", "lever", "lever_on", "bridge", "hole",
+        )
         sprites.forEach { name ->
             val image = readDrawable("game_" + name + ".png")
             var bad = 0
@@ -340,7 +355,7 @@ class GameAssetsTest {
                     val r = (p shr 16) and 0xFF
                     val g = (p shr 8) and 0xFF
                     val b = p and 0xFF
-                    if (r > 130 && b > 110 && g < r * 0.72 && g < b * 0.85) bad++
+                    if (r > 130 && b > 110 && g < r * 0.72 && g < b * 0.85 && touchesTransparency(image, x, y)) bad++
                 }
             }
             assertEquals(name + " must have no magenta fringe pixels", 0, bad)

@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,14 +37,14 @@ import ru.thepirate.bunny.R
 
 private val GoalLockedBg = Color(0xFFFFF4DE)
 private val GoalLockedBorder = Color(0xFFE6C98D)
-private val GoalText = Color(0xFF4A3317)
-private val GoalLink = Color(0xFF9A5A12)
+internal val GoalText = Color(0xFF4A3317)
+internal val GoalLink = Color(0xFF9A5A12)
 private val GoalOpenBg = Color(0xFFE4F6D8)
 private val GoalOpenBorder = Color(0xFF7CBF5E)
 private val GoalOpenText = Color(0xFF1E4B16)
 private val OpenGreen = Color(0xFF2E7D1E)
-private val RulesBg = Color(0xFFFFFBF2)
-private val RulesText = Color(0xFF4F3F28)
+internal val RulesBg = Color(0xFFFFFBF2)
+internal val RulesText = Color(0xFF4F3F28)
 private val WinCardTop = Color(0xFFE9F9DF)
 private val WinCardBottom = Color(0xFFC8ECC0)
 private val WinBorder = Color(0xFF6DBA58)
@@ -212,8 +210,20 @@ internal fun GameGoalPanel(
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                val hint = round.hint
+                if (hint != null) {
+                    Text(
+                        text = stringResource(gameHintRes(hint)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -290,72 +300,6 @@ private fun GoalStatusPill(open: Boolean) {
             fontWeight = FontWeight.Bold,
             color = content,
             maxLines = 1,
-        )
-    }
-}
-
-/** Окно правил: движение, сбор, препятствия и условие победы. Не увеличивает высоту карточки игры. */
-@Composable
-internal fun GameRulesDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = RulesBg,
-        titleContentColor = GoalText,
-        textContentColor = RulesText,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = ChatIcons.HelpMono,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = GoalLink,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.chat_game_rules_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = GoalText,
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RuleLine(R.drawable.game_hero, stringResource(R.string.chat_game_rule_move))
-                RuleLine(R.drawable.game_carrot, stringResource(R.string.chat_game_rule_collect))
-                RuleLine(R.drawable.game_stone, stringResource(R.string.chat_game_rule_block))
-                RuleLine(R.drawable.game_arrow, stringResource(R.string.chat_game_rule_arrow))
-                RuleLine(R.drawable.game_goal, stringResource(R.string.chat_game_rule_target))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.chat_game_rules_got_it),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = GoalLink,
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun RuleLine(iconRes: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            contentScale = ContentScale.Fit,
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = RulesText,
         )
     }
 }

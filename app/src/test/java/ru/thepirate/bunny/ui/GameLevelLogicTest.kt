@@ -48,27 +48,25 @@ class GameLevelLogicTest {
         var unsolvable = 0
         var trapped = 0
         var fallbacks = 0
-        var trappedBeforeFix = 0
         for (seed in 1L..SEEDS) {
             val report = GameLevelGenerator.generateReport(seed)
             attempts += report.attempts
             unsolvable += report.unsolvable
             trapped += report.trapped
             if (report.fallback) fallbacks++
-            if (report.firstSolvableTrapped) trappedBeforeFix++
             assertNotNull("seed " + seed + ": уровень должен быть проходимым", solveLevel(report.level))
             assertTrue("seed " + seed + ": тупиков быть не должно", trapStates(report.level).isEmpty())
         }
         println(
             "GameLevelLogicTest: уровней " + SEEDS +
-                ", кандидатов " + attempts +
-                ", непроходимых " + unsolvable +
-                ", с тупиком " + trapped +
-                ", запасных " + fallbacks +
-                ", уровней с тупиком до исправления " + trappedBeforeFix,
+                ", заготовок " + attempts +
+                ", добавлений, сделавших уровень непроходимым " + unsolvable +
+                ", добавлений с тупиком " + trapped +
+                ", запасных " + fallbacks,
         )
         assertEquals("запасной уровень не должен выдаваться", 0, fallbacks)
-        assertTrue("генератор должен отбрасывать непроходимых кандидатов", unsolvable > 0)
+        assertTrue("генератор должен отбрасывать непроходимые добавления", unsolvable > 0)
+        assertTrue("генератор должен отбрасывать добавления с тупиком", trapped > 0)
     }
 
     @Test
@@ -104,6 +102,6 @@ class GameLevelLogicTest {
         assertTrue("карман за плитой должен считаться тупиком", traps.isNotEmpty())
         assertTrue("проверка тупиков генератора должна это видеть", GameSolver.hasTrap(level))
         val pocket = 0 * GameLevelGenerator.COLS + 6
-        assertTrue("тупик - клетка за плитой, получено " + traps, traps.any { it.first == pocket })
+        assertTrue("тупик - клетка за плитой, получено " + traps, traps.any { it.index == pocket })
     }
 }

@@ -124,6 +124,8 @@ internal fun GameBoard(
                             collected = index in round.collected,
                             isHero = col == round.x && row == round.y,
                             goalOpen = round.goalOpen,
+                            hasKey = round.hasKey,
+                            bridgeOpen = round.bridgeOpen,
                             modifier = Modifier.size(cell),
                         )
                     }
@@ -139,6 +141,8 @@ private fun GameTile(
     collected: Boolean,
     isHero: Boolean,
     goalOpen: Boolean,
+    hasKey: Boolean,
+    bridgeOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -183,6 +187,41 @@ private fun GameTile(
                     modifier = Modifier.graphicsLayer { alpha = if (goalOpen) 1f else 0.45f },
                 )
             }
+            GameCell.KEY -> if (!hasKey) {
+                GameImage(R.drawable.game_key, stringResource(R.string.chat_game_place_key))
+            }
+            GameCell.GATE -> GameImage(
+                resId = if (hasKey) R.drawable.game_gate_open else R.drawable.game_gate,
+                contentDescription = stringResource(
+                    if (hasKey) R.string.chat_game_place_gate_open else R.string.chat_game_place_gate_locked,
+                ),
+            )
+            GameCell.BARRIER_UP, GameCell.BARRIER_DOWN, GameCell.BARRIER_LEFT, GameCell.BARRIER_RIGHT -> {
+                val rotation = when (cell) {
+                    GameCell.BARRIER_RIGHT -> 0f
+                    GameCell.BARRIER_DOWN -> 90f
+                    GameCell.BARRIER_LEFT -> 180f
+                    else -> 270f
+                }
+                GameImage(
+                    resId = R.drawable.game_barrier,
+                    contentDescription = stringResource(R.string.chat_game_place_barrier),
+                    modifier = Modifier.graphicsLayer { rotationZ = rotation },
+                )
+            }
+            GameCell.LEVER -> GameImage(
+                resId = if (bridgeOpen) R.drawable.game_lever_on else R.drawable.game_lever,
+                contentDescription = stringResource(
+                    if (bridgeOpen) R.string.chat_game_place_lever_on else R.string.chat_game_place_lever_off,
+                ),
+            )
+            GameCell.BRIDGE_PIT -> {
+                GameImage(R.drawable.game_pit, stringResource(R.string.chat_game_place_pit))
+                if (bridgeOpen) {
+                    GameImage(R.drawable.game_bridge, stringResource(R.string.chat_game_place_bridge))
+                }
+            }
+            GameCell.HOLE -> GameImage(R.drawable.game_hole, stringResource(R.string.chat_game_place_hole))
             GameCell.ARROW_UP, GameCell.ARROW_DOWN, GameCell.ARROW_LEFT, GameCell.ARROW_RIGHT -> {
                 val rotation = when (cell) {
                     GameCell.ARROW_RIGHT -> 0f

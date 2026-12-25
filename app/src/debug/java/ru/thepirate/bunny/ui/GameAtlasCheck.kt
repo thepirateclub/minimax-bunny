@@ -45,6 +45,14 @@ private val showcaseTiles = listOf(
     R.drawable.game_pit to R.string.chat_game_place_pit,
     R.drawable.game_goal to R.string.chat_game_place_goal_open,
     R.drawable.game_grass to R.string.chat_game_place_hedge,
+    R.drawable.game_key to R.string.chat_game_place_key,
+    R.drawable.game_gate to R.string.chat_game_place_gate_locked,
+    R.drawable.game_gate_open to R.string.chat_game_place_gate_open,
+    R.drawable.game_barrier to R.string.chat_game_place_barrier,
+    R.drawable.game_lever to R.string.chat_game_place_lever_off,
+    R.drawable.game_lever_on to R.string.chat_game_place_lever_on,
+    R.drawable.game_bridge to R.string.chat_game_place_bridge,
+    R.drawable.game_hole to R.string.chat_game_place_hole,
 )
 
 /** Сцена проверки графики игры: герой против иконки, тайлы атласа, морковка на грядке и все состояния поля. */

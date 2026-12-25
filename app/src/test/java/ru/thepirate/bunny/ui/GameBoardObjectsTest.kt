@@ -73,6 +73,48 @@ class GameBoardObjectsTest {
     }
 
     @Test
+    fun newElementsAreDrawnOnTheBoard() {
+        val level = levelOf(
+            0, 0,
+            Triple(1, 0, GameCell.KEY),
+            Triple(2, 0, GameCell.GATE),
+            Triple(3, 0, GameCell.BARRIER_RIGHT),
+            Triple(4, 0, GameCell.LEVER),
+            Triple(5, 0, GameCell.BRIDGE_PIT),
+            Triple(6, 0, GameCell.HOLE),
+            Triple(6, 5, GameCell.GOAL),
+        )
+        render(GameRound(level = level, x = 0, y = 0))
+        assertEquals("ключ", 1, count(R.string.chat_game_place_key))
+        assertEquals("закрытые ворота", 1, count(R.string.chat_game_place_gate_locked))
+        assertEquals("открытых ворот нет", 0, count(R.string.chat_game_place_gate_open))
+        assertEquals("шлагбаум", 1, count(R.string.chat_game_place_barrier))
+        assertEquals("рычаг", 1, count(R.string.chat_game_place_lever_off))
+        assertEquals("нажатого рычага нет", 0, count(R.string.chat_game_place_lever_on))
+        assertEquals("яма под мостом", 1, count(R.string.chat_game_place_pit))
+        assertEquals("моста нет", 0, count(R.string.chat_game_place_bridge))
+        assertEquals("норка", 1, count(R.string.chat_game_place_hole))
+    }
+
+    @Test
+    fun keyGateLeverAndBridgeChangeWithState() {
+        val level = levelOf(
+            0, 0,
+            Triple(1, 0, GameCell.KEY),
+            Triple(2, 0, GameCell.GATE),
+            Triple(4, 0, GameCell.LEVER),
+            Triple(5, 0, GameCell.BRIDGE_PIT),
+            Triple(6, 5, GameCell.GOAL),
+        )
+        render(GameRound(level = level, x = 0, y = 0, hasKey = true, bridgeOpen = true))
+        assertEquals("ключ снят с поля", 0, count(R.string.chat_game_place_key))
+        assertEquals("открытые ворота", 1, count(R.string.chat_game_place_gate_open))
+        assertEquals("закрытых ворот нет", 0, count(R.string.chat_game_place_gate_locked))
+        assertEquals("нажатый рычаг", 1, count(R.string.chat_game_place_lever_on))
+        assertEquals("мост над ямой", 1, count(R.string.chat_game_place_bridge))
+    }
+
+    @Test
     fun targetIsDrawnLockedBeforeCarrots() {
         val level = levelOf(0, 0, Triple(1, 0, GameCell.CARROT), Triple(2, 0, GameCell.GOAL))
         render(GameRound(level = level, x = 0, y = 0))

@@ -45,7 +45,8 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
             round.best,
             round.collected.size,
             round.level.cells.size,
-        ) + round.level.cells.map { it.ordinal } + round.collected.sorted()
+        ) + round.level.cells.map { it.ordinal } + round.collected.sorted() +
+            listOf(if (round.hasKey) 1 else 0, if (round.bridgeOpen) 1 else 0)
     },
     restore = { values ->
         val startX = values[0]
@@ -55,6 +56,9 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
         val cells = ordinals.map { ordinal -> GameCell.entries.getOrElse(ordinal) { GameCell.EMPTY } }
         val collectedCount = values.getOrElse(9) { 0 }
         val collected = values.drop(11 + cellCount).take(collectedCount).toSet()
+        val tail = 11 + cellCount + collectedCount
+        val hasKey = values.getOrElse(tail) { 0 } == 1
+        val bridgeOpen = values.getOrElse(tail + 1) { 0 } == 1
         GameRound(
             level = GameLevelGenerator.Level(
                 cells = cells,
@@ -65,6 +69,8 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
             y = values[3],
             carrotsGot = values[4],
             collected = collected,
+            hasKey = hasKey,
+            bridgeOpen = bridgeOpen,
             elapsedSec = values[5],
             playing = values[6] == 1,
             won = values[7] == 1,

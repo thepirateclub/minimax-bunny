@@ -98,10 +98,10 @@ class GameEngineTest {
         cells[at(1, 0)] = GameCell.STONE
         cells[at(0, 1)] = GameCell.PIT
         val level = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
-        assertNull(GameSolver.step(level, 0, 0, GameDir.LEFT))
-        assertNull(GameSolver.step(level, 0, 0, GameDir.UP))
-        assertNull(GameSolver.step(level, 0, 0, GameDir.RIGHT))
-        assertNull(GameSolver.step(level, 0, 0, GameDir.DOWN))
+        assertNull(stepFrom(level, 0, 0, GameDir.LEFT))
+        assertNull(stepFrom(level, 0, 0, GameDir.UP))
+        assertNull(stepFrom(level, 0, 0, GameDir.RIGHT))
+        assertNull(stepFrom(level, 0, 0, GameDir.DOWN))
         val round = GameRound(level = level, x = 0, y = 0)
         GameDir.entries.forEach { dir ->
             assertEquals("move $dir must be blocked", round, GameRules.move(round, dir))
@@ -143,7 +143,7 @@ class GameEngineTest {
         fun at(x: Int, y: Int): Int = y * GameLevelGenerator.COLS + x
         cells[at(1, 0)] = GameCell.ARROW_DOWN
         val level = GameLevelGenerator.Level(cells, startX = 0, startY = 0)
-        assertEquals(1 to 1, GameSolver.step(level, 0, 0, GameDir.RIGHT))
+        assertEquals(1 to 1, stepFrom(level, 0, 0, GameDir.RIGHT))
         val round = GameRound(level = level, x = 0, y = 0)
         val moved = GameRules.move(round, GameDir.RIGHT)
         assertEquals(1, moved.x)
@@ -153,7 +153,7 @@ class GameEngineTest {
         blockedCells[at(1, 0)] = GameCell.ARROW_UP
         blockedCells[at(1, 1)] = GameCell.STONE
         val blockedLevel = GameLevelGenerator.Level(blockedCells, startX = 0, startY = 0)
-        assertNull("arrow into border must block the step", GameSolver.step(blockedLevel, 0, 0, GameDir.RIGHT))
+        assertNull("arrow into border must block the step", stepFrom(blockedLevel, 0, 0, GameDir.RIGHT))
     }
 
     @Test

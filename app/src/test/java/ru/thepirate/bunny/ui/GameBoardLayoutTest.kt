@@ -73,6 +73,12 @@ class GameBoardLayoutTest {
                 GameCell.CARROT -> R.string.chat_game_place_bed
                 GameCell.GOAL -> R.string.chat_game_place_goal_locked
                 GameCell.ARROW_UP, GameCell.ARROW_DOWN, GameCell.ARROW_LEFT, GameCell.ARROW_RIGHT -> R.string.chat_game_place_arrow
+                GameCell.KEY -> R.string.chat_game_place_key
+                GameCell.GATE -> R.string.chat_game_place_gate_locked
+                GameCell.BARRIER_UP, GameCell.BARRIER_DOWN, GameCell.BARRIER_LEFT, GameCell.BARRIER_RIGHT -> R.string.chat_game_place_barrier
+                GameCell.LEVER -> R.string.chat_game_place_lever_off
+                GameCell.BRIDGE_PIT -> R.string.chat_game_place_pit
+                GameCell.HOLE -> R.string.chat_game_place_hole
                 GameCell.EMPTY -> null
             }
             if (label != null) expect(label, index % cols, index / cols)

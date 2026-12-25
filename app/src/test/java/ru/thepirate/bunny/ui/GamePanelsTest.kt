@@ -150,6 +150,10 @@ class GamePanelsTest {
             R.string.chat_game_rule_collect,
             R.string.chat_game_rule_block,
             R.string.chat_game_rule_arrow,
+            R.string.chat_game_rule_key,
+            R.string.chat_game_rule_barrier,
+            R.string.chat_game_rule_bridge,
+            R.string.chat_game_rule_hole,
             R.string.chat_game_rule_target,
         )
     }

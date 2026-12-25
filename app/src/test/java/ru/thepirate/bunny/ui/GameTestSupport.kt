@@ -159,15 +159,31 @@ internal fun levelOf(startX: Int, startY: Int, vararg placed: Triple<Int, Int, G
     return GameLevelGenerator.Level(cells, startX, startY)
 }
 
-/** Состояние уровня: клетка героя и маска собранных морковок. */
-internal typealias LevelState = Pair<Int, Int>
+/** Состояние на клетке (x, y): маска собранных морковок, ключ и мост заданы явно. */
+internal fun stateAt(
+    level: GameLevelGenerator.Level,
+    x: Int,
+    y: Int,
+    carrots: Int = 0,
+    hasKey: Boolean = false,
+    bridgeOpen: Boolean = false,
+): GameState = GameState(y * GameLevelGenerator.COLS + x, carrots, hasKey, bridgeOpen)
 
-private fun carrotIndices(level: GameLevelGenerator.Level): List<Int> =
-    level.cells.mapIndexedNotNull { index, cell -> if (cell == GameCell.CARROT) index else null }
+/** Шаг из клетки (x, y) без ключа и моста: клетка, на которой окажется герой, или null. */
+internal fun stepFrom(level: GameLevelGenerator.Level, x: Int, y: Int, dir: GameDir): Pair<Int, Int>? =
+    GameSolver.step(level, stateAt(level, x, y), dir)?.let { it.index % GameLevelGenerator.COLS to it.index / GameLevelGenerator.COLS }
 
-private fun maskOf(carrots: List<Int>, index: Int): Int {
-    val position = carrots.indexOf(index)
-    return if (position < 0) 0 else 1 shl position
+/** Раунд на клетке (x, y) без ключа, моста и собранных морковок. */
+internal fun roundAt(level: GameLevelGenerator.Level, x: Int, y: Int): GameRound =
+    GameRound(level = level, x = x, y = y)
+
+/**
+ * Уровень с выключенным элементом: клетки cell заменены стеной (яма с мостом - обычной ямой).
+ * Стена и яма - уже проверенные препятствия, поэтому элемент в таком уровне ничего не решает.
+ */
+internal fun disabled(level: GameLevelGenerator.Level, cell: GameCell): GameLevelGenerator.Level {
+    val wall = if (cell == GameCell.BRIDGE_PIT) GameCell.PIT else GameCell.STONE
+    return level.copy(cells = level.cells.map { if (it == cell) wall else it })
 }
 
 /**
@@ -177,26 +193,23 @@ private fun maskOf(carrots: List<Int>, index: Int): Int {
  */
 internal fun solveLevel(level: GameLevelGenerator.Level): List<GameDir>? {
     val cols = GameLevelGenerator.COLS
-    val carrots = carrotIndices(level)
-    val goal = level.cells.indexOf(GameCell.GOAL)
+    val goal = level.goalIndex
     if (goal < 0) return null
-    val full = if (carrots.isEmpty()) 0 else (1 shl carrots.size) - 1
-    val start = level.startY * cols + level.startX
-    val startState: LevelState = start to maskOf(carrots, start)
-    if (start == goal && startState.second == full) return emptyList()
-    val parent = mutableMapOf<LevelState, Pair<LevelState, GameDir>>()
-    val seen = mutableSetOf(startState)
-    val queue = ArrayDeque<LevelState>()
-    queue.add(startState)
+    val full = level.fullMask
+    val startIndex = level.startY * cols + level.startX
+    val start = GameState(startIndex, level.carrotBit(startIndex))
+    if (startIndex == goal && start.carrots == full) return emptyList()
+    val parent = mutableMapOf<GameState, Pair<GameState, GameDir>>()
+    val seen = mutableSetOf(start)
+    val queue = ArrayDeque<GameState>()
+    queue.add(start)
     while (queue.isNotEmpty()) {
         val state = queue.removeFirst()
         for (dir in GameDir.entries) {
-            val landed = GameSolver.step(level, state.first % cols, state.first / cols, dir) ?: continue
-            val nextIndex = landed.second * cols + landed.first
-            val next: LevelState = nextIndex to (state.second or maskOf(carrots, nextIndex))
+            val next = GameSolver.step(level, state, dir) ?: continue
             if (!seen.add(next)) continue
             parent[next] = state to dir
-            if (nextIndex == goal && next.second == full) {
+            if (next.index == goal && next.carrots == full) {
                 val path = mutableListOf<GameDir>()
                 var cursor = next
                 while (parent.containsKey(cursor)) {
@@ -216,35 +229,32 @@ internal fun solveLevel(level: GameLevelGenerator.Level): List<GameDir>? {
  * Достижимые состояния, из которых победа уже недостижима: тупики без выхода.
  * Пустое множество означает, что уровень пройти можно из любого своего состояния.
  */
-internal fun trapStates(level: GameLevelGenerator.Level): Set<LevelState> {
+internal fun trapStates(level: GameLevelGenerator.Level): Set<GameState> {
     val cols = GameLevelGenerator.COLS
-    val carrots = carrotIndices(level)
-    val goal = level.cells.indexOf(GameCell.GOAL)
-    if (goal < 0) return setOf(level.startY * cols + level.startX to 0)
-    val full = if (carrots.isEmpty()) 0 else (1 shl carrots.size) - 1
-    val start = level.startY * cols + level.startX
-    val startState: LevelState = start to maskOf(carrots, start)
-    val reverse = mutableMapOf<LevelState, MutableList<LevelState>>()
-    val wins = mutableSetOf<LevelState>()
-    val seen = mutableSetOf(startState)
-    val queue = ArrayDeque<LevelState>()
-    queue.add(startState)
+    val goal = level.goalIndex
+    if (goal < 0) return setOf(GameState(level.startY * cols + level.startX, 0))
+    val full = level.fullMask
+    val startIndex = level.startY * cols + level.startX
+    val start = GameState(startIndex, level.carrotBit(startIndex))
+    val reverse = mutableMapOf<GameState, MutableList<GameState>>()
+    val wins = mutableSetOf<GameState>()
+    val seen = mutableSetOf(start)
+    val queue = ArrayDeque<GameState>()
+    queue.add(start)
     while (queue.isNotEmpty()) {
         val state = queue.removeFirst()
-        if (state.first == goal && state.second == full) {
+        if (state.index == goal && state.carrots == full) {
             wins += state
             continue
         }
         for (dir in GameDir.entries) {
-            val landed = GameSolver.step(level, state.first % cols, state.first / cols, dir) ?: continue
-            val nextIndex = landed.second * cols + landed.first
-            val next: LevelState = nextIndex to (state.second or maskOf(carrots, nextIndex))
+            val next = GameSolver.step(level, state, dir) ?: continue
             reverse.getOrPut(next) { mutableListOf() } += state
             if (seen.add(next)) queue.add(next)
         }
     }
-    val good = mutableSetOf<LevelState>()
-    val back = ArrayDeque<LevelState>()
+    val good = mutableSetOf<GameState>()
+    val back = ArrayDeque<GameState>()
     wins.forEach { state ->
         if (good.add(state)) back.add(state)
     }

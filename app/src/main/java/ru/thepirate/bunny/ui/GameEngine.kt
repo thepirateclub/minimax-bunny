@@ -1,7 +1,6 @@
 package ru.thepirate.bunny.ui
 
 import ru.thepirate.bunny.data.normalizedBestValue
-import kotlin.random.Random
 
 /** Клетка игрового поля мини-игры во время ожидания ответа Bunny. */
 enum class GameCell {
@@ -16,6 +15,15 @@ enum class GameCell {
     ARROW_LEFT,
     ARROW_RIGHT,
     GOAL,
+    KEY,
+    GATE,
+    BARRIER_UP,
+    BARRIER_DOWN,
+    BARRIER_LEFT,
+    BARRIER_RIGHT,
+    LEVER,
+    BRIDGE_PIT,
+    HOLE,
 }
 
 /** Направление шага по полю (в координатах сетки). */
@@ -24,6 +32,14 @@ enum class GameDir(val dx: Int, val dy: Int) {
     DOWN(0, 1),
     LEFT(-1, 0),
     RIGHT(1, 0),
+}
+
+/** Обратное направление: шаг обратно через шлагбаум запрещён. */
+fun GameDir.opposite(): GameDir = when (this) {
+    GameDir.UP -> GameDir.DOWN
+    GameDir.DOWN -> GameDir.UP
+    GameDir.LEFT -> GameDir.RIGHT
+    GameDir.RIGHT -> GameDir.LEFT
 }
 
 /** Плиты со стрелками: вектор толчка, иначе null (обычный шаг). */
@@ -35,186 +51,132 @@ fun GameCell.arrowDir(): GameDir? = when (this) {
     else -> null
 }
 
-/**
- * Уровни упрощённого аналога Bobby Carrot: собрать все морковки, потом на выход.
- * Генератор детерминирован по seed и никогда не выдаёт непроходимый уровень:
- * кандидат проверяется решателем поиском в ширину по состоянию (позиция + собранные).
- * Отбрасывается и кандидат с тупиком: таким считается уровень, где из достижимого состояния
- * победа уже недостижима (например, плита со стрелкой заводит героя в карман без выхода).
- */
-object GameLevelGenerator {
-    const val COLS: Int = 7
-    const val ROWS: Int = 6
-    const val CARROT_COUNT: Int = 4
-    const val STONE_COUNT: Int = 5
-    const val FENCE_COUNT: Int = 4
-    const val GRASS_COUNT: Int = 4
-    const val PIT_COUNT: Int = 2
-    const val ARROW_COUNT: Int = 2
-
-    private const val MAX_ATTEMPTS: Int = 200
-
-    /** Уровень вместе с начальной позицией героя. */
-    data class Level(
-        val cells: List<GameCell>,
-        val startX: Int,
-        val startY: Int,
-    ) {
-        val carrotTotal: Int = cells.count { it == GameCell.CARROT }
-
-        fun cellAt(x: Int, y: Int): GameCell {
-            if (x !in 0 until COLS || y !in 0 until ROWS) return GameCell.GRASS
-            return cells[y * COLS + x]
-        }
-    }
-
-    /** Отчёт генерации: сколько кандидатов перебрано и почему отброшено. */
-    data class Report(
-        val level: Level,
-        val attempts: Int,
-        val unsolvable: Int,
-        val trapped: Int,
-        val fallback: Boolean,
-        /** Был ли тупик у первого проходимого кандидата: без проверки тупиков такой уровень ушёл бы в игру. */
-        val firstSolvableTrapped: Boolean,
-    )
-
-    /** Детерминированный уровень по seed. Непроходимые кандидаты и кандидаты с тупиком отбрасываются. */
-    fun generate(seed: Long): Level = generateReport(seed).level
-
-    /** Тот же уровень вместе со статистикой перебора: сколько кандидатов было непроходимых и с тупиком. */
-    fun generateReport(seed: Long): Report {
-        val rng = Random(seed)
-        var attempts = 0
-        var unsolvable = 0
-        var trapped = 0
-        var firstSolvableSeen = false
-        var firstSolvableTrapped = false
-        repeat(MAX_ATTEMPTS) {
-            val level = candidate(rng) ?: return@repeat
-            attempts++
-            if (!GameSolver.isSolvable(level)) {
-                unsolvable++
-                return@repeat
-            }
-            val trap = GameSolver.hasTrap(level)
-            if (!firstSolvableSeen) {
-                firstSolvableSeen = true
-                firstSolvableTrapped = trap
-            }
-            if (trap) {
-                trapped++
-                return@repeat
-            }
-            return Report(level, attempts, unsolvable, trapped, fallback = false, firstSolvableTrapped = firstSolvableTrapped)
-        }
-        return Report(fallbackLevel(), attempts, unsolvable, trapped, fallback = true, firstSolvableTrapped = firstSolvableTrapped)
-    }
-
-    private fun candidate(rng: Random): Level? {
-        val startX = rng.nextInt(0, COLS)
-        val startY = rng.nextInt(0, ROWS)
-        val reserved = mutableSetOf(startX to startY)
-        fun pick(count: Int): MutableList<Int> {
-            val out = mutableListOf<Int>()
-            var guard = 0
-            while (out.size < count && guard++ < 500) {
-                val x = rng.nextInt(0, COLS)
-                val y = rng.nextInt(0, ROWS)
-                if (!reserved.add(x to y)) continue
-                out += y * COLS + x
-            }
-            return out
-        }
-        val carrots = pick(CARROT_COUNT)
-        val stones = pick(STONE_COUNT)
-        val fences = pick(FENCE_COUNT)
-        val grasses = pick(GRASS_COUNT)
-        val pits = pick(PIT_COUNT)
-        val arrows = pick(ARROW_COUNT)
-        val goals = pick(1)
-        if (carrots.size < CARROT_COUNT || goals.isEmpty()) return null
-        val cells = MutableList(COLS * ROWS) { GameCell.EMPTY }
-        fun place(indices: List<Int>, cell: GameCell) {
-            indices.forEach { cells[it] = cell }
-        }
-        place(carrots, GameCell.CARROT)
-        place(stones, GameCell.STONE)
-        place(fences, GameCell.FENCE)
-        place(grasses, GameCell.GRASS)
-        place(pits, GameCell.PIT)
-        arrows.forEach { index ->
-            cells[index] = when (rng.nextInt(4)) {
-                0 -> GameCell.ARROW_UP
-                1 -> GameCell.ARROW_DOWN
-                2 -> GameCell.ARROW_LEFT
-                else -> GameCell.ARROW_RIGHT
-            }
-        }
-        cells[goals.single()] = GameCell.GOAL
-        return Level(cells, startX, startY)
-    }
-
-    /** Запасной уровень, если перебор кандидатов по какой-то причине не дал решения. */
-    internal fun fallbackLevel(): Level {
-        val cells = MutableList(COLS * ROWS) { GameCell.EMPTY }
-        fun at(x: Int, y: Int): Int = y * COLS + x
-        cells[at(1, 0)] = GameCell.CARROT
-        cells[at(3, 1)] = GameCell.CARROT
-        cells[at(5, 2)] = GameCell.CARROT
-        cells[at(2, 4)] = GameCell.CARROT
-        cells[at(6, 0)] = GameCell.GOAL
-        cells[at(2, 2)] = GameCell.STONE
-        cells[at(4, 1)] = GameCell.STONE
-        cells[at(1, 3)] = GameCell.STONE
-        cells[at(5, 4)] = GameCell.STONE
-        cells[at(6, 4)] = GameCell.STONE
-        cells[at(4, 3)] = GameCell.FENCE
-        cells[at(2, 5)] = GameCell.FENCE
-        cells[at(6, 2)] = GameCell.FENCE
-        cells[at(1, 1)] = GameCell.FENCE
-        cells[at(0, 4)] = GameCell.GRASS
-        cells[at(3, 5)] = GameCell.GRASS
-        cells[at(5, 5)] = GameCell.GRASS
-        cells[at(4, 0)] = GameCell.GRASS
-        cells[at(6, 5)] = GameCell.PIT
-        cells[at(0, 1)] = GameCell.PIT
-        cells[at(6, 1)] = GameCell.ARROW_LEFT
-        cells[at(0, 2)] = GameCell.ARROW_RIGHT
-        return Level(cells, startX = 0, startY = 0)
-    }
+/** Шлагбаум: единственное направление, в котором через него можно пройти. */
+fun GameCell.barrierDir(): GameDir? = when (this) {
+    GameCell.BARRIER_UP -> GameDir.UP
+    GameCell.BARRIER_DOWN -> GameDir.DOWN
+    GameCell.BARRIER_LEFT -> GameDir.LEFT
+    GameCell.BARRIER_RIGHT -> GameDir.RIGHT
+    else -> null
 }
 
-/** Решатель и правила движения. Один шаг может сработать цепочкой плит со стрелками. */
+/** Подсказка о новом элементе: почему шаг не сделан или что только что произошло. */
+enum class GameHint {
+    GATE_LOCKED,
+    BARRIER_WRONG_WAY,
+    BRIDGE_UP,
+    KEY_TAKEN,
+    BRIDGE_OPEN,
+    TELEPORTED,
+}
+
+/** Состояние прохождения: клетка героя, маска собранных морковок, ключ в руках и открытый мост. */
+data class GameState(
+    val index: Int,
+    val carrots: Int,
+    val hasKey: Boolean = false,
+    val bridgeOpen: Boolean = false,
+)
+
+/** Результат шага: новое состояние и признак переноса через норку. */
+data class GameStep(val state: GameState, val teleported: Boolean)
+
+/**
+ * Решатель и правила движения. Один шаг может сработать цепочкой плит со стрелками.
+ * Новые элементы зависят от состояния: ворота проходимы только с ключом, яма - только с мостом,
+ * шлагбаум пускает только по своему направлению и не пускает обратно, норка переносит в парную.
+ */
 object GameSolver {
-    /** Один резолв шага из (x, y) в направлении dir; null, если шаг запрещён. */
-    fun step(level: GameLevelGenerator.Level, x: Int, y: Int, dir: GameDir): Pair<Int, Int>? {
+    private const val MAX_CHAIN: Int = GameLevelGenerator.COLS * GameLevelGenerator.ROWS
+
+    /** Шаг из состояния state в направлении dir; null, если шаг запрещён. */
+    fun step(level: GameLevelGenerator.Level, state: GameState, dir: GameDir): GameState? =
+        resolve(level, state, dir)?.state
+
+    /** Шаг вместе с признаком переноса через норку; null, если шаг запрещён. */
+    fun resolve(level: GameLevelGenerator.Level, state: GameState, dir: GameDir): GameStep? {
+        val x = state.index % GameLevelGenerator.COLS
+        val y = state.index / GameLevelGenerator.COLS
+        if (leavesAgainstBarrier(level.cellAt(x, y), dir)) return null
         val nx = x + dir.dx
         val ny = y + dir.dy
         if (nx !in 0 until GameLevelGenerator.COLS || ny !in 0 until GameLevelGenerator.ROWS) return null
-        return when (level.cellAt(nx, ny)) {
-            GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT -> null
-            else -> resolveArrow(level, nx, ny, dir, depth = 0)
+        if (!canEnter(level.cellAt(nx, ny), state, dir)) return null
+        val landed = resolveArrow(level, state, nx, ny, dir, depth = 0) ?: return null
+        return settle(level, state, landed)
+    }
+
+    /** Чем помешал новый элемент; null - обычное препятствие, граница или свободный шаг. */
+    fun blockReason(level: GameLevelGenerator.Level, state: GameState, dir: GameDir): GameHint? {
+        val x = state.index % GameLevelGenerator.COLS
+        val y = state.index / GameLevelGenerator.COLS
+        if (leavesAgainstBarrier(level.cellAt(x, y), dir)) return GameHint.BARRIER_WRONG_WAY
+        val nx = x + dir.dx
+        val ny = y + dir.dy
+        if (nx !in 0 until GameLevelGenerator.COLS || ny !in 0 until GameLevelGenerator.ROWS) return null
+        val cell = level.cellAt(nx, ny)
+        return when {
+            cell == GameCell.GATE && !state.hasKey -> GameHint.GATE_LOCKED
+            cell == GameCell.BRIDGE_PIT && !state.bridgeOpen -> GameHint.BRIDGE_UP
+            cell.barrierDir() != null && cell.barrierDir() != dir -> GameHint.BARRIER_WRONG_WAY
+            else -> null
         }
+    }
+
+    private fun leavesAgainstBarrier(cell: GameCell, dir: GameDir): Boolean =
+        cell.barrierDir()?.opposite() == dir
+
+    private fun canEnter(cell: GameCell, state: GameState, dir: GameDir): Boolean = when (cell) {
+        GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT -> false
+        GameCell.GATE -> state.hasKey
+        GameCell.BRIDGE_PIT -> state.bridgeOpen
+        else -> cell.barrierDir() == null || cell.barrierDir() == dir
     }
 
     private fun resolveArrow(
         level: GameLevelGenerator.Level,
+        state: GameState,
         x: Int,
         y: Int,
         incoming: GameDir,
         depth: Int,
     ): Pair<Int, Int>? {
         val push = level.cellAt(x, y).arrowDir() ?: return x to y
-        if (depth > GameLevelGenerator.COLS * GameLevelGenerator.ROWS) return null
+        if (depth > MAX_CHAIN) return null
         if (push == incoming) return x to y
         val nx = x + push.dx
         val ny = y + push.dy
         if (nx !in 0 until GameLevelGenerator.COLS || ny !in 0 until GameLevelGenerator.ROWS) return null
-        return when (level.cellAt(nx, ny)) {
-            GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT -> null
-            else -> resolveArrow(level, nx, ny, push, depth + 1) ?: (x to y)
+        if (!canEnter(level.cellAt(nx, ny), state, push)) return null
+        // Шлагбаум, норка, ключ, рычаг и мишень - не плиты: на них герой останавливается.
+        return if (level.cellAt(nx, ny).arrowDir() != null) {
+            resolveArrow(level, state, nx, ny, push, depth + 1) ?: (x to y)
+        } else {
+            nx to ny
         }
+    }
+
+    /** Клетка, на которой герой остановился: сбор морковки, ключ, рычаг и перенос через норку. */
+    private fun settle(level: GameLevelGenerator.Level, state: GameState, landed: Pair<Int, Int>): GameStep {
+        var index = landed.second * GameLevelGenerator.COLS + landed.first
+        var teleported = false
+        if (level.cells[index] == GameCell.HOLE) {
+            val pair = level.holePair(index)
+            if (pair != null && pair != index) {
+                index = pair
+                teleported = true
+            }
+        }
+        val cell = level.cells[index]
+        return GameStep(
+            state.copy(
+                index = index,
+                carrots = state.carrots or level.carrotBit(index),
+                hasKey = state.hasKey || cell == GameCell.KEY,
+                bridgeOpen = state.bridgeOpen || cell == GameCell.LEVER,
+            ),
+            teleported,
+        )
     }
 
     /** Проходим ли уровень: есть путь, собирающий все морковки и доходящий до выхода. */
@@ -222,33 +184,23 @@ object GameSolver {
 
     /** Кратчайший путь решения (список направлений) или null, если решения нет. */
     fun shortestSolution(level: GameLevelGenerator.Level): List<GameDir>? {
-        val carrots = level.cells.withIndex()
-            .filter { it.value == GameCell.CARROT }
-            .map { it.index }
-        val goalIndex = level.cells.indexOf(GameCell.GOAL)
-        if (goalIndex < 0) return null
-        val start = level.startY * GameLevelGenerator.COLS + level.startX
-        val startMask = maskAt(carrots, start)
-        if (start == goalIndex && startMask == fullMask(carrots.size)) return emptyList()
-        val seen = mutableSetOf(start to startMask)
-        val parent = mutableMapOf<Pair<Int, Int>, Pair<Pair<Int, Int>, GameDir>>()
-        val queue = ArrayDeque<Pair<Int, Int>>()
-        queue.add(start to startMask)
+        val goal = level.goalIndex
+        if (goal < 0) return null
+        val full = level.fullMask
+        val start = level.startState
+        if (start.index == goal && start.carrots == full) return emptyList()
+        val seen = mutableSetOf(start)
+        val parent = mutableMapOf<GameState, Pair<GameState, GameDir>>()
+        val queue = ArrayDeque<GameState>()
+        queue.add(start)
         while (queue.isNotEmpty()) {
-            val (index, mask) = queue.removeFirst()
-            val x = index % GameLevelGenerator.COLS
-            val y = index / GameLevelGenerator.COLS
+            val state = queue.removeFirst()
             for (dir in GameDir.entries) {
-                val landed = step(level, x, y, dir) ?: continue
-                val nextIndex = landed.second * GameLevelGenerator.COLS + landed.first
-                val nextMask = mask or maskAt(carrots, nextIndex)
-                val key = nextIndex to nextMask
-                if (!seen.add(key)) continue
-                parent[key] = (index to mask) to dir
-                if (nextIndex == goalIndex && nextMask == fullMask(carrots.size)) {
-                    return reconstruct(parent, key)
-                }
-                queue.add(key)
+                val next = step(level, state, dir) ?: continue
+                if (!seen.add(next)) continue
+                parent[next] = state to dir
+                if (next.index == goal && next.carrots == full) return reconstruct(parent, next)
+                queue.add(next)
             }
         }
         return null
@@ -256,42 +208,33 @@ object GameSolver {
 
     /**
      * Есть ли достижимое состояние, из которого победа уже недостижима: тупик без выхода.
-     * Состояние - позиция героя и набор собранных морковок; после победы ходов нет.
+     * Состояние - позиция героя, набор собранных морковок, ключ и мост; после победы ходов нет.
      */
     fun hasTrap(level: GameLevelGenerator.Level): Boolean {
-        val cols = GameLevelGenerator.COLS
-        val carrots = level.cells.withIndex()
-            .filter { it.value == GameCell.CARROT }
-            .map { it.index }
-        val goalIndex = level.cells.indexOf(GameCell.GOAL)
-        if (goalIndex < 0) return true
-        val full = fullMask(carrots.size)
-        val startIndex = level.startY * cols + level.startX
-        val start = startIndex to maskAt(carrots, startIndex)
-        val reverse = mutableMapOf<Pair<Int, Int>, MutableList<Pair<Int, Int>>>()
-        val wins = mutableSetOf<Pair<Int, Int>>()
+        val goal = level.goalIndex
+        if (goal < 0) return true
+        val full = level.fullMask
+        val start = level.startState
+        val reverse = mutableMapOf<GameState, MutableList<GameState>>()
+        val wins = mutableSetOf<GameState>()
         val seen = mutableSetOf(start)
-        val queue = ArrayDeque<Pair<Int, Int>>()
+        val queue = ArrayDeque<GameState>()
         queue.add(start)
         while (queue.isNotEmpty()) {
-            val (index, mask) = queue.removeFirst()
-            if (index == goalIndex && mask == full) {
-                wins += index to mask
+            val state = queue.removeFirst()
+            if (state.index == goal && state.carrots == full) {
+                wins += state
                 continue
             }
-            val x = index % cols
-            val y = index / cols
             for (dir in GameDir.entries) {
-                val landed = step(level, x, y, dir) ?: continue
-                val nextIndex = landed.second * cols + landed.first
-                val next = nextIndex to (mask or maskAt(carrots, nextIndex))
-                reverse.getOrPut(next) { mutableListOf() } += index to mask
+                val next = step(level, state, dir) ?: continue
+                reverse.getOrPut(next) { mutableListOf() } += state
                 if (seen.add(next)) queue.add(next)
             }
         }
         if (wins.isEmpty()) return true
-        val good = mutableSetOf<Pair<Int, Int>>()
-        val back = ArrayDeque<Pair<Int, Int>>()
+        val good = mutableSetOf<GameState>()
+        val back = ArrayDeque<GameState>()
         wins.forEach { state ->
             if (good.add(state)) back.add(state)
         }
@@ -305,8 +248,8 @@ object GameSolver {
     }
 
     private fun reconstruct(
-        parent: Map<Pair<Int, Int>, Pair<Pair<Int, Int>, GameDir>>,
-        goal: Pair<Int, Int>,
+        parent: Map<GameState, Pair<GameState, GameDir>>,
+        goal: GameState,
     ): List<GameDir> {
         val path = mutableListOf<GameDir>()
         var cur = goal
@@ -317,22 +260,18 @@ object GameSolver {
         }
         return path.reversed()
     }
-
-    private fun maskAt(carrots: List<Int>, index: Int): Int {
-        val pos = carrots.indexOf(index)
-        return if (pos < 0) 0 else 1 shl pos
-    }
-
-    private fun fullMask(count: Int): Int = if (count == 0) 0 else (1 shl count) - 1
 }
 
-/** Игровой раунд: позиция, собранные морковки, таймер, лучший результат. */
+/** Игровой раунд: позиция, собранные морковки, ключ, мост, подсказка, таймер, лучший результат. */
 data class GameRound(
     val level: GameLevelGenerator.Level,
     val x: Int,
     val y: Int,
     val carrotsGot: Int = 0,
     val collected: Set<Int> = emptySet(),
+    val hasKey: Boolean = false,
+    val bridgeOpen: Boolean = false,
+    val hint: GameHint? = null,
     val elapsedSec: Int = 0,
     val playing: Boolean = true,
     val won: Boolean = false,
@@ -352,20 +291,35 @@ object GameRules {
         )
     }
 
-    /** Шаг в направлении dir. Стены, ямы и граница блокируют; плиты ведут по цепочке. */
+    /**
+     * Шаг в направлении dir. Стены, ямы и граница блокируют; плиты ведут по цепочке; ворота, мост,
+     * шлагбаум и норки работают по своему состоянию. Запрещённый шаг оставляет героя на месте
+     * и кладёт в раунд подсказку, если помешал новый элемент.
+     */
     fun move(round: GameRound, dir: GameDir): GameRound {
         if (!round.playing || round.won) return round
-        val landed = GameSolver.step(round.level, round.x, round.y, dir) ?: return round
-        val (nx, ny) = landed
-        val index = ny * GameLevelGenerator.COLS + nx
-        val isFreshCarrot = round.level.cells[index] == GameCell.CARROT && index !in round.collected
+        val cols = GameLevelGenerator.COLS
+        val before = GameState(round.y * cols + round.x, round.level.maskOf(round.collected), round.hasKey, round.bridgeOpen)
+        val step = GameSolver.resolve(round.level, before, dir)
+            ?: return round.copy(hint = GameSolver.blockReason(round.level, before, dir))
+        val after = step.state
+        val isFreshCarrot = round.level.cells[after.index] == GameCell.CARROT && after.index !in round.collected
         val got = round.carrotsGot + if (isFreshCarrot) 1 else 0
-        val won = round.level.cells[index] == GameCell.GOAL && got >= round.level.carrotTotal
+        val won = round.level.cells[after.index] == GameCell.GOAL && got >= round.level.carrotTotal
+        val hint = when {
+            step.teleported -> GameHint.TELEPORTED
+            after.hasKey && !before.hasKey -> GameHint.KEY_TAKEN
+            after.bridgeOpen && !before.bridgeOpen -> GameHint.BRIDGE_OPEN
+            else -> null
+        }
         return round.copy(
-            x = nx,
-            y = ny,
+            x = after.index % cols,
+            y = after.index / cols,
             carrotsGot = got,
-            collected = if (isFreshCarrot) round.collected + index else round.collected,
+            collected = if (isFreshCarrot) round.collected + after.index else round.collected,
+            hasKey = after.hasKey,
+            bridgeOpen = after.bridgeOpen,
+            hint = hint,
             won = won,
             playing = !won,
             best = if (won) maxOf(round.best, got) else round.best,

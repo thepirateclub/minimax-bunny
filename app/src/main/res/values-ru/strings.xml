@@ -278,6 +278,24 @@
     <string name="chat_game_place_goal_locked">Закрытая мишень</string>
     <string name="chat_game_place_goal_open">Открытая мишень</string>
     <string name="chat_game_place_arrow">Плита со стрелкой</string>
+    <string name="chat_game_place_key">Ключ</string>
+    <string name="chat_game_place_gate_locked">Закрытые ворота</string>
+    <string name="chat_game_place_gate_open">Открытые ворота</string>
+    <string name="chat_game_place_barrier">Шлагбаум</string>
+    <string name="chat_game_place_lever_off">Рычаг</string>
+    <string name="chat_game_place_lever_on">Нажатый рычаг</string>
+    <string name="chat_game_place_bridge">Мост через яму</string>
+    <string name="chat_game_place_hole">Норка</string>
+    <string name="chat_game_rule_key">Возьми ключ, и ворота откроются.</string>
+    <string name="chat_game_rule_barrier">Шлагбаум пропускает только в одну сторону.</string>
+    <string name="chat_game_rule_bridge">Наступи на рычаг, и яма закроется мостом.</string>
+    <string name="chat_game_rule_hole">Шагни в норку и выйди из второй.</string>
+    <string name="chat_game_hint_gate_locked">Ворота закрыты: нужен ключ</string>
+    <string name="chat_game_hint_barrier">Шлагбаум: проход в одну сторону</string>
+    <string name="chat_game_hint_bridge_up">Яма: сначала наступи на рычаг</string>
+    <string name="chat_game_hint_key_taken">Ключ взят, ворота открыты</string>
+    <string name="chat_game_hint_bridge_open">Мост перекинут через яму</string>
+    <string name="chat_game_hint_teleport">Норка перенесла в другую</string>
 
     <string name="clip_sign_in_link">Ссылка для входа</string>
     <string name="clip_answer_label">Ответ Bunny</string>
