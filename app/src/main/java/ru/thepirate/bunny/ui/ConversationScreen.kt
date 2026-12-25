@@ -307,6 +307,7 @@ private fun MessageList(
                 answersEnabled = !state.sending,
                 isLatest = isLatest,
                 preparing = preparingLatest,
+                uploadingAttachments = state.uploadingAttachments && isLatest && message.streaming,
                 presentation = presentation,
                 onRepeat = { chat.repeat(key, message.id) },
                 modifier = Modifier.animateItem(),
@@ -337,6 +338,7 @@ private fun MessageItem(
     answersEnabled: Boolean,
     isLatest: Boolean,
     preparing: Boolean,
+    uploadingAttachments: Boolean = false,
     onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -359,141 +361,9 @@ private fun MessageItem(
             answersEnabled = answersEnabled,
             isLatest = isLatest,
             preparing = preparing,
+            uploadingAttachments = uploadingAttachments,
             onRepeat = onRepeat,
             modifier = modifier,
         )
     }
 }
-
-@Composable
-private fun UserBubble(
-    message: ChatMessage,
-    modifier: Modifier = Modifier,
-    onChatLinkClick: (String) -> Unit = {},
-) {
-    val segments = remember(message.content) { messageSegments(message.content) }
-    if (segments.isEmpty()) return
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = RoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomStart = 20.dp,
-                bottomEnd = 6.dp,
-            ),
-            modifier = Modifier.widthIn(max = 320.dp),
-        ) {
-            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                MessageSegmentsView(
-                    segments = segments,
-                    textColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onChatLinkClick = onChatLinkClick,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AssistantMessage(
-    message: ChatMessage,
-    showOutcome: Boolean,
-    displayOutcome: MessageOutcome?,
-    failureText: String?,
-    actions: AnswerActions,
-    presentation: AnswerPresentation,
-    turnUi: TurnUi,
-    onChatLinkClick: (String) -> Unit,
-    onGameOpenChange: (Boolean) -> Unit,
-    chatAnswers: Map<String, String>,
-    localAnswers: MutableMap<String, String>,
-    onSendQuestionAnswer: (String) -> Boolean,
-    answersEnabled: Boolean,
-    isLatest: Boolean,
-    preparing: Boolean,
-    onRepeat: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val segments = remember(message.content) { messageSegments(message.content) }
-    val text = remember(message.content) { displayMessageText(message.content) }
-    val questions = remember(message.toolCalls) {
-        message.toolCalls.mapNotNull { call -> parseAskUserPrompt(call)?.let { call to it } }
-    }
-    val steps = if (message.streaming && message.content.isBlank()) {
-        emptyList()
-    } else {
-        activitySteps(message)
-    }
-    // Игру закрывает только владелец экрана; дочерний эффект игру не трогает.
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (steps.isNotEmpty()) {
-            StepsBlock(steps = steps, live = message.streaming, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        if (segments.isNotEmpty()) {
-            MessageSegmentsView(
-                segments = segments,
-                textColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth(),
-                onChatLinkClick = onChatLinkClick,
-            )
-        }
-        questions.forEach { (call, prompt) ->
-            val preAnswers = remember(call.result) {
-                answersFromToolResult(call)?.map { if (it.skipped) null else it.answer }.orEmpty()
-            }
-            QuestionCard(
-                prompt = prompt,
-                messageId = message.id,
-                toolCallId = call.id,
-                preAnswers = preAnswers,
-                chatAnswers = chatAnswers,
-                localAnswers = localAnswers,
-                enabled = answersEnabled,
-                onAnswer = onSendQuestionAnswer,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        if (message.streaming) {
-            if (message.content.isBlank() || gameVisibleWhileWaiting(message.streaming, turnUi.gameOpen)) {
-                BunnyWaitCard(
-                    message = message,
-                    modifier = Modifier.padding(top = 4.dp),
-                    turnUi = turnUi,
-                    onGameOpenChange = onGameOpenChange,
-                )
-            } else {
-                BunnyTypingRow(message = message)
-            }
-        } else if (preparing) {
-            AnswerPreparingRow(modifier = Modifier.padding(top = 8.dp))
-        } else if (showOutcome && displayOutcome != null) {
-            val detail = failureText ?: if (displayOutcome == MessageOutcome.NO_ANSWER) {
-                stringResource(R.string.result_no_answer_detail)
-            } else {
-                null
-            }
-            OutcomeCard(
-                outcome = displayOutcome,
-                modifier = Modifier.padding(top = 8.dp),
-                timeText = presentation.cardTimeMs?.let { formatAnswerTime(it) },
-                detail = detail,
-                onCopy = if (actions.canCopy && text.isNotBlank()) {
-                    { copyAnswer(context, text) }
-                } else {
-                    null
-                },
-                onRepeat = if (actions.canRetry) onRepeat else null,
-            )
-        } else if (segments.isNotEmpty() || steps.isNotEmpty()) {
-            AssistantActions(
-                content = text,
-                canCopy = actions.canCopy && text.isNotBlank(),
-                durationMs = message.durationMs,
-            )
-        }
-    }
-}
-

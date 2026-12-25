@@ -296,8 +296,9 @@ open class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGa
         bindingId: Long,
         sessionId: String,
         content: String,
+        attachments: List<RcSendAttachment> = emptyList(),
     ): Flow<StreamEvent> {
-        val payload = JSONObject().apply { put("content", content) }.toString()
+        val payload = rcSendPayload(content, attachments)
         val url = STREAM_BASE_URL + "$BASE_PATH/session/${Uri.encode(sessionId)}/message?$STREAM_QUERY"
         return sseEvents(streamLines(url, streamHeaders(accessToken, deviceId, bindingId, payload), payload))
     }

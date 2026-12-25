@@ -48,7 +48,13 @@ class ChatInputActionsTest {
         assertTrue("visible Russian label", input.contains("stringResource(R.string.chat_new_chat)"))
         assertTrue("direct tap performs new chat", input.contains("bouncyClickable(enabled = enabled, scaleDown = 0.94f, onClick = onNewChat)"))
         assertTrue("new chat button shown only when caller provided it", input.contains("if (onNewChat != null)"))
-        assertFalse("no attachment promise", input.contains("Attach") || input.contains("Прикрепить"))
+        val newChatButton = input.substringAfter("private fun NewChatButton")
+            .substringBefore("private fun SendStopButton")
+        assertFalse(
+            "new chat does not look like attaching",
+            newChatButton.contains("Paperclip") || newChatButton.contains("AttachButton"),
+        )
+        assertTrue("attach button only where files can be sent", input.contains("if (chat.supportsAttachments)"))
         assertFalse("new chat label does not promise files", (all["chat_new_chat"] ?: "").contains("файл", ignoreCase = true))
 
         val chatScreen = File(uiDir, "ChatScreen.kt").readText()
@@ -117,6 +123,16 @@ class ChatInputActionsTest {
         assertFalse(loading.canSend)
         assertFalse(loading.canStop)
         assertFalse(loading.canNewChat)
+
+        val filesOnly = chatInputState(enabled = true, draft = "", sending = false, hasAttachments = true)
+        assertTrue("files alone can be sent", filesOnly.canSend)
+        assertFalse(filesOnly.canStop)
+
+        val filesWhileStreaming = chatInputState(enabled = true, draft = "", sending = true, hasAttachments = true)
+        assertFalse("no send while answer is running", filesWhileStreaming.canSend)
+
+        val filesWhileLoading = chatInputState(enabled = false, draft = "", sending = false, hasAttachments = true)
+        assertFalse("no send before the dialog is ready", filesWhileLoading.canSend)
     }
 
     @Test
@@ -215,14 +231,17 @@ class ChatInputActionsTest {
         assertTrue("send calls the same controller method", input.contains("chat.sendMessage(key, sessionId)"))
         assertTrue("send blocked when not allowed", input.contains("if (controls.canSend) chat.sendMessage(key, sessionId)"))
         assertTrue("stop calls the same controller method", input.contains("if (controls.canStop) chat.stop(key)"))
-        assertTrue("send/stop split uses tested state", input.contains("chatInputState(enabled = enabled, draft = state.draft, sending = state.sending)"))
+        assertTrue(
+            "send availability follows tested state",
+            input.contains("hasAttachments = state.pendingAttachments.isNotEmpty()"),
+        )
         assertTrue("ime send still works", input.contains("KeyboardActions(onSend = { send() })"))
         assertTrue("stop only on stop action", input.contains("canStop = controls.canStop"))
 
         val conversation = File(uiDir, "ConversationScreen.kt").readText()
         val rules = File(uiDir, "AnswerActions.kt").readText()
         assertTrue("conversation uses tested availability rules", conversation.contains("val actions = answerActions("))
-        assertTrue(rules.contains("canSend = enabled && draft.isNotBlank() && !sending"))
+        assertTrue(rules.contains("canSend = enabled && (draft.isNotBlank() || hasAttachments) && !sending"))
         assertTrue(rules.contains("canStop = sending"))
         assertTrue(rules.contains("canNewChat = enabled && !sending"))
 

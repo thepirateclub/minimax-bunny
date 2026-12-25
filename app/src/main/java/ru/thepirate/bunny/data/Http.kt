@@ -85,6 +85,47 @@ internal object Http {
         }
     }
 
+    /** Скачивание вложения с ограничением по размеру: превышение обрывает чтение. */
+    suspend fun download(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        maxBytes: Long,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val connection = try {
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                useCaches = false
+                headers.forEach { (name, value) -> setRequestProperty(name, value) }
+            }
+        } catch (e: IOException) {
+            throw NetworkFailure(e)
+        }
+        try {
+            val status = connection.responseCode
+            if (status !in 200..299) throw CloudApiException(status, null, null, null)
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(32 * 1024)
+            var total = 0L
+            connection.inputStream.use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) throw AttachmentTooLargeException()
+                    out.write(buffer, 0, read)
+                }
+            }
+            out.toByteArray()
+        } catch (e: IOException) {
+            throw NetworkFailure(e)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** Открывает соединение для потокового чтения; тело ошибки читается сразу, поток остаётся открытым. */
     suspend fun openStream(
         method: String,

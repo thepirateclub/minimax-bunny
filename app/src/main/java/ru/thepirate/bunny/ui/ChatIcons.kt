@@ -90,6 +90,8 @@ object ChatIcons {
     val ImageMono: ImageVector = mono("Image")
     val Link: ImageVector = color("Link")
     val LinkMono: ImageVector = mono("Link")
+    val Paperclip: ImageVector = color("Paperclip")
+    val PaperclipMono: ImageVector = mono("Paperclip")
     val OpenLink: ImageVector = color("OpenLink")
     val OpenLinkMono: ImageVector = mono("OpenLink")
     val Calendar: ImageVector = color("Calendar")

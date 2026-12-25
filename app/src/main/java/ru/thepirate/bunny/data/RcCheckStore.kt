@@ -122,6 +122,11 @@ internal class RcCheckStore(context: Context) {
         UiError.PcTaskModelUnavailable -> "pc_task_model_unavailable"
         UiError.ChatModelUnavailable -> "chat_model_unavailable"
         UiError.Interrupted -> "interrupted"
+        UiError.AttachmentTooLarge -> "attachment_too_large"
+        UiError.AttachmentTotalTooLarge -> "attachment_total_too_large"
+        UiError.AttachmentUnreadable -> "attachment_unreadable"
+        UiError.AttachmentUploadFailed -> "attachment_upload_failed"
+        UiError.AttachmentBusy -> "attachment_busy"
         UiError.Unknown -> "unknown"
         is UiError.Http -> "http:" + error.status
         is UiError.Server -> "server:" + (error.code?.toString() ?: "")
@@ -148,6 +153,11 @@ internal class RcCheckStore(context: Context) {
             "pc_task_model_unavailable" -> UiError.PcTaskModelUnavailable
             "chat_model_unavailable" -> UiError.ChatModelUnavailable
             "interrupted" -> UiError.Interrupted
+            "attachment_too_large" -> UiError.AttachmentTooLarge
+            "attachment_total_too_large" -> UiError.AttachmentTotalTooLarge
+            "attachment_unreadable" -> UiError.AttachmentUnreadable
+            "attachment_upload_failed" -> UiError.AttachmentUploadFailed
+            "attachment_busy" -> UiError.AttachmentBusy
             else -> UiError.Unknown
         }
     }

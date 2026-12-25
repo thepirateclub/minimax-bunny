@@ -36,7 +36,12 @@ internal class VisibilityGate {
 
 /** Сетевые действия отправки и ожидания в диалоге ПК; подменяются в тестах. */
 internal interface RcSendGateway {
-    suspend fun sendStream(key: String, text: String, onEvent: (StreamEvent) -> Unit)
+    suspend fun sendStream(
+        key: String,
+        text: String,
+        attachments: List<LocalAttachment>,
+        onEvent: (StreamEvent) -> Unit,
+    )
 
     suspend fun deliverRemote(key: String, text: String)
 
@@ -74,10 +79,11 @@ internal class RcSendFlow(
         key: String,
         assistantId: String,
         text: String,
+        attachments: List<LocalAttachment>,
         baseMessages: List<ChatMessage>,
         baseline: SendBaseline,
     ) {
-        launch(key) { runSend(key, assistantId, text, baseMessages, baseline) }
+        launch(key) { runSend(key, assistantId, text, attachments, baseMessages, baseline) }
     }
 
     /** Возврат на экран: приостановленное ожидание занятого ПК сразу продолжается. */
@@ -150,7 +156,7 @@ internal class RcSendFlow(
     }
 
     private fun finishSend(key: String, assistantId: String, text: String, error: UiError?) {
-        update(key) { finishSendState(it, assistantId, text, error) }
+        update(key) { finishSendState(it, assistantId, text, error).copy(uploadingAttachments = false) }
     }
 
     private fun finishBusy(
@@ -175,16 +181,19 @@ internal class RcSendFlow(
         key: String,
         assistantId: String,
         text: String,
+        attachments: List<LocalAttachment>,
         baseMessages: List<ChatMessage>,
         baseline: SendBaseline,
     ) {
         val applier = RcStreamApplier(text)
         try {
             withTimeout(waitTimeoutMs) {
-                gateway.sendStream(key, text) { event ->
+                if (attachments.isNotEmpty()) update(key) { it.copy(uploadingAttachments = true) }
+                gateway.sendStream(key, text, attachments) { event ->
                     update(key) { state -> applier.applyDirect(state, assistantId, event) }
                 }
             }
+            if (attachments.isNotEmpty()) update(key) { it.copy(uploadingAttachments = false) }
             val answer = stateOf(key)?.messages?.lastOrNull { it.id == assistantId }
             if (answer != null && hasAnswerText(answer.content)) {
                 finishSend(key, assistantId, text, null)
@@ -202,7 +211,7 @@ internal class RcSendFlow(
                 } else if (visibility.isVisible(key)) {
                     finishSend(key, assistantId, text, null)
                 } else {
-                    update(key) { pauseSendState(it, assistantId) }
+                    update(key) { pauseSendState(it, assistantId).copy(uploadingAttachments = false) }
                 }
             }
         } catch (e: TimeoutCancellationException) {
@@ -210,7 +219,10 @@ internal class RcSendFlow(
         } catch (e: CancellationException) {
             throw e
         } catch (e: CloudApiException) {
-            if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
+            if (e.status == 409 && e.upstreamCode == BUSY_CODE && attachments.isNotEmpty()) {
+                // Занятый диалог принимает только текст: файл не теряем молча, а объясняем причину.
+                finishSend(key, assistantId, text, UiError.AttachmentBusy)
+            } else if (e.status == 409 && e.upstreamCode == BUSY_CODE) {
                 if (stateOf(key) != null) {
                     update(key) {
                         it.copy(

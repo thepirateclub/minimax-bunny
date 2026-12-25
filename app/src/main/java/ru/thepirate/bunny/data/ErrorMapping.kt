@@ -17,6 +17,9 @@ internal fun toUiError(e: Exception): UiError = when (e) {
         e.serverMessage != null -> UiError.Upstream(e.serverMessage)
         else -> UiError.Http(e.status)
     }
+    is AttachmentTooLargeException -> UiError.AttachmentTooLarge
+    is AttachmentUnreadableException -> UiError.AttachmentUnreadable
+    is RcAttachmentUploadError -> UiError.AttachmentUploadFailed
     is OAuthFailure -> e.httpStatus?.let { UiError.Http(it) } ?: UiError.Unknown
     else -> UiError.Unknown
 }

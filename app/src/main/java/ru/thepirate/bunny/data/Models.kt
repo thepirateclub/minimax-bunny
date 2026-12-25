@@ -44,6 +44,7 @@ data class CloudMessage(
     val msgType: Int?,
     val thinkingContent: String,
     val toolCalls: List<CloudToolCall>,
+    val attachments: List<ChatAttachment> = emptyList(),
 )
 
 /** Источник модели: облачный config аккаунта или каталог моделей привязанного ПК. */
@@ -97,5 +98,10 @@ sealed interface UiError {
     data object PcTaskModelUnavailable : UiError
     data object ChatModelUnavailable : UiError
     data object Interrupted : UiError
+    data object AttachmentTooLarge : UiError
+    data object AttachmentTotalTooLarge : UiError
+    data object AttachmentUnreadable : UiError
+    data object AttachmentUploadFailed : UiError
+    data object AttachmentBusy : UiError
     data object Unknown : UiError
 }

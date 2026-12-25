@@ -36,6 +36,7 @@ internal fun parseMessagePage(body: JSONObject): CloudPage<CloudMessage> {
                 msgType = msgType,
                 thinkingContent = thinking,
                 toolCalls = parseToolCalls(item, msgId),
+                attachments = parseMessageAttachments(item, msgId),
             )
         )
     }

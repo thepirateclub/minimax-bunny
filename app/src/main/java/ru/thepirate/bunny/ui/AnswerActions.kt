@@ -111,9 +111,14 @@ data class ChatInputState(
 )
 
 /** Доступность отправки, остановки и нового чата без догадок по иконкам. */
-fun chatInputState(enabled: Boolean, draft: String, sending: Boolean): ChatInputState =
+fun chatInputState(
+    enabled: Boolean,
+    draft: String,
+    sending: Boolean,
+    hasAttachments: Boolean = false,
+): ChatInputState =
     ChatInputState(
-        canSend = enabled && draft.isNotBlank() && !sending,
+        canSend = enabled && (draft.isNotBlank() || hasAttachments) && !sending,
         canStop = sending,
         canNewChat = enabled && !sending,
     )

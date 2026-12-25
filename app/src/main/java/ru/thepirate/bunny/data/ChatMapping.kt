@@ -44,12 +44,13 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
     if (role != "user" && role != "assistant") return null
     val content = message.content.trim()
     if (role == "user") {
-        if (content.isEmpty()) return null
+        if (content.isEmpty() && message.attachments.isEmpty()) return null
         return ChatMessage(
             id = message.msgId,
             role = "user",
             content = content,
             timestampMs = message.timestampMs,
+            attachments = message.attachments,
         )
     }
     val calls = message.toolCalls.mapIndexed { index, call ->
@@ -61,7 +62,11 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
             result = call.result,
         )
     }
-    if (content.isEmpty() && message.thinkingContent.isBlank() && calls.isEmpty()) return null
+    if (content.isEmpty() && message.thinkingContent.isBlank() && calls.isEmpty() &&
+        message.attachments.isEmpty()
+    ) {
+        return null
+    }
     return ChatMessage(
         id = message.msgId,
         role = "assistant",
@@ -71,6 +76,7 @@ internal fun mapHistoryMessage(message: CloudMessage): ChatMessage? {
         toolCalls = calls,
         timestampMs = message.timestampMs,
         outcome = if (hasAnswerText(content)) MessageOutcome.DONE else null,
+        attachments = message.attachments,
     )
 }
 

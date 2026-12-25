@@ -426,4 +426,25 @@
     <string name="service_notice_task_attention">Задача ждёт вашего ответа</string>
     <string name="service_notice_background_task">Фоновая задача завершена</string>
     <string name="service_notice_unknown">Служебный блок</string>
+    <string name="attachment_image">Картинка</string>
+    <string name="attachment_unavailable">У приложения нет адреса этого вложения, поэтому показать его нельзя.</string>
+    <string name="attachment_load_failed">Не удалось скачать вложение.</string>
+    <string name="attachment_too_large">Вложение слишком большое, чтобы скачать его на телефон.</string>
+    <string name="attachment_open">Открыть</string>
+    <string name="attachment_downloading">Скачиваю…</string>
+    <string name="attachment_no_app">На телефоне нет программы, которая открывает такой файл.</string>
+    <string name="attachment_close">Закрыть</string>
+    <string name="attachment_size_unknown">Размер неизвестен</string>
+    <string name="attachment_size_bytes">%1$d Б</string>
+    <string name="attachment_size_kb">%1$d КБ</string>
+    <string name="attachment_size_mb">%1$d МБ</string>
+    <string name="attachment_attach">Прикрепить файл</string>
+    <string name="attachment_remove">Убрать</string>
+    <string name="attachment_uploading">Загружаю файлы на компьютер…</string>
+    <string name="icon_name_paperclip">Скрепка</string>
+    <string name="error_attachment_too_large">Файл слишком большой для отправки.</string>
+    <string name="error_attachment_total_too_large">Слишком много файлов: общий размер слишком большой.</string>
+    <string name="error_attachment_unreadable">Не удалось прочитать файл с телефона.</string>
+    <string name="error_attachment_upload_failed">Не удалось загрузить файл. Попробуйте ещё раз.</string>
+    <string name="error_attachment_busy">Компьютер занят другим ответом, поэтому файлы отправить нельзя. Дождитесь ответа и попробуйте снова.</string>
 </resources>
