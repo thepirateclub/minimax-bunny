@@ -39,10 +39,9 @@ internal fun MessageSegmentsView(
         segments.forEach { segment ->
             when (segment) {
                 is MessageSegment.TextPart -> SelectionContainer {
-                    Text(
-                        text = segment.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = textColor,
+                    InlineCodeMessageText(
+                        part = segment,
+                        textColor = textColor,
                     )
                 }
                 is MessageSegment.Assets -> Column(

@@ -9,7 +9,6 @@ private val TASK_PAREN = Regex("\\(#bunny/task/[^)\\s]+\\)")
 private val TASK_RAW = Regex("#bunny/task/[A-Za-z0-9_\\-]+")
 private val SESSION_ID = Regex("\\bmvs_[0-9a-fA-F]{32}\\b")
 private val WEB_LINK = Regex("\\[([^\\]\\n]+)]\\((https?://[^)\\s]+)\\)")
-private val INLINE_CODE = Regex("`([^`\\n]+)`")
 private val BOLD_TEXT = Regex("\\*\\*([^*\\n]+)\\*\\*")
 private val HEADING = Regex("(?m)^#{1,6}\\s+")
 private val MULTI_SPACE = Regex("[ \\t]{2,}")
@@ -23,8 +22,8 @@ private val DELIVER_CLOSE_TAG = Regex("(?i)</deliver-assets\\s*>")
 private val MEDIA_TAG = Regex("(?is)<media\\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*/?>")
 private val PARTIAL_MARKUP_PREFIXES = listOf("<deliver-assets", "</deliver-assets", "<media")
 
-/** Очистка текста сообщения без служебных ссылок, внутренних ID и сырой markdown-разметки. */
-internal fun cleanMessageText(content: String): String {
+/** Очистка текста сообщения без служебных ссылок, внутренних ID и сырой markdown-разметки, кроме встроенного кода. */
+private fun cleanMarkup(content: String): String {
     var text = DELIVER_BLOCK.replace(content, " ")
     text = DELIVER_OPEN_TAIL.replace(text, "")
     text = MEDIA_TAG.replace(text, " ")
@@ -43,7 +42,6 @@ internal fun cleanMessageText(content: String): String {
         val url = match.groupValues[2]
         if (title.isEmpty() || title == url) url else title + " (" + url + ")"
     }
-    text = INLINE_CODE.replace(text) { it.groupValues[1] }
     text = BOLD_TEXT.replace(text) { it.groupValues[1] }
     text = HEADING.replace(text, "")
     val cleaned = text.lines()
@@ -54,8 +52,20 @@ internal fun cleanMessageText(content: String): String {
         }
         .replace(EXTRA_BLANKS, "\n\n")
         .trim()
-    return stripIncompleteMarkupTail(cleaned)
+    return cleaned
 }
+
+/** Очищенная текстовая часть сообщения: текст без обратных кавычек и диапазоны встроенного кода. */
+internal fun cleanMessageTextPart(content: String): MessageSegment.TextPart? {
+    val draft = draftInlineCode(content)
+    val cleaned = stripIncompleteMarkupTail(cleanMarkup(draft.text))
+    val (restored, spans) = restoreInlineCode(cleaned, draft)
+    if (restored.isEmpty()) return null
+    return MessageSegment.TextPart(restored, spans)
+}
+
+/** Очистка текста сообщения без служебных ссылок, внутренних ID и сырой markdown-разметки. */
+internal fun cleanMessageText(content: String): String = cleanMessageTextPart(content)?.text.orEmpty()
 
 /** Обрезает недописанный тег выдачи файлов, пока ответ ещё идёт потоком. */
 private fun stripIncompleteMarkupTail(text: String): String {
