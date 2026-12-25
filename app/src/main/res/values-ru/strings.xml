@@ -284,10 +284,11 @@
 
     <string name="icon_check_title">Проверка иконок</string>
     <string name="icon_check_hint">Все иконки на реальном фоне. Проверьте края, толщину и выравнивание.</string>
-    <string name="icon_check_section_menu">Меню и навигация · 24 dp</string>
-    <string name="icon_check_section_actions">Кнопки и действия · 20 dp</string>
-    <string name="icon_check_section_activity">Действия Bunny · 16 dp</string>
+    <string name="icon_check_section_menu">Весь набор в цвете · 24 dp</string>
+    <string name="icon_check_section_actions">Одноцветный вид · 20 dp</string>
+    <string name="icon_check_section_activity">Малый размер · 16 dp</string>
     <string name="icon_check_section_sizes">Размеры на реальном фоне</string>
+    <string name="icon_check_section_panels">Светлая и тёмная подложка · 20 dp</string>
     <string name="icon_check_section_carrot">Морковка</string>
     <string name="icon_check_section_states">Просмотр состояний</string>
     <string name="icon_check_section_game">Атлас игры · сверка с иконкой и поле</string>

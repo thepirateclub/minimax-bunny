@@ -269,10 +269,11 @@
     <string name="duration_minutes">%1$d min %2$d s</string>
     <string name="icon_check_title">Icon check</string>
     <string name="icon_check_hint">Every icon on its real background. Check edges, thickness and alignment.</string>
-    <string name="icon_check_section_menu">Menu and navigation · 24 dp</string>
-    <string name="icon_check_section_actions">Buttons and actions · 20 dp</string>
-    <string name="icon_check_section_activity">Bunny actions · 16 dp</string>
+    <string name="icon_check_section_menu">Every icon in colour · 24 dp</string>
+    <string name="icon_check_section_actions">Single-colour view · 20 dp</string>
+    <string name="icon_check_section_activity">Small size · 16 dp</string>
     <string name="icon_check_section_sizes">Sizes on a real background</string>
+    <string name="icon_check_section_panels">Light and dark panel · 20 dp</string>
     <string name="icon_check_section_carrot">Carrot</string>
     <string name="icon_check_section_states">State previews</string>
     <string name="icon_check_section_game">Game atlas · icon match and field</string>

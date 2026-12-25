@@ -232,7 +232,7 @@ private fun GoalBadge(open: Boolean, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (open) ChatIcons.Check else ChatIcons.Lock,
+            imageVector = if (open) ChatIcons.CheckMono else ChatIcons.LockMono,
             contentDescription = null,
             modifier = Modifier.size(9.dp),
             tint = Color.White,
@@ -292,11 +292,10 @@ private fun PadButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
             .bouncyClickable(scaleDown = 0.9f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        BunnyIcon(
             imageVector = icon,
             contentDescription = stringResource(labelRes),
-            modifier = Modifier.size(22.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(BunnyIconSize.Large),
         )
     }
 }

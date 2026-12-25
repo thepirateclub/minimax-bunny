@@ -162,9 +162,9 @@ private fun NewChatButton(enabled: Boolean, onNewChat: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = ChatIcons.Edit,
+            imageVector = ChatIcons.EditMono,
             contentDescription = null,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(BunnyIconSize.Small),
             tint = content,
         )
         Spacer(Modifier.width(5.dp))
@@ -213,9 +213,9 @@ private fun StopButton(onStop: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = ChatIcons.Stop,
+            imageVector = ChatIcons.StopMono,
             contentDescription = null,
-            modifier = Modifier.size(14.dp),
+            modifier = Modifier.size(BunnyIconSize.Small),
             tint = MaterialTheme.colorScheme.onTertiary,
         )
         Spacer(Modifier.width(6.dp))
@@ -258,9 +258,9 @@ private fun SendButton(canSend: Boolean, onSend: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = ChatIcons.ArrowUp,
+            imageVector = ChatIcons.ArrowUpMono,
             contentDescription = stringResource(R.string.chat_send),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(BunnyIconSize.Medium),
             tint = tint,
         )
     }

@@ -379,8 +379,8 @@ private fun StepMarker(number: Int, status: StepStatus) {
         contentAlignment = Alignment.Center,
     ) {
         when (status) {
-            StepStatus.Done -> Icon(ChatIcons.Check, null, Modifier.size(13.dp), tint = foreground)
-            StepStatus.Failed -> Icon(ChatIcons.Close, null, Modifier.size(12.dp), tint = foreground)
+            StepStatus.Done -> Icon(ChatIcons.CheckMono, null, Modifier.size(BunnyIconSize.Tiny), tint = foreground)
+            StepStatus.Failed -> Icon(ChatIcons.CloseMono, null, Modifier.size(BunnyIconSize.Tiny), tint = foreground)
             else -> Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = foreground)
         }
     }

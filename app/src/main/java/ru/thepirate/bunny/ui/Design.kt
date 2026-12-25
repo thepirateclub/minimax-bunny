@@ -107,7 +107,7 @@ fun BunnyButton(
         primary -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val shape = RoundedCornerShape(if (compact) 14.dp else 16.dp)
+    val shape = RoundedCornerShape(if (compact) BunnyRadius.Chip else BunnyRadius.Control)
     Row(
         modifier = modifier
             .height(if (compact) 40.dp else 50.dp)
@@ -127,9 +127,9 @@ fun BunnyButton(
         } else {
             if (icon != null) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = ChatIcons.monoOf(icon),
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(BunnyIconSize.Medium),
                     tint = foreground,
                 )
                 Spacer(Modifier.width(8.dp))
@@ -153,7 +153,7 @@ fun BunnyCard(
     padding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(BunnyRadius.Card)
     val clickable = if (onClick != null) Modifier.bouncyClickable(onClick = onClick) else Modifier
     Surface(
         modifier = modifier
@@ -183,10 +183,10 @@ fun BunnyCard(
 fun IconBadge(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = BunnyBadgeSize.Medium,
+    iconSize: Dp = BunnyIconSize.Medium,
     background: Color = MaterialTheme.colorScheme.primaryContainer,
-    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    tint: Color = Color.Unspecified,
 ) {
     IconBadge(
         icon = UiIcon.Vector(icon),
@@ -203,10 +203,10 @@ fun IconBadge(
 fun IconBadge(
     icon: UiIcon,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = BunnyBadgeSize.Medium,
+    iconSize: Dp = BunnyIconSize.Medium,
     background: Color = MaterialTheme.colorScheme.primaryContainer,
-    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    tint: Color = Color.Unspecified,
 ) {
     Box(
         modifier = modifier
@@ -261,7 +261,7 @@ fun StateMessage(
     message: String,
     modifier: Modifier = Modifier,
     badgeBackground: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = Color.Unspecified,
     actionLabel: String? = null,
     actionIcon: ImageVector? = null,
     onAction: (() -> Unit)? = null,
@@ -287,7 +287,7 @@ fun StateMessage(
     message: String,
     modifier: Modifier = Modifier,
     badgeBackground: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = Color.Unspecified,
     actionLabel: String? = null,
     actionIcon: ImageVector? = null,
     onAction: (() -> Unit)? = null,
@@ -308,8 +308,8 @@ fun StateMessage(
         ) {
             IconBadge(
                 icon = icon,
-                size = 72.dp,
-                iconSize = 32.dp,
+                size = BunnyBadgeSize.Large,
+                iconSize = BunnyIconSize.XLarge,
                 background = badgeBackground,
                 tint = iconTint,
             )
@@ -385,7 +385,7 @@ fun ErrorState(
     onRetry: (() -> Unit)? = null,
 ) {
     StateMessage(
-        icon = ChatIcons.Alert,
+        icon = ChatIcons.AlertMono,
         title = stringResource(R.string.error_title),
         message = message,
         modifier = modifier,
@@ -424,7 +424,7 @@ fun InlineError(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BunnyRadius.Control),
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Row(
@@ -432,9 +432,9 @@ fun InlineError(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = ChatIcons.Alert,
+                imageVector = ChatIcons.AlertMono,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(BunnyIconSize.Medium),
                 tint = MaterialTheme.colorScheme.onErrorContainer,
             )
             Spacer(Modifier.width(8.dp))

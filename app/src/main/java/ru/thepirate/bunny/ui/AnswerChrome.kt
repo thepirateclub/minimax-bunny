@@ -47,16 +47,16 @@ internal fun ActionChip(
     Row(
         modifier = modifier
             .height(height)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BunnyRadius.Chip))
             .background(container)
             .bouncyClickable(scaleDown = 0.96f, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = icon,
+            imageVector = ChatIcons.monoOf(icon),
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(BunnyIconSize.Small),
             tint = content,
         )
         Spacer(Modifier.width(5.dp))

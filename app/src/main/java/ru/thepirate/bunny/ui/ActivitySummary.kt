@@ -45,6 +45,7 @@ private const val WAIT_SILENT_SECONDS = 6
 
 enum class ActivityStatus { PENDING, RUNNING, DONE, FAILED }
 
+/** Иконки шагов - одноцветные: в дереве и в строках действий они стоят в плотном тексте. */
 enum class StepKind(
     val icon: ImageVector,
     @param:StringRes val presentRes: Int,
@@ -53,23 +54,23 @@ enum class StepKind(
     @param:StringRes val fileDoneRes: Int = 0,
 ) {
     READ(
-        ChatIcons.View, R.string.step_read_present, R.string.step_read_done,
+        ChatIcons.ViewMono, R.string.step_read_present, R.string.step_read_done,
         R.string.step_read_file_present, R.string.step_read_file_done,
     ),
     EDIT(
-        ChatIcons.Edit, R.string.step_edit_present, R.string.step_edit_done,
+        ChatIcons.EditMono, R.string.step_edit_present, R.string.step_edit_done,
         R.string.step_edit_file_present, R.string.step_edit_file_done,
     ),
-    COMMAND(ChatIcons.Terminal, R.string.step_command_present, R.string.step_command_done),
-    WEB(ChatIcons.Globe, R.string.step_web_present, R.string.step_web_done),
-    AGENT(ChatIcons.Agent, R.string.step_agent_present, R.string.step_agent_done),
-    SKILL(ChatIcons.Skill, R.string.step_skill_present, R.string.step_skill_done),
-    PLAN(ChatIcons.Tasks, R.string.step_plan_present, R.string.step_plan_done),
-    CONTEXT(ChatIcons.Chats, R.string.step_context_present, R.string.step_context_done),
-    NOTE(ChatIcons.Inbox, R.string.step_note_present, R.string.step_note_done),
-    ANSWER(ChatIcons.ArrowUp, R.string.step_answer_present, R.string.step_answer_done),
-    OTHER(ChatIcons.Tool, R.string.step_other_present, R.string.step_other_done),
-    THOUGHT(ChatIcons.Sparkle, R.string.step_thought_present, R.string.step_thought_done),
+    COMMAND(ChatIcons.TerminalMono, R.string.step_command_present, R.string.step_command_done),
+    WEB(ChatIcons.GlobeMono, R.string.step_web_present, R.string.step_web_done),
+    AGENT(ChatIcons.AgentMono, R.string.step_agent_present, R.string.step_agent_done),
+    SKILL(ChatIcons.SkillMono, R.string.step_skill_present, R.string.step_skill_done),
+    PLAN(ChatIcons.TasksMono, R.string.step_plan_present, R.string.step_plan_done),
+    CONTEXT(ChatIcons.ChatsMono, R.string.step_context_present, R.string.step_context_done),
+    NOTE(ChatIcons.InboxMono, R.string.step_note_present, R.string.step_note_done),
+    ANSWER(ChatIcons.ArrowUpMono, R.string.step_answer_present, R.string.step_answer_done),
+    OTHER(ChatIcons.ToolMono, R.string.step_other_present, R.string.step_other_done),
+    THOUGHT(ChatIcons.SparkleMono, R.string.step_thought_present, R.string.step_thought_done),
 }
 
 /** Понятный шаг работы Bunny: вид действия, человеческая подробность и состояние. */
@@ -269,9 +270,9 @@ fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: B
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = ChatIcons.Tasks,
+                    imageVector = ChatIcons.TasksMono,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(BunnyIconSize.Small),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(6.dp))
@@ -284,9 +285,9 @@ fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: B
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (shownExpanded) ChatIcons.ChevronDown else ChatIcons.ChevronRight,
+                    imageVector = if (shownExpanded) ChatIcons.ChevronDownMono else ChatIcons.ChevronRightMono,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(BunnyIconSize.Small),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -231,11 +231,10 @@ private fun OnboardingPageContent(page: OnboardingPage) {
             Spacer(Modifier.height(20.dp))
             BunnyCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
+                    BunnyIcon(
                         imageVector = ChatIcons.Sparkle,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(BunnyIconSize.Medium),
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(

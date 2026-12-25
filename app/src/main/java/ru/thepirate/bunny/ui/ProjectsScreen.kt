@@ -112,21 +112,21 @@ fun ProjectsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text(stringResource(R.string.projects_search_placeholder)) },
                 leadingIcon = {
-                    Icon(imageVector = ChatIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                    BunnyIcon(imageVector = ChatIcons.Search, contentDescription = null, modifier = Modifier.size(BunnyIconSize.Medium))
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(
+                            BunnyIcon(
                                 imageVector = ChatIcons.Close,
                                 contentDescription = stringResource(R.string.projects_search_clear),
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(BunnyIconSize.Small),
                             )
                         }
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BunnyRadius.Control),
             )
         }
         when {
@@ -266,11 +266,11 @@ private fun SectionHeader(
         )
         if (onToggle != null) {
             Icon(
-                imageVector = ChatIcons.ChevronRight,
+                imageVector = ChatIcons.ChevronRightMono,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .size(14.dp)
+                    .size(BunnyIconSize.Small)
                     .rotate(if (expanded) 90f else 0f),
             )
         }
@@ -313,13 +313,13 @@ private fun ProjectGroupCard(
                     )
                     Spacer(Modifier.width(2.dp))
                     Icon(
-                        imageVector = ChatIcons.ChevronRight,
+                        imageVector = ChatIcons.ChevronRightMono,
                         contentDescription = stringResource(
                             if (expanded) R.string.project_collapse else R.string.project_expand,
                         ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(BunnyIconSize.Small)
                             .rotate(if (expanded) 90f else 0f),
                     )
                 }
@@ -395,13 +395,13 @@ private fun ProjectGroupCard(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
-                        imageVector = ChatIcons.ChevronRight,
+                        imageVector = ChatIcons.ChevronRightMono,
                         contentDescription = stringResource(
                             if (endedExpanded) R.string.project_ended_collapse else R.string.project_ended_expand,
                         ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(BunnyIconSize.Small)
                             .rotate(if (endedExpanded) 90f else 0f),
                     )
                 }

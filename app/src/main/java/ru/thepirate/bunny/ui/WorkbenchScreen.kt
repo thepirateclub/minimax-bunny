@@ -149,7 +149,7 @@ private fun WorkbenchHeader(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBadge(icon = ChatIcons.History, size = 38.dp, iconSize = 19.dp)
+        IconBadge(icon = ChatIcons.History)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -171,7 +171,7 @@ private fun WorkbenchHeader(
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                Icon(
+                BunnyIcon(
                     imageVector = ChatIcons.Refresh,
                     contentDescription = stringResource(R.string.workbench_refresh),
                 )

@@ -193,9 +193,9 @@ private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
             }
         }
         Icon(
-            imageVector = ChatIcons.ChevronRight,
+            imageVector = ChatIcons.ChevronRightMono,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(BunnyIconSize.Small),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -291,11 +291,10 @@ private fun LanguageOption(
             )
         }
         if (selected) {
-            Icon(
+            BunnyIcon(
                 imageVector = ChatIcons.Check,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(BunnyIconSize.Medium),
             )
         }
     }
