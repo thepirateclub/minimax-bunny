@@ -192,8 +192,9 @@ private fun GameOfferCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             UiIconImage(
-                icon = UiIcon.Picture(R.drawable.game_carrot),
-                modifier = Modifier.size(28.dp),
+                icon = UiIcon.Picture(R.drawable.game_hero),
+                contentDescription = stringResource(R.string.chat_game_place_hero),
+                modifier = Modifier.size(34.dp),
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {

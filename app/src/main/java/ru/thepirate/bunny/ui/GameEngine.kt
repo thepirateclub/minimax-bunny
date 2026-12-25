@@ -5,17 +5,20 @@ import kotlin.random.Random
 
 /** Клетка игрового поля мини-игры во время ожидания ответа Bunny. */
 enum class GameCell {
-    EMPTY,
-    CARROT,
-    STONE,
-    FENCE,
+    /** Тропинка, по которой ходит герой. */
+    DIRT,
+
+    /** Живая изгородь: стена. */
     GRASS,
-    PIT,
-    ARROW_UP,
-    ARROW_DOWN,
-    ARROW_LEFT,
-    ARROW_RIGHT,
-    GOAL,
+
+    /** Каменный блок на тропинке. */
+    STONE,
+
+    /** Забор на тропинке. */
+    FENCE,
+
+    /** Морковка на тропинке. */
+    CARROT,
 }
 
 /** Направление шага по полю (в координатах сетки). */
@@ -26,31 +29,26 @@ enum class GameDir(val dx: Int, val dy: Int) {
     RIGHT(1, 0),
 }
 
-/** Плиты со стрелками: вектор толчка, иначе null (обычный шаг). */
-fun GameCell.arrowDir(): GameDir? = when (this) {
-    GameCell.ARROW_UP -> GameDir.UP
-    GameCell.ARROW_DOWN -> GameDir.DOWN
-    GameCell.ARROW_LEFT -> GameDir.LEFT
-    GameCell.ARROW_RIGHT -> GameDir.RIGHT
-    else -> null
-}
+/** Можно ли встать на клетку: тропинка и морковка проходимы, изгородь, камень и забор - нет. */
+fun GameCell.isWalkable(): Boolean = this == GameCell.DIRT || this == GameCell.CARROT
 
 /**
- * Уровни упрощённого аналога Bobby Carrot: собрать все морковки, потом на выход.
- * Генератор детерминирован по seed и никогда не выдаёт непроходимый уровень:
- * кандидат проверяется решателем поиском в ширину по состоянию (позиция + собранные).
+ * Упрощённый аналог Bobby Carrot: поле из тропинок и живой изгороди, на тропинках морковки,
+ * камни и заборы. Уровень пройден, когда собраны все морковки.
+ * Генератор детерминирован по seed и никогда не выдаёт непроходимый уровень: кандидат проверяется
+ * решателем поиском в ширину по состоянию (позиция + собранные морковки).
  */
 object GameLevelGenerator {
     const val COLS: Int = 7
     const val ROWS: Int = 6
-    const val CARROT_COUNT: Int = 4
-    const val STONE_COUNT: Int = 5
-    const val FENCE_COUNT: Int = 4
-    const val GRASS_COUNT: Int = 4
-    const val PIT_COUNT: Int = 2
-    const val ARROW_COUNT: Int = 2
+    const val CARROT_COUNT: Int = 6
+    const val STONE_COUNT: Int = 3
+    const val FENCE_COUNT: Int = 3
 
-    private const val MAX_ATTEMPTS: Int = 200
+    private const val DIRT_MIN = 22
+    private const val DIRT_MAX = 28
+    private const val MAX_ATTEMPTS = 200
+    private const val CORRIDOR_PERCENT = 75
 
     /** Уровень вместе с начальной позицией героя. */
     data class Level(
@@ -77,112 +75,135 @@ object GameLevelGenerator {
     }
 
     private fun candidate(rng: Random): Level? {
-        val startX = rng.nextInt(0, COLS)
-        val startY = rng.nextInt(0, ROWS)
-        val reserved = mutableSetOf(startX to startY)
-        fun pick(count: Int): MutableList<Int> {
-            val out = mutableListOf<Int>()
+        val dirt = carve(rng) ?: return null
+        val cells = MutableList(COLS * ROWS) { if (dirt[it]) GameCell.DIRT else GameCell.GRASS }
+        val open = dirt.indices.filter { dirt[it] }.toMutableList()
+
+        // Камень и забор ставятся только туда, где все проходимые клетки остаются связанными.
+        fun place(cell: GameCell, count: Int): Boolean {
+            var placed = 0
             var guard = 0
-            while (out.size < count && guard++ < 500) {
-                val x = rng.nextInt(0, COLS)
-                val y = rng.nextInt(0, ROWS)
-                if (!reserved.add(x to y)) continue
-                out += y * COLS + x
+            while (placed < count && guard++ < 200 && open.isNotEmpty()) {
+                val index = open[rng.nextInt(open.size)]
+                cells[index] = cell
+                if (cell == GameCell.CARROT || walkableConnected(cells)) {
+                    open.removeAt(open.indexOf(index))
+                    placed++
+                } else {
+                    cells[index] = GameCell.DIRT
+                }
             }
-            return out
+            return placed == count
         }
-        val carrots = pick(CARROT_COUNT)
-        val stones = pick(STONE_COUNT)
-        val fences = pick(FENCE_COUNT)
-        val grasses = pick(GRASS_COUNT)
-        val pits = pick(PIT_COUNT)
-        val arrows = pick(ARROW_COUNT)
-        val goals = pick(1)
-        if (carrots.size < CARROT_COUNT || goals.isEmpty()) return null
-        val cells = MutableList(COLS * ROWS) { GameCell.EMPTY }
-        fun place(indices: List<Int>, cell: GameCell) {
-            indices.forEach { cells[it] = cell }
-        }
-        place(carrots, GameCell.CARROT)
-        place(stones, GameCell.STONE)
-        place(fences, GameCell.FENCE)
-        place(grasses, GameCell.GRASS)
-        place(pits, GameCell.PIT)
-        arrows.forEach { index ->
-            cells[index] = when (rng.nextInt(4)) {
-                0 -> GameCell.ARROW_UP
-                1 -> GameCell.ARROW_DOWN
-                2 -> GameCell.ARROW_LEFT
-                else -> GameCell.ARROW_RIGHT
-            }
-        }
-        cells[goals.single()] = GameCell.GOAL
-        return Level(cells, startX, startY)
+
+        if (!place(GameCell.STONE, STONE_COUNT)) return null
+        if (!place(GameCell.FENCE, FENCE_COUNT)) return null
+        if (!place(GameCell.CARROT, CARROT_COUNT)) return null
+        if (open.isEmpty()) return null
+        val start = open[rng.nextInt(open.size)]
+        return Level(cells, startX = start % COLS, startY = start / COLS)
     }
 
-    /** Запасной уровень, если перебор кандидатов по какой-то причине не дал решения. */
+    /**
+     * Тропинки растут от случайной клетки. В 75 % случаев выбирается клетка, у которой ровно один
+     * сосед-тропинка: так получаются коридоры, а не открытая поляна.
+     */
+    private fun carve(rng: Random): BooleanArray? {
+        val dirt = BooleanArray(COLS * ROWS)
+        val target = rng.nextInt(DIRT_MIN, DIRT_MAX + 1)
+        dirt[rng.nextInt(COLS * ROWS)] = true
+        var count = 1
+        var guard = 0
+        while (count < target && guard++ < 2000) {
+            val frontier = dirt.indices.filter { !dirt[it] && dirtNeighbors(dirt, it) > 0 }
+            if (frontier.isEmpty()) break
+            val corridors = frontier.filter { dirtNeighbors(dirt, it) == 1 }
+            val pool = if (corridors.isNotEmpty() && rng.nextInt(100) < CORRIDOR_PERCENT) corridors else frontier
+            dirt[pool[rng.nextInt(pool.size)]] = true
+            count++
+        }
+        return if (count >= DIRT_MIN) dirt else null
+    }
+
+    private fun dirtNeighbors(dirt: BooleanArray, index: Int): Int {
+        val x = index % COLS
+        val y = index / COLS
+        var count = 0
+        for (dir in GameDir.entries) {
+            val nx = x + dir.dx
+            val ny = y + dir.dy
+            if (nx in 0 until COLS && ny in 0 until ROWS && dirt[ny * COLS + nx]) count++
+        }
+        return count
+    }
+
+    /** Все проходимые клетки связаны между собой. */
+    private fun walkableConnected(cells: List<GameCell>): Boolean {
+        val first = cells.indexOfFirst { it.isWalkable() }
+        if (first < 0) return false
+        val seen = BooleanArray(cells.size)
+        val queue = ArrayDeque<Int>()
+        queue.add(first)
+        seen[first] = true
+        var visited = 0
+        while (queue.isNotEmpty()) {
+            val index = queue.removeFirst()
+            visited++
+            val x = index % COLS
+            val y = index / COLS
+            for (dir in GameDir.entries) {
+                val nx = x + dir.dx
+                val ny = y + dir.dy
+                if (nx !in 0 until COLS || ny !in 0 until ROWS) continue
+                val next = ny * COLS + nx
+                if (!seen[next] && cells[next].isWalkable()) {
+                    seen[next] = true
+                    queue.add(next)
+                }
+            }
+        }
+        return visited == cells.count { it.isWalkable() }
+    }
+
+    /**
+     * Запасной уровень, если перебор кандидатов по какой-то причине не дал решения.
+     * G - изгородь, D - тропинка, C - морковка, S - камень, F - забор.
+     */
     internal fun fallbackLevel(): Level {
-        val cells = MutableList(COLS * ROWS) { GameCell.EMPTY }
-        fun at(x: Int, y: Int): Int = y * COLS + x
-        cells[at(1, 0)] = GameCell.CARROT
-        cells[at(3, 1)] = GameCell.CARROT
-        cells[at(5, 2)] = GameCell.CARROT
-        cells[at(2, 4)] = GameCell.CARROT
-        cells[at(6, 0)] = GameCell.GOAL
-        cells[at(2, 2)] = GameCell.STONE
-        cells[at(4, 1)] = GameCell.STONE
-        cells[at(1, 3)] = GameCell.STONE
-        cells[at(5, 4)] = GameCell.STONE
-        cells[at(6, 4)] = GameCell.STONE
-        cells[at(4, 3)] = GameCell.FENCE
-        cells[at(2, 5)] = GameCell.FENCE
-        cells[at(6, 2)] = GameCell.FENCE
-        cells[at(1, 1)] = GameCell.FENCE
-        cells[at(0, 4)] = GameCell.GRASS
-        cells[at(3, 5)] = GameCell.GRASS
-        cells[at(5, 5)] = GameCell.GRASS
-        cells[at(4, 0)] = GameCell.GRASS
-        cells[at(6, 5)] = GameCell.PIT
-        cells[at(0, 1)] = GameCell.PIT
-        cells[at(6, 1)] = GameCell.ARROW_LEFT
-        cells[at(0, 2)] = GameCell.ARROW_RIGHT
-        return Level(cells, startX = 0, startY = 0)
+        val rows = listOf(
+            "GCFSCDG",
+            "GDGGGDG",
+            "GCDDGCS",
+            "GGGCGDF",
+            "GFSDDCG",
+            "GGGGGGG",
+        )
+        val cells = rows.flatMap { row ->
+            row.map { mark ->
+                when (mark) {
+                    'D' -> GameCell.DIRT
+                    'C' -> GameCell.CARROT
+                    'S' -> GameCell.STONE
+                    'F' -> GameCell.FENCE
+                    else -> GameCell.GRASS
+                }
+            }
+        }
+        return Level(cells, startX = 3, startY = 4)
     }
 }
 
-/** Решатель и правила движения. Один шаг может сработать цепочкой плит со стрелками. */
+/** Решатель: один шаг героя и поиск кратчайшего пути, собирающего все морковки. */
 object GameSolver {
-    /** Один резолв шага из (x, y) в направлении dir; null, если шаг запрещён. */
+    /** Один шаг из (x, y) в направлении dir; null, если шаг запрещён. */
     fun step(level: GameLevelGenerator.Level, x: Int, y: Int, dir: GameDir): Pair<Int, Int>? {
         val nx = x + dir.dx
         val ny = y + dir.dy
         if (nx !in 0 until GameLevelGenerator.COLS || ny !in 0 until GameLevelGenerator.ROWS) return null
-        return when (level.cellAt(nx, ny)) {
-            GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT -> null
-            else -> resolveArrow(level, nx, ny, dir, depth = 0)
-        }
+        return if (level.cellAt(nx, ny).isWalkable()) nx to ny else null
     }
 
-    private fun resolveArrow(
-        level: GameLevelGenerator.Level,
-        x: Int,
-        y: Int,
-        incoming: GameDir,
-        depth: Int,
-    ): Pair<Int, Int>? {
-        val push = level.cellAt(x, y).arrowDir() ?: return x to y
-        if (depth > GameLevelGenerator.COLS * GameLevelGenerator.ROWS) return null
-        if (push == incoming) return x to y
-        val nx = x + push.dx
-        val ny = y + push.dy
-        if (nx !in 0 until GameLevelGenerator.COLS || ny !in 0 until GameLevelGenerator.ROWS) return null
-        return when (level.cellAt(nx, ny)) {
-            GameCell.STONE, GameCell.FENCE, GameCell.GRASS, GameCell.PIT -> null
-            else -> resolveArrow(level, nx, ny, push, depth + 1) ?: (x to y)
-        }
-    }
-
-    /** Проходим ли уровень: есть путь, собирающий все морковки и доходящий до выхода. */
+    /** Проходим ли уровень: есть путь, собирающий все морковки. */
     fun isSolvable(level: GameLevelGenerator.Level): Boolean = shortestSolution(level) != null
 
     /** Кратчайший путь решения (список направлений) или null, если решения нет. */
@@ -190,11 +211,9 @@ object GameSolver {
         val carrots = level.cells.withIndex()
             .filter { it.value == GameCell.CARROT }
             .map { it.index }
-        val goalIndex = level.cells.indexOf(GameCell.GOAL)
-        if (goalIndex < 0) return null
         val start = level.startY * GameLevelGenerator.COLS + level.startX
         val startMask = maskAt(carrots, start)
-        if (start == goalIndex && startMask == fullMask(carrots.size)) return emptyList()
+        if (startMask == fullMask(carrots.size)) return emptyList()
         val seen = mutableSetOf(start to startMask)
         val parent = mutableMapOf<Pair<Int, Int>, Pair<Pair<Int, Int>, GameDir>>()
         val queue = ArrayDeque<Pair<Int, Int>>()
@@ -210,9 +229,7 @@ object GameSolver {
                 val key = nextIndex to nextMask
                 if (!seen.add(key)) continue
                 parent[key] = (index to mask) to dir
-                if (nextIndex == goalIndex && nextMask == fullMask(carrots.size)) {
-                    return reconstruct(parent, key)
-                }
+                if (nextMask == fullMask(carrots.size)) return reconstruct(parent, key)
                 queue.add(key)
             }
         }
@@ -253,7 +270,7 @@ data class GameRound(
     val won: Boolean = false,
     val best: Int = 0,
 ) {
-    val goalOpen: Boolean get() = carrotsGot >= level.carrotTotal
+    val carrotsLeft: Int get() = (level.carrotTotal - carrotsGot).coerceAtLeast(0)
 }
 
 object GameRules {
@@ -267,7 +284,7 @@ object GameRules {
         )
     }
 
-    /** Шаг в направлении dir. Стены, ямы и граница блокируют; плиты ведут по цепочке. */
+    /** Шаг в направлении dir. Изгородь, камни, заборы и граница блокируют; морковка собирается. */
     fun move(round: GameRound, dir: GameDir): GameRound {
         if (!round.playing || round.won) return round
         val landed = GameSolver.step(round.level, round.x, round.y, dir) ?: return round
@@ -275,7 +292,7 @@ object GameRules {
         val index = ny * GameLevelGenerator.COLS + nx
         val isFreshCarrot = round.level.cells[index] == GameCell.CARROT && index !in round.collected
         val got = round.carrotsGot + if (isFreshCarrot) 1 else 0
-        val won = round.level.cells[index] == GameCell.GOAL && got >= round.level.carrotTotal
+        val won = got >= round.level.carrotTotal
         return round.copy(
             x = nx,
             y = ny,

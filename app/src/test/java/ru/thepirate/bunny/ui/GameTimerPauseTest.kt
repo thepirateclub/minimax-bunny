@@ -26,8 +26,7 @@ class GameTimerPauseTest {
         R.string.chat_game_rule_move,
         R.string.chat_game_rule_collect,
         R.string.chat_game_rule_block,
-        R.string.chat_game_rule_arrow,
-        R.string.chat_game_rule_target,
+        R.string.chat_game_rule_win,
     )
 
     private fun assertRulesDialog(expectedOpen: Boolean) {

@@ -2,7 +2,6 @@ package ru.thepirate.bunny.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -34,13 +35,10 @@ import ru.thepirate.bunny.R
 private val showcaseTiles = listOf(
     R.drawable.game_hero to R.string.chat_game_place_hero,
     R.drawable.game_carrot to R.string.chat_game_place_carrot,
-    R.drawable.game_bed to R.string.chat_game_place_bed,
     R.drawable.game_stone to R.string.chat_game_place_stone,
     R.drawable.game_fence to R.string.chat_game_place_fence,
-    R.drawable.game_arrow to R.string.chat_game_place_arrow,
-    R.drawable.game_pit to R.string.chat_game_place_pit,
-    R.drawable.game_goal to R.string.chat_game_place_goal_open,
     R.drawable.game_grass to R.string.chat_game_place_hedge,
+    R.drawable.game_dirt to R.string.chat_game_place_path,
 )
 
 /** Сцена проверки графики игры: герой против иконки, тайлы, морковка в клетке и все состояния поля. */
@@ -51,15 +49,15 @@ fun GameAtlasShowcase() {
     TileGrid()
     ShowcaseLabel(stringResource(R.string.icon_check_game_carrot_title))
     CarrotScaleRow()
-    val startRound = remember { previewRound(carrotsWanted = 1) }
-    val openRound = remember { previewOpenRound() }
+    val startRound = remember { previewRound(carrotsWanted = 0) }
+    val midRound = remember { previewRound(carrotsWanted = 3) }
     val wonRound = remember { previewWonRound() }
     ShowcaseLabel(stringResource(R.string.icon_check_game_preview_start))
-    GamePreviewCard(round = startRound, initialRulesOpen = false)
-    ShowcaseLabel(stringResource(R.string.icon_check_game_preview_open))
-    GamePreviewCard(round = openRound, initialRulesOpen = false)
+    GamePreviewCard(round = startRound)
+    ShowcaseLabel(stringResource(R.string.icon_check_game_preview_mid))
+    GamePreviewCard(round = midRound)
     ShowcaseLabel(stringResource(R.string.icon_check_game_preview_won))
-    GamePreviewCard(round = wonRound, initialRulesOpen = false)
+    GamePreviewCard(round = wonRound)
     Spacer(Modifier.height(4.dp))
 }
 
@@ -74,7 +72,7 @@ private fun ShowcaseLabel(text: String) {
     )
 }
 
-/** Иконка приложения и игровой спрайт рядом, на одном фоне и в одном размере. */
+/** Иконка приложения и игровой герой рядом, на одном фоне и в одном размере. */
 @Composable
 private fun HeroCompare() {
     Row(
@@ -143,38 +141,26 @@ private fun HeroCompare() {
         modifier = Modifier.fillMaxWidth().height(72.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFFFAFAF8),
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.game_hero),
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            }
-        }
-        Surface(
-            modifier = Modifier.weight(1f).fillMaxSize(),
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF202020),
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.drawable.game_hero),
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    contentScale = ContentScale.Fit,
-                )
+        listOf(Color(0xFFFAFAF8), Color(0xFF202020)).forEach { background ->
+            Surface(
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                shape = RoundedCornerShape(14.dp),
+                color = background,
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.game_hero),
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
             }
         }
     }
 }
 
-/** Все тайлы атласа на светлом фоне, в сетке по три. */
+/** Все тайлы игры на светлом фоне, в сетке по три. */
 @Composable
 private fun TileGrid() {
     showcaseTiles.chunked(3).forEach { rowItems ->
@@ -215,7 +201,7 @@ private fun TileGrid() {
     }
 }
 
-/** Новая морковка: крупно, на грядке и в реальном размере клетки 44 dp. */
+/** Морковка: крупно и в реальном размере клетки 44 dp на тропинке. */
 @Composable
 private fun CarrotScaleRow() {
     Row(
@@ -253,53 +239,24 @@ private fun CarrotScaleRow() {
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(modifier = Modifier.size(96.dp)) {
-                    Image(
-                        painter = painterResource(R.drawable.game_bed),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                    )
-                    Image(
-                        painter = painterResource(R.drawable.game_carrot),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.icon_check_game_carrot_bed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFFFAFAF8),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(
                 modifier = Modifier.height(140.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(modifier = Modifier.size(44.dp).background(Color(0xFF7DBF4B))) {
+                Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp))) {
                     Image(
-                        painter = painterResource(R.drawable.game_bed),
+                        painter = painterResource(R.drawable.game_dirt),
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
+                        contentScale = ContentScale.Crop,
                     )
                     Image(
                         painter = painterResource(R.drawable.game_carrot),
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = CARROT_SCALE
+                            scaleY = CARROT_SCALE
+                        },
                         contentScale = ContentScale.Fit,
                     )
                 }
@@ -316,7 +273,7 @@ private fun CarrotScaleRow() {
 
 /** Превью реального экрана игры в карточке, как в чате. */
 @Composable
-private fun GamePreviewCard(round: GameRound, initialRulesOpen: Boolean) {
+private fun GamePreviewCard(round: GameRound) {
     BunnyCard(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
@@ -327,7 +284,6 @@ private fun GamePreviewCard(round: GameRound, initialRulesOpen: Boolean) {
             onClose = {},
             onAgain = {},
             modifier = Modifier.fillMaxWidth(),
-            initialRulesOpen = initialRulesOpen,
             swipeEnabled = false,
         )
     }
@@ -349,12 +305,6 @@ private fun previewRound(carrotsWanted: Int): GameRound {
     val level = previewLevel()
     val start = GameRound(level = level, x = level.startX, y = level.startY)
     return playUntil(start) { it.carrotsGot >= carrotsWanted }.copy(elapsedSec = 9)
-}
-
-private fun previewOpenRound(): GameRound {
-    val level = previewLevel()
-    val start = GameRound(level = level, x = level.startX, y = level.startY)
-    return playUntil(start) { it.goalOpen && !it.won }.copy(elapsedSec = 21)
 }
 
 private fun previewWonRound(): GameRound {
