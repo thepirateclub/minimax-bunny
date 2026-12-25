@@ -53,7 +53,7 @@ internal fun OutcomeCard(
     val icon = outcomeIcon(outcome)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BunnyRadius.Card),
         color = palette.container,
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -66,9 +66,9 @@ internal fun OutcomeCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = icon,
+                        imageVector = ChatIcons.monoOf(icon),
                         contentDescription = null,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(BunnyIconSize.Small),
                         tint = palette.content,
                     )
                 }

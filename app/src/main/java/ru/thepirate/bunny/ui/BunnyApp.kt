@@ -300,14 +300,14 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         navigationIcon = {
                             if (isTopLevel) {
                                 IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(
+                                    BunnyIcon(
                                         imageVector = ChatIcons.Menu,
                                         contentDescription = stringResource(R.string.nav_menu_open),
                                     )
                                 }
                             } else {
                                 IconButton(onClick = { navController.navigateUp() }) {
-                                    Icon(
+                                    BunnyIcon(
                                         imageVector = ChatIcons.Back,
                                         contentDescription = stringResource(R.string.nav_back),
                                     )
@@ -317,13 +317,13 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         actions = {
                             if (currentRoute == Routes.PROJECTS) {
                                 IconButton(onClick = { projectsSearchOpen = !projectsSearchOpen }) {
-                                    Icon(
+                                    BunnyIcon(
                                         imageVector = ChatIcons.Search,
                                         contentDescription = stringResource(R.string.projects_search_title),
                                     )
                                 }
                                 IconButton(onClick = { projectsAddVisible = true }) {
-                                    Icon(
+                                    BunnyIcon(
                                         imageVector = ChatIcons.Add,
                                         contentDescription = stringResource(R.string.projects_add_title),
                                     )

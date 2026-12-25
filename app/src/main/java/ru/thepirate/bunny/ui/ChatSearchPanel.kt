@@ -47,19 +47,19 @@ internal fun ChatSearchPanel(
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.chats_search_placeholder)) },
             leadingIcon = {
-                Icon(
+                BunnyIcon(
                     imageVector = ChatIcons.Search,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(BunnyIconSize.Medium),
                 )
             },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
+                        BunnyIcon(
                             imageVector = ChatIcons.Close,
                             contentDescription = stringResource(R.string.chats_search_clear),
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(BunnyIconSize.Small),
                         )
                     }
                 }
@@ -155,9 +155,9 @@ private fun ChatFilterChip(
         ) {
             if (selected) {
                 Icon(
-                    imageVector = ChatIcons.Check,
+                    imageVector = ChatIcons.CheckMono,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(BunnyIconSize.Small),
                     tint = foreground,
                 )
                 Spacer(Modifier.size(4.dp))

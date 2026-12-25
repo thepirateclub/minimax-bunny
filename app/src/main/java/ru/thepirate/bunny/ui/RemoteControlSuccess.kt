@@ -151,11 +151,10 @@ private fun SuccessCheckBadge() {
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        BunnyIcon(
             imageVector = ChatIcons.Check,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(BunnyIconSize.Medium),
         )
     }
 }

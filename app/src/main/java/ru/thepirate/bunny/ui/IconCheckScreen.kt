@@ -35,67 +35,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatMessage
 import ru.thepirate.bunny.data.ChatToolCall
 import ru.thepirate.bunny.data.MessageOutcome
-
-private data class IconEntry(
-    @param:StringRes val nameRes: Int,
-    val icon: UiIcon,
-) {
-    constructor(nameRes: Int, icon: ImageVector) : this(nameRes, UiIcon.Vector(icon))
-}
-
-private val menuIcons = listOf(
-    IconEntry(R.string.icon_name_carrot, UiIcon.Picture(R.drawable.game_carrot)),
-    IconEntry(R.string.icon_name_chats, ChatIcons.Chats),
-    IconEntry(R.string.icon_name_projects, ChatIcons.Projects),
-    IconEntry(R.string.icon_name_history, ChatIcons.History),
-    IconEntry(R.string.icon_name_tasks, ChatIcons.Tasks),
-    IconEntry(R.string.icon_name_settings, ChatIcons.Settings),
-    IconEntry(R.string.icon_name_grid, ChatIcons.Grid),
-    IconEntry(R.string.icon_name_menu, ChatIcons.Menu),
-    IconEntry(R.string.icon_name_back, ChatIcons.Back),
-    IconEntry(R.string.icon_name_chevron, ChatIcons.ChevronRight),
-    IconEntry(R.string.icon_name_chevron_down, ChatIcons.ChevronDown),
-    IconEntry(R.string.icon_name_tune, ChatIcons.Tune),
-    IconEntry(R.string.icon_name_calendar, ChatIcons.Calendar),
-    IconEntry(R.string.icon_name_link, ChatIcons.Link),
-)
-
-private val actionIcons = listOf(
-    IconEntry(R.string.icon_name_add, ChatIcons.Add),
-    IconEntry(R.string.icon_name_send, ChatIcons.ArrowUp),
-    IconEntry(R.string.icon_name_stop, ChatIcons.Stop),
-    IconEntry(R.string.icon_name_close, ChatIcons.Close),
-    IconEntry(R.string.icon_name_search, ChatIcons.Search),
-    IconEntry(R.string.icon_name_copy, ChatIcons.Copy),
-    IconEntry(R.string.icon_name_refresh, ChatIcons.Refresh),
-    IconEntry(R.string.icon_name_check, ChatIcons.Check),
-    IconEntry(R.string.icon_name_play, ChatIcons.Play),
-    IconEntry(R.string.icon_name_alert, ChatIcons.Alert),
-    IconEntry(R.string.icon_name_inbox, ChatIcons.Inbox),
-    IconEntry(R.string.icon_name_monitor, ChatIcons.Monitor),
-    IconEntry(R.string.icon_name_open_link, ChatIcons.OpenLink),
-    IconEntry(R.string.icon_name_file, ChatIcons.File),
-    IconEntry(R.string.icon_name_image, ChatIcons.Image),
-    IconEntry(R.string.icon_name_lock, ChatIcons.Lock),
-    IconEntry(R.string.icon_name_help, ChatIcons.Help),
-)
-
-private val activityIcons = listOf(
-    IconEntry(R.string.icon_name_tool, ChatIcons.Tool),
-    IconEntry(R.string.icon_name_edit, ChatIcons.Edit),
-    IconEntry(R.string.icon_name_agent, ChatIcons.Agent),
-    IconEntry(R.string.icon_name_skill, ChatIcons.Skill),
-    IconEntry(R.string.icon_name_globe, ChatIcons.Globe),
-    IconEntry(R.string.icon_name_sparkle, ChatIcons.Sparkle),
-    IconEntry(R.string.icon_name_view, ChatIcons.View),
-    IconEntry(R.string.icon_name_terminal, ChatIcons.Terminal),
-)
 
 private val sampleSizes = listOf(16, 20, 24, 32, 48)
 
@@ -119,12 +65,7 @@ fun IconCheckScreen() {
         )
         SectionTitle(stringResource(R.string.icon_check_section_carrot))
         CarrotShowcase()
-        SectionTitle(stringResource(R.string.icon_check_section_menu))
-        IconGrid(menuIcons, 24.dp)
-        SectionTitle(stringResource(R.string.icon_check_section_actions))
-        IconGrid(actionIcons, 20.dp)
-        SectionTitle(stringResource(R.string.icon_check_section_activity))
-        IconGrid(activityIcons, 16.dp)
+        IconAtlasSection()
         SectionTitle(stringResource(R.string.icon_check_section_sizes))
         SizeShowcase()
         SectionTitle(stringResource(R.string.icon_check_section_game))
@@ -187,54 +128,6 @@ private fun RowScope.CarrotSample(label: String, size: Dp, background: Color, bo
 }
 
 @Composable
-private fun IconGrid(items: List<IconEntry>, iconSize: Dp) {
-    items.chunked(4).forEach { rowItems ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rowItems.forEach { entry ->
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            UiIconImage(
-                                icon = entry.icon,
-                                modifier = Modifier.size(iconSize),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(entry.nameRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-        }
-    }
-}
-
-@Composable
 private fun SizeShowcase() {
     BunnyCard(
         modifier = Modifier.fillMaxWidth(),
@@ -246,11 +139,15 @@ private fun SizeShowcase() {
         SizeRow(stringResource(R.string.icon_name_send), UiIcon.Vector(ChatIcons.ArrowUp))
         SizeRow(stringResource(R.string.icon_name_stop), UiIcon.Vector(ChatIcons.Stop))
         SizeRow(stringResource(R.string.icon_name_alert), UiIcon.Vector(ChatIcons.Alert))
+        SizeRow(stringResource(R.string.icon_name_search), UiIcon.Vector(ChatIcons.Search))
+        SizeRow(stringResource(R.string.icon_name_file), UiIcon.Vector(ChatIcons.File))
+        SizeRow(stringResource(R.string.icon_name_image), UiIcon.Vector(ChatIcons.Image))
+        SizeRow(stringResource(R.string.icon_name_check), UiIcon.Vector(ChatIcons.Check))
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BackgroundSample(stringResource(R.string.icon_check_bg_surface), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface)
-            BackgroundSample(stringResource(R.string.icon_check_bg_variant), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface)
-            BackgroundSample(stringResource(R.string.icon_check_bg_primary), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+            BackgroundSample(stringResource(R.string.icon_check_bg_surface), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, mono = false)
+            BackgroundSample(stringResource(R.string.icon_check_bg_variant), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, mono = false)
+            BackgroundSample(stringResource(R.string.icon_check_bg_primary), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, mono = true)
         }
     }
 }
@@ -265,9 +162,11 @@ private fun SizeRow(name: String, icon: UiIcon) {
     ) {
         Text(
             text = name,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(56.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(116.dp),
         )
         Row(
             modifier = Modifier.weight(1f),
@@ -278,7 +177,6 @@ private fun SizeRow(name: String, icon: UiIcon) {
                 UiIconImage(
                     icon = icon,
                     modifier = Modifier.size(s.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -286,7 +184,7 @@ private fun SizeRow(name: String, icon: UiIcon) {
 }
 
 @Composable
-private fun RowScope.BackgroundSample(label: String, background: Color, contentColor: Color) {
+private fun RowScope.BackgroundSample(label: String, background: Color, contentColor: Color, mono: Boolean) {
     Column(
         modifier = Modifier.weight(1f),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -295,7 +193,7 @@ private fun RowScope.BackgroundSample(label: String, background: Color, contentC
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(BunnyRadius.Chip),
             color = background,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
@@ -304,9 +202,15 @@ private fun RowScope.BackgroundSample(label: String, background: Color, contentC
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(ChatIcons.Menu, null, Modifier.size(18.dp), tint = contentColor)
-                Spacer(Modifier.width(8.dp))
-                Icon(ChatIcons.Back, null, Modifier.size(18.dp), tint = contentColor)
+                if (mono) {
+                    Icon(ChatIcons.MenuMono, null, Modifier.size(BunnyIconSize.Medium), tint = contentColor)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(ChatIcons.BackMono, null, Modifier.size(BunnyIconSize.Medium), tint = contentColor)
+                } else {
+                    BunnyIcon(imageVector = ChatIcons.Menu, modifier = Modifier.size(BunnyIconSize.Medium))
+                    Spacer(Modifier.width(8.dp))
+                    BunnyIcon(imageVector = ChatIcons.Back, modifier = Modifier.size(BunnyIconSize.Medium))
+                }
             }
         }
         Spacer(Modifier.height(3.dp))

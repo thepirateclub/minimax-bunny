@@ -56,7 +56,7 @@ fun ActivityLine(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (failed) ChatIcons.Alert else step.kind.icon,
+                imageVector = if (failed) ChatIcons.AlertMono else step.kind.icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = tint,
@@ -71,9 +71,9 @@ fun ActivityLine(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = if (expanded) ChatIcons.ChevronDown else ChatIcons.ChevronRight,
+                imageVector = if (expanded) ChatIcons.ChevronDownMono else ChatIcons.ChevronRightMono,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(BunnyIconSize.Small),
                 tint = tint,
             )
         }

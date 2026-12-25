@@ -172,7 +172,7 @@ fun PcStatusCard(
     val action = if (onAction != null) pcStatusAction(status) else PcStatusAction.None
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BunnyRadius.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, cardBorder(ui.tone)),
     ) {
@@ -181,9 +181,9 @@ fun PcStatusCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconBadge(
-                icon = ChatIcons.Monitor,
-                size = 34.dp,
-                iconSize = 17.dp,
+                icon = ChatIcons.MonitorMono,
+                size = BunnyBadgeSize.Medium,
+                iconSize = BunnyIconSize.Medium,
                 background = badgeBackground(ui.tone),
                 tint = badgeTint(ui.tone),
             )

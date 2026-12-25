@@ -111,7 +111,7 @@ internal fun GameHeader(round: GameRound, onClose: () -> Unit, modifier: Modifie
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ChatIcons.Close,
+                imageVector = ChatIcons.CloseMono,
                 contentDescription = stringResource(R.string.chat_game_close),
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,7 +222,7 @@ internal fun GameGoalPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = ChatIcons.Help,
+                        imageVector = ChatIcons.HelpMono,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                         tint = if (open) GoalOpenText else GoalLink,
@@ -250,7 +250,7 @@ private fun StepBadge(number: Int, done: Boolean, active: Boolean) {
     ) {
         if (done) {
             Icon(
-                imageVector = ChatIcons.Check,
+                imageVector = ChatIcons.CheckMono,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
                 tint = content,
@@ -278,7 +278,7 @@ private fun GoalStatusPill(open: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = if (open) ChatIcons.Check else ChatIcons.Lock,
+            imageVector = if (open) ChatIcons.CheckMono else ChatIcons.LockMono,
             contentDescription = null,
             modifier = Modifier.size(11.dp),
             tint = content,
@@ -306,7 +306,7 @@ internal fun GameRulesDialog(onDismiss: () -> Unit) {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = ChatIcons.Help,
+                    imageVector = ChatIcons.HelpMono,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = GoalLink,
@@ -386,17 +386,15 @@ internal fun GameWonPanel(
                 modifier = Modifier.size(78.dp),
                 contentScale = ContentScale.Fit,
             )
-            Icon(
+            BunnyIcon(
                 imageVector = ChatIcons.Sparkle,
                 contentDescription = null,
                 modifier = Modifier.align(Alignment.TopStart).size(18.dp),
-                tint = Color(0xFFF2A51A),
             )
-            Icon(
+            BunnyIcon(
                 imageVector = ChatIcons.Sparkle,
                 contentDescription = null,
                 modifier = Modifier.align(Alignment.BottomEnd).size(16.dp),
-                tint = Color(0xFFF2A51A),
             )
         }
         Spacer(Modifier.height(4.dp))

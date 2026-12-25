@@ -202,7 +202,7 @@ private fun SelectedModelBlock(
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon = ChatIcons.Sparkle, size = 40.dp, iconSize = 20.dp)
+            IconBadge(icon = ChatIcons.Sparkle)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -312,11 +312,10 @@ private fun ModelListRow(
             }
             if (selected) {
                 Spacer(Modifier.width(8.dp))
-                Icon(
+                BunnyIcon(
                     imageVector = ChatIcons.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(BunnyIconSize.Medium),
                 )
             }
         }

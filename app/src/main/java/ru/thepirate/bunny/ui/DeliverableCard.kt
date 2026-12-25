@@ -76,7 +76,7 @@ internal fun DeliverableCard(item: DeliverableItem, modifier: Modifier = Modifie
     val icon = deliverableIcon(item.type)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BunnyRadius.Card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -89,11 +89,10 @@ internal fun DeliverableCard(item: DeliverableItem, modifier: Modifier = Modifie
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
+                    BunnyIcon(
                         imageVector = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(BunnyIconSize.Medium),
                     )
                 }
                 Spacer(Modifier.width(10.dp))
