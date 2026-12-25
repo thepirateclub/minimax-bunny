@@ -193,6 +193,8 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_language_english_desc">English</string>
     <string name="settings_language_russian_desc">Russian</string>
+    <string name="settings_festive_title">New Year decorations</string>
+    <string name="settings_festive_desc">Garland and snow in chat</string>
     <string name="settings_model_mode_subtitle">How Bunny picks a model</string>
     <string name="settings_schedule_task_subtitle">Scheduled tasks</string>
     <string name="workbench_empty_title">No tasks in history yet</string>

@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.FestiveSettingsController
 import ru.thepirate.bunny.data.LanguageSettingsController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.PcStatus
@@ -114,6 +116,7 @@ fun SettingsScreen(
 
     val languageController = LanguageSettingsController.get(LocalContext.current)
     val currentLanguage = languageController.language
+    val festiveController = FestiveSettingsController.get(LocalContext.current)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -137,6 +140,14 @@ fun SettingsScreen(
         }
         SectionTitle(stringResource(R.string.settings_section_interface))
         BunnyCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(vertical = 4.dp)) {
+            FestiveRow(
+                checked = festiveController.enabled,
+                onCheckedChange = { festiveController.select(it) },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 66.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
             LanguageRow(
                 titleRes = R.string.settings_language,
                 current = currentLanguage,
@@ -196,6 +207,45 @@ private fun SettingsRow(item: SettingsItem, onClick: () -> Unit) {
     }
 }
 
+
+@Composable
+private fun FestiveRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(onClick = { onCheckedChange(!checked) })
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(
+            icon = ChatIcons.Sparkle,
+            size = 40.dp,
+            iconSize = 20.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_festive_title),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.settings_festive_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
 
 @Composable
 private fun LanguageRow(

@@ -201,6 +201,8 @@
     <string name="settings_language_russian">Русский</string>
     <string name="settings_language_english_desc">Английский</string>
     <string name="settings_language_russian_desc">Русский</string>
+    <string name="settings_festive_title">Новогодние украшения</string>
+    <string name="settings_festive_desc">Гирлянда и снег в чате</string>
     <string name="settings_section_language">Интерфейс</string>
     <string name="settings_model_mode_subtitle">Как Bunny выбирает модель</string>
     <string name="settings_schedule_task_subtitle">Задачи по расписанию</string>

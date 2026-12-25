@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
+import ru.thepirate.bunny.data.FestiveSettingsController
 import ru.thepirate.bunny.data.GeneratedTask
 import ru.thepirate.bunny.data.RcSessionsUiState
 import ru.thepirate.bunny.data.TaskStatusKind
@@ -64,6 +66,7 @@ fun WorkbenchTaskScreen(
         onNewChat = null,
         onSessionExpired = onSessionExpired,
         onChatLinkClick = onOpenChatLink,
+        festive = FestiveSettingsController.get(LocalContext.current).enabled,
         banner = {
             if (task != null) {
                 WorkbenchTaskBanner(task = task, nowMs = nowMs, onOpenTask = onOpenTask)
