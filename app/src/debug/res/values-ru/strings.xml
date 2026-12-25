@@ -21,7 +21,7 @@
     <string name="icon_check_section_game">Графика игры · сверка с иконкой и поле</string>
     <string name="icon_check_game_icon_title">Иконка приложения</string>
     <string name="icon_check_game_hero_title">Игровой герой</string>
-    <string name="icon_check_game_hero_note">Герой - тот же персонаж, что на иконке приложения: синий осьминог, белый скафандр, заячьи ушки.</string>
+    <string name="icon_check_game_hero_note">Герой - тот же персонаж, что на иконке приложения: синий осьминог, металлический шлем с наушниками, розовые заячьи ушки.</string>
     <string name="icon_check_game_tiles_title">Тайлы игры</string>
     <string name="icon_check_game_carrot_title">Морковка: размер в клетке</string>
     <string name="icon_check_game_carrot_big">Морковка</string>
