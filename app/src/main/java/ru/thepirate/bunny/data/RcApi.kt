@@ -242,6 +242,27 @@ open class RcApi internal constructor(private val http: RcJsonHttp) : RcModelsGa
         return parseMessagePage(body)
     }
 
+    /** Байты файла с компьютера: GET /remote-control/file/content. */
+    open suspend fun readFileContent(
+        accessToken: String,
+        deviceId: String,
+        bindingId: Long,
+        path: String,
+        maxBytes: Long,
+    ): ByteArray? {
+        val ref = rcFileRef(path) ?: return null
+        val query = "workspace=" + Uri.encode(ref.workspace) +
+            "&path=" + Uri.encode(ref.name) + "&client=desktop"
+        val body = requestJson(
+            accessToken,
+            "GET",
+            "$BASE_PATH/file/content?$query",
+            null,
+            bindingHeaders(deviceId, bindingId),
+        )
+        return parseRcFileContent(body, maxBytes)
+    }
+
     /** Каталог моделей привязанного ПК: GET /remote-control/models (включая кастомные). */
     override suspend fun listModels(
         accessToken: String,

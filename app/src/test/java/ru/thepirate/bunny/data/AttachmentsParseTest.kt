@@ -75,6 +75,58 @@ class AttachmentsParseTest {
     }
 
     @Test
+    fun attachmentOnTheComputerKeepsItsPathWithoutAddress() {
+        val item = JSONObject(
+            """
+            {"attachments":[{"meta":{"size_bytes":31767,"attachment_type":"image","file_name":"image-1.png",
+            "mime_type":"image/png"},"local":{"asset_id":"asset_1",
+            "file_path":"C:\\Users\\me\\.minimax\\v2\\assets\\2026\\12\\25\\image-1.png"},"cloud":{}}]}
+            """.trimIndent(),
+        )
+
+        val attachment = parseMessageAttachments(item, "m6").single()
+
+        assertEquals("image-1.png", attachment.name)
+        assertNull(attachment.url)
+        assertFalse(attachment.isAvailable)
+        assertTrue(attachment.hasLocalFile)
+        assertEquals("C:\\Users\\me\\.minimax\\v2\\assets\\2026\\12\\25\\image-1.png", attachment.localPath)
+        assertTrue(attachment.isImage)
+    }
+
+    @Test
+    fun namesAndLinksAreNotTreatedAsComputerPaths() {
+        val item = JSONObject(
+            """
+            {"attachments":[{"file":{"file_name":"a.png","file_path":"a.png"}},
+            {"attachment":"https://cdn.hailuoai.com/b.png","file_path":"/mavis/api/file/preview?x=1"}]}
+            """.trimIndent(),
+        )
+
+        val attachments = parseMessageAttachments(item, "m7")
+
+        assertEquals(2, attachments.size)
+        attachments.forEach {
+            assertFalse(it.hasLocalFile)
+            assertNull(it.localPath)
+        }
+    }
+
+    @Test
+    fun onlyRealPathsAreAccepted() {
+        assertTrue(isLocalFilePath("C:\\Users\\me\\a.png"))
+        assertTrue(isLocalFilePath("c:/Users/me/a.png"))
+        assertTrue(isLocalFilePath("\\\\server\\share\\a.png"))
+        assertTrue(isLocalFilePath("/home/me/a.png"))
+        assertFalse(isLocalFilePath("a.png"))
+        assertFalse(isLocalFilePath("assets/a.png"))
+        assertFalse(isLocalFilePath("https://cdn.hailuoai.com/a.png"))
+        assertFalse(isLocalFilePath("data:image/png;base64,AAAA"))
+        assertFalse(isLocalFilePath("C:\\Users\\me\\a\n.png"))
+        assertFalse(isLocalFilePath(null))
+    }
+
+    @Test
     fun imageIsDetectedByTypeMimeAndExtension() {
         assertTrue(isImageAttachment(1L, null, "application/octet-stream", "blob"))
         assertTrue(isImageAttachment(null, "image", "application/octet-stream", "blob"))

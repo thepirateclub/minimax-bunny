@@ -43,7 +43,8 @@ internal fun AttachmentViewerDialog(
     attachment: ChatAttachment,
     onDismiss: () -> Unit,
 ) {
-    val state = rememberAttachmentImage(attachment.url, maxDimension = VIEWER_MAX_DIMENSION)
+    val source = LocalAttachmentSource.current
+    val state = rememberAttachmentImage(attachment, source, maxDimension = VIEWER_MAX_DIMENSION)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
