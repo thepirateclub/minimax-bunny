@@ -1,5 +1,6 @@
 package ru.thepirate.bunny.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -22,9 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,9 +76,43 @@ private fun ShowcaseLabel(text: String) {
     )
 }
 
+/** Размер клетки сравнения: иконка и герой рисуются в одинаковых квадратах. */
+private val compareBox = 108.dp
+
+/**
+ * Доля высоты видимого персонажа в картинке, измеренная по прозрачности.
+ * Нужна, чтобы персонаж иконки и герой стояли рядом одного размера: в переднем плане
+ * иконки персонаж занимает только часть кадра, а герой заполняет клетку.
+ */
+@Composable
+private fun rememberCharacterHeightFraction(resId: Int): Float {
+    val context = LocalContext.current
+    return remember(resId) {
+        val bitmap = BitmapFactory.decodeResource(context.resources, resId) ?: return@remember 1f
+        val width = bitmap.width
+        val height = bitmap.height
+        val row = IntArray(width)
+        var top = height
+        var bottom = -1
+        for (y in 0 until height) {
+            bitmap.getPixels(row, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                if ((row[x] ushr 24) > 0) {
+                    if (y < top) top = y
+                    if (y > bottom) bottom = y
+                    break
+                }
+            }
+        }
+        if (bottom >= top) (bottom - top + 1).toFloat() / height else 1f
+    }
+}
+
 /** Иконка приложения и игровой герой рядом, на одном фоне и в одном размере. */
 @Composable
 private fun HeroCompare() {
+    val heroFraction = rememberCharacterHeightFraction(R.drawable.game_hero)
+    val iconFraction = rememberCharacterHeightFraction(R.mipmap.ic_launcher_foreground)
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -89,12 +127,14 @@ private fun HeroCompare() {
                 modifier = Modifier.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.game_icon_ref),
-                    contentDescription = null,
-                    modifier = Modifier.size(108.dp),
-                    contentScale = ContentScale.Fit,
-                )
+                Box(modifier = Modifier.size(compareBox).clipToBounds(), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.mipmap.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.requiredSize(compareBox * heroFraction / iconFraction),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.icon_check_game_icon_title),
@@ -113,7 +153,7 @@ private fun HeroCompare() {
                 modifier = Modifier.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(modifier = Modifier.size(108.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(compareBox), contentAlignment = Alignment.Center) {
                     Image(
                         painter = painterResource(R.drawable.game_hero),
                         contentDescription = stringResource(R.string.chat_game_place_hero),
