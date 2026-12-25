@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 enum class ModelTarget { ASSISTANT, TASK }
@@ -20,7 +21,6 @@ data class ModelSettingsUiState(
     val loaded: Boolean = false,
     val models: List<CloudModel> = emptyList(),
     val error: UiError? = null,
-    val pcError: UiError? = null,
     val selecting: Boolean = false,
     val selectError: UiError? = null,
     val assistant: CloudModel? = null,
@@ -53,21 +53,21 @@ private class PrefsModelSettingsStore(private val prefs: SharedPreferences) : Mo
 }
 
 /**
- * Выбор моделей Bunny из облачного config аккаунта и каталога моделей ПК.
- * При активном главном диалоге ПК выбор применяется к его сессии на ПК.
+ * Выбор моделей Bunny из каталога моделей привязанного ПК.
+ * Другого источника списка нет: только GET /remote-control/models через шлюз.
+ * Выбор assistant применяется к главному диалогу ПК через PUT /remote-control/models/select;
+ * если применить модель нельзя, выбор не меняется и показывается честная ошибка.
  */
 class ModelSettingsController internal constructor(
     private val host: ModelSettingsHost,
     private val store: ModelSettingsStore,
     private val scope: CoroutineScope,
-    private val cloudSource: suspend (String) -> List<CloudModel>,
     private val rcModels: RcModelsGateway,
     private val deviceId: () -> String,
 ) {
     internal constructor(
         context: Context,
         owner: BunnyController,
-        api: CloudApi = CloudApi(),
         rcApi: RcApi = RcApi(),
     ) : this(
         host = owner.toModelSettingsHost(),
@@ -76,10 +76,6 @@ class ModelSettingsController internal constructor(
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         ),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        cloudSource = { token ->
-            val models = api.listModels(token)
-            models
-        },
         rcModels = rcApi,
         deviceId = { RcIdentity.deviceId(context.applicationContext) },
     )
@@ -113,56 +109,51 @@ class ModelSettingsController internal constructor(
     fun load() {
         if (host.authState !is AuthUiState.LoggedIn) return
         loadJob?.cancel()
-        state = state.copy(loading = true, error = null, pcError = null, selectError = null)
+        state = state.copy(loading = true, error = null, selectError = null)
         loadJob = scope.launch {
             try {
                 val pcMainId = host.pairedPcMainDialogId
-                val result = host.authorized { token -> loadCatalogs(token, pcMainId) }
-                val pcAvailable = result.pcLoaded
-                val assistant = resolveAssistantSelection(
-                    state.assistant,
-                    result.models,
-                    pcMainActive = pcMainId != null,
-                    pcAvailable = pcAvailable,
-                )
-                val task = resolveTaskSelection(
-                    state.task,
-                    result.models,
-                    fallback = assistant,
-                    pcAvailable = pcAvailable,
-                )
+                val models = host.authorized { token -> loadPcModels(token, pcMainId) }
+                val assistant = resolveAssistantSelection(state.assistant, models, pcAvailable = true)
+                val task = resolveTaskSelection(state.task, models, pcAvailable = true)
                 saveIfChanged(KEY_ASSISTANT, state.assistant, assistant)
                 saveIfChanged(KEY_TASK, state.task, task)
                 state = ModelSettingsUiState(
                     loading = false,
                     loaded = true,
-                    models = result.models,
+                    models = models,
                     error = null,
-                    pcError = result.pcError?.let { host.mapError(it) },
                     assistant = assistant,
                     task = task,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = state.copy(loading = false, error = host.mapError(e), pcError = null)
+                state = state.copy(
+                    loading = false,
+                    loaded = false,
+                    models = emptyList(),
+                    error = host.mapError(e),
+                )
             }
         }
     }
 
     fun select(target: ModelTarget, model: CloudModel) {
         if (state.selecting) return
-        when (val plan = planModelSelection(target, model, host.pairedPcMainDialogId)) {
-            ModelSelectionPlan.Local -> {
-                applySelection(target, model)
-                state = state.copy(selectError = null)
+        when (target) {
+            ModelTarget.TASK -> {
+                state = state.copy(selectError = UiError.PcTaskModelUnavailable)
             }
 
-            ModelSelectionPlan.PcChatUnavailable -> {
-                state = state.copy(selectError = UiError.PcModelUnavailable)
+            ModelTarget.ASSISTANT -> {
+                val sessionId = host.pairedPcMainDialogId
+                if (sessionId.isNullOrBlank()) {
+                    state = state.copy(selectError = UiError.PcModelUnavailable)
+                } else {
+                    applyOnPc(target, sessionId, model)
+                }
             }
-
-            is ModelSelectionPlan.PcSession -> applyOnPc(target, plan.sessionId, model)
         }
     }
 
@@ -171,39 +162,11 @@ class ModelSettingsController internal constructor(
         ModelTarget.TASK -> state.task
     }
 
-    /** Модель аккаунта для явной отправки из облачного чата, когда выбрана модель ПК. */
-    fun accountFallbackModel(): CloudModel? = accountSelection(state.models)
-        ?: state.models.firstOrNull { it.origin == ModelOrigin.ACCOUNT }
-
-    /** Явная отправка из облачного чата: при активном ПК выбор асинхронный, поэтому отказ. */
-    fun selectForCloudSend(model: CloudModel): UiError? {
-        val error = UiError.ChatModelUnavailable
-        if (host.pairedPcMainDialogId != null || state.selecting || model.origin != ModelOrigin.ACCOUNT) {
-            state = state.copy(selectError = error)
-            return error
-        }
-        applySelection(ModelTarget.ASSISTANT, model)
-        state = state.copy(selectError = null)
-        return null
-    }
-
-    private suspend fun loadCatalogs(token: String, pcMainId: String?): ModelCatalogResult {
-        val account = cloudSource(token)
-        val pc = try {
-            loadPcModels(token, pcMainId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return ModelCatalogResult(account, pcLoaded = false, pcError = e)
-        }
-        return ModelCatalogResult(mergeModelLists(account, pc), pcLoaded = true)
-    }
-
     private suspend fun loadPcModels(token: String, sessionId: String?): List<CloudModel> {
         val consumerDevice = deviceId()
         val foundBindings = rcModels.listConsumerBindings(token, consumerDevice, RcController.CONSUMER_TYPE)
         val selectedBinding = foundBindings.firstOrNull { it.online == true } ?: foundBindings.firstOrNull()
-            ?: return emptyList()
+            ?: throw NotBoundException()
         return rcModels.listModels(token, consumerDevice, selectedBinding.bindingId, sessionId)
     }
 
@@ -213,8 +176,8 @@ class ModelSettingsController internal constructor(
         selectJob = scope.launch {
             try {
                 host.authorized { token -> selectPcModel(token, sessionId, model) }
-                applySelection(target, model)
                 state = state.copy(selecting = false, selectError = null)
+                applySelection(target, model)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -258,32 +221,33 @@ class ModelSettingsController internal constructor(
         put("provider_id", model.providerId)
         put("model_id", model.modelId)
         put("display_name", model.displayName)
-        model.variant?.takeIf { it.isNotBlank() }?.let { put("variant", it) }
+        model.variant?.let { put("variant", it) }
         model.providerName?.takeIf { it.isNotBlank() }?.let { put("provider_name", it) }
-        if (model.origin == ModelOrigin.PC) put("origin", "pc")
+        if (model.supportedVariants.isNotEmpty()) {
+            put("supported_variants", JSONArray(model.supportedVariants))
+        }
+        if (!model.thinkingMode.isNullOrBlank()) {
+            put("thinking_config", JSONObject().apply {
+                put("mode", model.thinkingMode)
+                model.thinkingDefault?.takeIf { it.isNotBlank() }?.let { put("default_value", it) }
+            })
+        }
+        if (model.effortOptions.isNotEmpty()) {
+            put("effort_options", JSONArray(model.effortOptions))
+        }
+        model.defaultEffort?.takeIf { it.isNotBlank() }?.let { put("default_effort", it) }
+        model.thinkingEffort?.takeIf { it.isNotBlank() }?.let { effort ->
+            put("thinking", JSONObject().put("effort", effort))
+        }
+        put("origin", "pc")
     }.toString()
 
     private fun decode(raw: String?): CloudModel? {
         if (raw.isNullOrBlank()) return null
         return try {
             val json = JSONObject(raw)
-            val providerId = json.str("provider_id")?.trim().orEmpty()
-            val modelId = json.str("model_id")?.trim().orEmpty()
-            if (providerId.isEmpty() || modelId.isEmpty()) return null
-            val origin = if (json.str("origin") == "pc" || providerId.startsWith("custom_provider:")) {
-                ModelOrigin.PC
-            } else {
-                ModelOrigin.ACCOUNT
-            }
-            CloudModel(
-                providerId = providerId,
-                modelId = modelId,
-                displayName = json.str("display_name")?.trim().orEmpty().ifEmpty { modelId },
-                selected = false,
-                variant = json.str("variant")?.trim()?.takeIf { it.isNotEmpty() },
-                origin = origin,
-                providerName = json.str("provider_name")?.trim()?.takeIf { it.isNotEmpty() },
-            )
+            if (json.str("origin") != "pc") return null
+            parsePcModelList(JSONObject().put("models", JSONArray().put(json))).firstOrNull()
         } catch (e: Exception) {
             null
         }

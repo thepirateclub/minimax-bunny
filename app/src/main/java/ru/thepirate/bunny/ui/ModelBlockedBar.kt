@@ -19,17 +19,15 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.ChatUiController
 import ru.thepirate.bunny.data.ConversationState
 
-/** Честная подсказка, когда для облачного чата выбрана модель ПК. */
+/** Честная подсказка, когда для облачного чата выбрана модель ПК: подмены модели аккаунта нет. */
 @Composable
 fun ModelBlockedBar(
-    chat: ChatUiController,
     key: String,
-    sessionId: String?,
     state: ConversationState,
     onOpenModels: (() -> Unit)?,
+    chat: ChatUiController,
 ) {
     val blocked = state.blockedModel ?: return
-    val fallback = state.blockedFallback
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -39,34 +37,22 @@ fun ModelBlockedBar(
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
-                text = stringResource(R.string.chat_model_pc_unavailable, humanModelName(blocked)),
+                text = stringResource(R.string.chat_model_pc_unavailable, modelDisplayName(blocked)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            if (fallback != null || onOpenModels != null) {
+            if (onOpenModels != null) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (fallback != null) {
-                        BunnyButton(
-                            text = stringResource(
-                                R.string.chat_send_with_account_model,
-                                humanModelName(fallback),
-                            ),
-                            onClick = { chat.sendWithAccountModel(key, sessionId) },
-                            compact = true,
-                        )
-                    }
-                    if (onOpenModels != null) {
-                        BunnyButton(
-                            text = stringResource(R.string.chat_change_model),
-                            onClick = {
-                                chat.dismissBlockedModel(key)
-                                onOpenModels()
-                            },
-                            primary = false,
-                            compact = true,
-                        )
-                    }
+                    BunnyButton(
+                        text = stringResource(R.string.chat_change_model),
+                        onClick = {
+                            chat.dismissBlockedModel(key)
+                            onOpenModels()
+                        },
+                        primary = false,
+                        compact = true,
+                    )
                 }
             }
         }

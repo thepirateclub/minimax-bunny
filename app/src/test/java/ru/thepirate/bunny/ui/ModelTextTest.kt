@@ -1,45 +1,32 @@
 package ru.thepirate.bunny.ui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import ru.thepirate.bunny.data.CloudModel
-import ru.thepirate.bunny.data.ModelOrigin
 
+/** Имя модели показывается ровно как пришло в ответе ПК, без переименований. */
 class ModelTextTest {
     @Test
-    fun customPcModelUsesHumanDisplayName() {
+    fun displayNameIsShownAsCame() {
         val model = CloudModel(
             providerId = "custom_provider:openrouter",
             modelId = "fireworks/ember-1",
             displayName = "Ember-1",
             selected = false,
             variant = null,
-            origin = ModelOrigin.PC,
         )
-        assertEquals("Ember 1", humanModelName(model))
+        assertEquals("Ember-1", modelDisplayName(model))
     }
 
     @Test
-    fun variantIsHumanizedAndEmptyVariantIsHidden() {
-        assertEquals("Thinking", humanModelVariant("thinking"))
-        assertEquals("High effort", humanModelVariant("high-effort"))
-        assertNull(humanModelVariant(null))
-        assertNull(humanModelVariant("   "))
-        assertNull(humanModelVariant("none-thinking"))
-    }
-
-    @Test
-    fun accountModelUsesDisplayNameAndStripsPath() {
+    fun fallsBackToModelIdAndKeepsSlashesAndCase() {
         assertEquals(
-            "DeepSeek Flash 1214",
-            humanModelName(CloudModel("minimax", "DeepSeek-Flash", "DeepSeek-Flash-1214", false, null)),
+            "DeepSeek-Flash-1214",
+            modelDisplayName(CloudModel("minimax", "DeepSeek-Flash", "DeepSeek-Flash-1214", false, null)),
         )
         assertEquals(
-            "Qwen 3",
-            humanModelName(
-                CloudModel("custom_provider:x", "vendor/qwen-3", "", false, null, ModelOrigin.PC)
-            ),
+            "vendor/qwen-3",
+            modelDisplayName(CloudModel("custom_provider:x", "vendor/qwen-3", "  ", false, null)),
         )
     }
 }

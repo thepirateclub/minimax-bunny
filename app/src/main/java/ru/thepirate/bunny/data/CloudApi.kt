@@ -71,12 +71,6 @@ open class CloudApi {
         return CloudPage(sessions, if (hasMore) nextCursor else null, hasMore)
     }
 
-    /** Список моделей облака: GET /minimax-cloud/api/v1/config (models). */
-    open suspend fun listModels(accessToken: String): List<CloudModel> {
-        val body = get(accessToken, "/minimax-cloud/api/v1/config")
-        return parseModelList(body, ModelOrigin.ACCOUNT)
-    }
-
     /** Создание облачной сессии: POST /minimax-cloud/api/v1/agent/{agent}/session. */
     open suspend fun createSession(accessToken: String, agentName: String, model: CloudModel?): String {
         val path = "/minimax-cloud/api/v1/agent/${Uri.encode(agentName)}/session"

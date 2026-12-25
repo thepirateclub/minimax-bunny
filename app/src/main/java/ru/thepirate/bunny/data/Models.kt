@@ -53,16 +53,24 @@ data class CloudModel(
     val providerId: String,
     val modelId: String,
     val displayName: String,
-    /** Флаг выбора источника записи: каталог ПК отмечает модель главного диалога, config отмечает модель аккаунта. */
+    /** Каталог ПК отмечает выбранную модель главного диалога. */
     val selected: Boolean,
     val variant: String?,
-    val origin: ModelOrigin = ModelOrigin.ACCOUNT,
-    /** Запись присутствует в каталоге моделей привязанного ПК. */
-    val fromPcCatalog: Boolean = false,
-    /** Выбор аккаунта, сохранённый при слиянии с каталогом ПК. */
-    val accountSelected: Boolean = false,
+    val origin: ModelOrigin = ModelOrigin.PC,
     /** Имя провайдера из каталога (provider_name); если нет, группа берётся из provider_id. */
     val providerName: String? = null,
+    /** Варианты рассуждения из ответа ПК (supported_variants), в порядке ответа. */
+    val supportedVariants: List<String> = emptyList(),
+    /** Режим рассуждения из thinking_config: switchable, forced_on, forced_off или hidden. */
+    val thinkingMode: String? = null,
+    /** Значение по умолчанию из thinking_config.default_value ("true" или "false"). */
+    val thinkingDefault: String? = null,
+    /** Уровни усилий рассуждения из ответа ПК (effort_options), в порядке ответа. */
+    val effortOptions: List<String> = emptyList(),
+    /** Уровень по умолчанию из ответа ПК (default_effort). */
+    val defaultEffort: String? = null,
+    /** Текущий уровень усилий из ответа ПК (thinking.effort). */
+    val thinkingEffort: String? = null,
 )
 
 data class CloudPage<T>(
@@ -86,6 +94,7 @@ sealed interface UiError {
     data object SessionBusy : UiError
     data object PcOffline : UiError
     data object PcModelUnavailable : UiError
+    data object PcTaskModelUnavailable : UiError
     data object ChatModelUnavailable : UiError
     data object Interrupted : UiError
     data object Unknown : UiError

@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,9 +29,9 @@ import ru.thepirate.bunny.R
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.BunnyController
 import ru.thepirate.bunny.data.CloudModel
-import ru.thepirate.bunny.data.ModelOrigin
 import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelTarget
+import ru.thepirate.bunny.data.UiError
 
 /** Ключ записи списка моделей: provider, model и variant различают записи. */
 internal fun modelListKey(model: CloudModel): String =
@@ -43,7 +41,7 @@ internal fun modelListKey(model: CloudModel): String =
 internal fun isSelectedModel(selected: CloudModel?, model: CloudModel): Boolean =
     selected != null && modelListKey(selected) == modelListKey(model)
 
-/** Выбор модели Bunny из config аккаунта и каталога ПК для assistant или задач. */
+/** Выбор модели Bunny из каталога моделей привязанного ПК для assistant или задач. */
 @Composable
 fun ModelSettingsScreen(controller: BunnyController, target: ModelTarget) {
     ModelSettingsContent(
@@ -81,7 +79,9 @@ internal fun ModelSettingsContent(
             SelectedModelBlock(
                 selected = selected,
                 loading = state.loading,
+                selecting = state.selecting,
                 onRefresh = { settings.load() },
+                onSelectReasoning = { model -> settings.select(target, model) },
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -90,24 +90,6 @@ internal fun ModelSettingsContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            val error = state.error
-            if (error != null) {
-                Spacer(Modifier.height(8.dp))
-                InlineError(
-                    message = errorText(error),
-                    actionLabel = stringResource(R.string.chat_retry),
-                    onAction = { settings.load() },
-                )
-            }
-            val pcError = state.pcError
-            if (pcError != null) {
-                Spacer(Modifier.height(8.dp))
-                InlineError(
-                    message = errorText(pcError),
-                    actionLabel = stringResource(R.string.chat_retry),
-                    onAction = { settings.load() },
-                )
-            }
             val selectError = state.selectError
             if (selectError != null) {
                 Spacer(Modifier.height(8.dp))
@@ -126,17 +108,19 @@ internal fun ModelSettingsContent(
                 )
             }
 
+            state.error != null -> {
+                ModelLoadErrorPanel(
+                    error = state.error,
+                    onRetry = { settings.load() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
             state.models.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(
-                        icon = ChatIcons.Inbox,
-                        title = stringResource(R.string.models_empty),
-                        message = stringResource(R.string.models_note),
-                        actionLabel = stringResource(R.string.chat_retry),
-                        actionIcon = ChatIcons.Refresh,
-                        onAction = { settings.load() },
-                    )
-                }
+                ModelEmptyPanel(
+                    onRetry = { settings.load() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             else -> {
@@ -174,7 +158,9 @@ internal fun ModelSettingsContent(
 private fun SelectedModelBlock(
     selected: CloudModel?,
     loading: Boolean,
+    selecting: Boolean,
     onRefresh: () -> Unit,
+    onSelectReasoning: (CloudModel) -> Unit,
 ) {
     val details = selected?.let { selectionDetails(it) }
     BunnyCard(
@@ -206,10 +192,11 @@ private fun SelectedModelBlock(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = selected?.let { humanModelName(it) }
+                    text = selected?.let { modelDisplayName(it) }
                         ?: stringResource(R.string.chat_model_default),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -225,56 +212,103 @@ private fun SelectedModelBlock(
                 }
             }
         }
+        if (selected != null) {
+            ReasoningSelector(
+                model = selected,
+                enabled = !selecting,
+                onSelect = onSelectReasoning,
+            )
+        }
     }
 }
 
 @Composable
 private fun selectionDetails(model: CloudModel): String {
-    val source = stringResource(sourceLabelRes(model.origin))
+    val reasoning = modelReasoningLabel(model)
     return listOfNotNull(
         modelProviderLabel(model).takeIf { it.isNotEmpty() },
-        source,
-        humanModelVariant(model.variant),
+        reasoning,
     ).joinToString(" · ")
 }
 
 @Composable
 private fun ModelGroupHeader(section: ModelGroupSection) {
     val title = if (section.ungrouped) stringResource(R.string.models_group_other) else section.title
-    val source = section.origin?.let { stringResource(sourceLabelRes(it)) }
-    Row(
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        if (source != null) {
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Text(
-                    text = source,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                )
-            }
+    )
+}
+
+@Composable
+private fun ModelLoadErrorPanel(
+    error: UiError,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BunnyCard(modifier = modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                icon = ChatIcons.Alert,
+                size = 40.dp,
+                iconSize = 20.dp,
+                background = MaterialTheme.colorScheme.errorContainer,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.models_load_failed_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.models_load_failed_text, errorText(error)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(14.dp))
+        BunnyButton(
+            text = stringResource(R.string.chat_retry),
+            onClick = onRetry,
+            icon = ChatIcons.Refresh,
+            compact = true,
+        )
     }
 }
 
-private fun sourceLabelRes(origin: ModelOrigin): Int = when (origin) {
-    ModelOrigin.ACCOUNT -> R.string.models_source_account
-    ModelOrigin.PC -> R.string.models_source_pc
+@Composable
+private fun ModelEmptyPanel(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BunnyCard(modifier = modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        Text(
+            text = stringResource(R.string.models_empty),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.models_empty_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(14.dp))
+        BunnyButton(
+            text = stringResource(R.string.chat_retry),
+            onClick = onRetry,
+            icon = ChatIcons.Refresh,
+            compact = true,
+        )
+    }
 }
 
 @Composable
@@ -284,7 +318,7 @@ private fun ModelListRow(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val variant = humanModelVariant(model.variant)
+    val variant = variantLabel(model.variant)
     BunnyCard(
         modifier = modifier,
         onClick = onClick,
@@ -293,7 +327,7 @@ private fun ModelListRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = humanModelName(model),
+                    text = modelDisplayName(model),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,

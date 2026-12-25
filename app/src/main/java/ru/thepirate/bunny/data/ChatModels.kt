@@ -59,7 +59,6 @@ data class ConversationState(
     val pendingBusy: PendingBusyWait? = null,
     val draft: String = "",
     val blockedModel: CloudModel? = null,
-    val blockedFallback: CloudModel? = null,
     val blockedSend: BlockedModelSend? = null,
     val remoteRunning: Boolean = false,
     val remoteStatusType: Int? = null,

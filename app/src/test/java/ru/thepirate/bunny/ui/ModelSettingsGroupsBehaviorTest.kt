@@ -16,7 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ru.thepirate.bunny.data.AuthUiState
 import ru.thepirate.bunny.data.CloudModel
-import ru.thepirate.bunny.data.ModelOrigin
 import ru.thepirate.bunny.data.ModelSettingsController
 import ru.thepirate.bunny.data.ModelSettingsHost
 import ru.thepirate.bunny.data.ModelSettingsStore
@@ -28,9 +27,8 @@ import ru.thepirate.bunny.data.toUiError
 import ru.thepirate.bunny.ui.theme.BunnyTheme
 
 /**
- * Поведенческие проверки списка моделей через настоящую композицию: группы провайдеров и
- * источников видны в заголовках, выбранная модель стоит отдельным блоком над списком.
- * Без группировки пропадают заголовки и порядок групп, без блока - подпись и отдельное место.
+ * Поведенческие проверки списка моделей через настоящую композицию: список только с ПК,
+ * группы провайдеров без бейджей Account и Computer, выбранная модель отдельным блоком.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w420dp-h1800dp-xhdpi")
@@ -38,9 +36,9 @@ class ModelSettingsGroupsBehaviorTest {
     @get:Rule
     val host = composeHostRule()
 
-    private class FakeHost : ModelSettingsHost {
+    private class FakeHost(var pcMainDialogId: String? = "mvs_main") : ModelSettingsHost {
         override val authState: AuthUiState get() = AuthUiState.LoggedIn
-        override val pairedPcMainDialogId: String? get() = null
+        override val pairedPcMainDialogId: String? get() = pcMainDialogId
         override suspend fun <T> authorized(block: suspend (String) -> T): T = block("token")
         override fun mapError(e: Exception): UiError = toUiError(e)
     }
@@ -55,6 +53,9 @@ class ModelSettingsGroupsBehaviorTest {
     }
 
     private class FakeGateway(var pcModels: List<CloudModel> = emptyList()) : RcModelsGateway {
+        var selectError: Exception? = null
+        val selectCalls = mutableListOf<CloudModel>()
+
         override suspend fun listConsumerBindings(
             accessToken: String,
             deviceId: String,
@@ -74,7 +75,10 @@ class ModelSettingsGroupsBehaviorTest {
             bindingId: Long,
             sessionId: String,
             model: CloudModel,
-        ) = Unit
+        ) {
+            selectCalls.add(model)
+            selectError?.let { throw it }
+        }
     }
 
     private fun model(
@@ -83,7 +87,6 @@ class ModelSettingsGroupsBehaviorTest {
         displayName: String = modelId,
         selected: Boolean = false,
         variant: String? = null,
-        origin: ModelOrigin = ModelOrigin.ACCOUNT,
         providerName: String? = null,
     ) = CloudModel(
         providerId = providerId,
@@ -91,21 +94,18 @@ class ModelSettingsGroupsBehaviorTest {
         displayName = displayName,
         selected = selected,
         variant = variant,
-        origin = origin,
-        fromPcCatalog = origin == ModelOrigin.PC,
         providerName = providerName,
     )
 
     private fun controller(
         store: MemoryStore,
-        account: List<CloudModel>,
-        pc: List<CloudModel>,
+        gateway: FakeGateway,
+        host: FakeHost = FakeHost(),
     ): ModelSettingsController = ModelSettingsController(
-        host = FakeHost(),
+        host = host,
         store = store,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-        cloudSource = { account },
-        rcModels = FakeGateway(pc),
+        rcModels = gateway,
         deviceId = { "phone-1" },
     )
 
@@ -121,14 +121,13 @@ class ModelSettingsGroupsBehaviorTest {
     }
 
     private fun render(controller: ModelSettingsController, target: ModelTarget) {
-        controller.load()
         host.compose.mainClock.autoAdvance = true
         host.compose.setContent {
             BunnyTheme {
                 ModelSettingsContent(
                     settings = controller,
                     loggedIn = true,
-                    pcMainId = null,
+                    pcMainId = "mvs_main",
                     target = target,
                 )
             }
@@ -139,117 +138,82 @@ class ModelSettingsGroupsBehaviorTest {
     }
 
     @Test
-    fun modelsAreGroupedByProviderAndSourceWithOtherGroupAtTheEnd() {
-        val account = listOf(
-            model("minimax", "MiniMax-M4", "M4", selected = true),
-            model("minimax", "DeepSeek-Flash-1214", "DeepSeek-Flash-1214"),
-        )
+    fun modelsAreGroupedFromPcOnlyWithoutAccountOrComputerBadges() {
         val pc = listOf(
-            model("minimax", "MiniMax-M4", "M4", variant = "thinking", origin = ModelOrigin.PC, providerName = "MiniMax"),
-            model("minimax", "DeepSeek-Flash-1214", "DeepSeek-Flash-1214", variant = "thinking", origin = ModelOrigin.PC, providerName = "MiniMax"),
-            model("custom_provider:openrouter", "fireworks/ember-1", "Ember-1", origin = ModelOrigin.PC, providerName = "OpenRouter"),
-            model("custom_provider:", "unknown", "Mystery", origin = ModelOrigin.PC),
+            model("minimax", "MiniMax-M4", "M4", selected = true, variant = "thinking", providerName = "MiniMax"),
+            model("minimax", "DeepSeek-Flash-1214", "DeepSeek-Flash-1214", variant = "thinking", providerName = "MiniMax"),
+            model("custom_provider:openrouter", "fireworks/ember-1", "Ember-1", providerName = "OpenRouter"),
+            model("custom_provider:local", "local-1", "Local-1"),
         )
-        render(controller(MemoryStore(), account, pc), ModelTarget.ASSISTANT)
+        val gateway = FakeGateway(pc)
+        val controller = controller(MemoryStore(), gateway)
+        render(controller, ModelTarget.ASSISTANT)
 
+        assertEquals(listOf("MiniMax-M4", "DeepSeek-Flash-1214", "fireworks/ember-1", "local-1"), controller.state.models.map { it.modelId })
         assertEquals(1, count("Selected model"))
-        assertEquals(2, count("MiniMax"))
-        assertEquals(1, count("Account"))
-        assertEquals(2, count("Computer"))
+        assertEquals(1, count("MiniMax"))
+        assertEquals(0, count("Account"))
+        assertEquals(0, count("Computer"))
         assertEquals(1, count("OpenRouter"))
-        assertEquals(1, count("Other"))
-        assertEquals(3, count("M4"))
-        assertEquals(2, count("DeepSeek Flash 1214"))
-        assertEquals(2, count("Thinking"))
-        assertEquals(1, count("Ember 1"))
-        assertEquals(1, count("Mystery"))
+        assertEquals(1, count("custom_provider:local"))
+        assertEquals(2, count("M4"))
+        assertEquals(1, count("DeepSeek-Flash-1214"))
+        assertEquals(1, count("Ember-1"))
+        assertEquals(1, count("Local-1"))
 
         val selectedCaption = top("Selected model")
         val m4SelectedBlock = top("M4", 0)
-        val firstGroup = top("MiniMax", 0)
-        val accountM4 = top("M4", 1)
-        val accountDeepSeek = top("DeepSeek Flash 1214", 0)
-        val secondGroup = top("MiniMax", 1)
-        val pcM4 = top("M4", 2)
-        val pcM4Variant = top("Thinking", 0)
-        val pcDeepSeek = top("DeepSeek Flash 1214", 1)
-        val pcDeepSeekVariant = top("Thinking", 1)
+        val firstGroup = top("MiniMax")
+        val pcM4 = top("M4", 1)
+        val pcDeepSeek = top("DeepSeek-Flash-1214")
         val openRouter = top("OpenRouter")
-        val ember = top("Ember 1")
-        val other = top("Other")
-        val mystery = top("Mystery")
+        val ember = top("Ember-1")
+        val localProvider = top("custom_provider:local")
+        val local = top("Local-1")
 
         assertTrue("блок выбранной модели выше списка", selectedCaption < firstGroup)
         assertTrue("выбранная модель в блоке выше списка", m4SelectedBlock < firstGroup)
-        assertTrue("модель аккаунта под своей группой", firstGroup < accountM4)
-        assertTrue("порядок моделей внутри группы аккаунта", accountM4 < accountDeepSeek)
-        assertTrue("группа ПК после группы аккаунта", accountDeepSeek < secondGroup)
-        assertTrue("модель ПК под своей группой", secondGroup < pcM4)
-        assertTrue("вариант подписан у записи ПК", pcM4 < pcM4Variant)
-        assertTrue("порядок моделей внутри группы ПК", pcM4Variant < pcDeepSeek)
-        assertTrue("вариант второй записи ПК", pcDeepSeek < pcDeepSeekVariant)
-        assertTrue("группа провайдера после MiniMax", pcDeepSeekVariant < openRouter)
+        assertTrue("модель под своей группой", firstGroup < pcM4)
+        assertTrue("порядок моделей внутри группы", pcM4 < pcDeepSeek)
+        assertTrue("группа провайдера после MiniMax", pcDeepSeek < openRouter)
         assertTrue("модель провайдера под своей группой", openRouter < ember)
-        assertTrue("группа без провайдера в конце", ember < other)
-        assertTrue("модель без провайдера под последней группой", other < mystery)
+        assertTrue("провайдер без имени идёт как пришёл", ember < localProvider)
+        assertTrue("модель под последней группой", localProvider < local)
     }
 
     @Test
-    fun selectedModelBlockIsAboveListAndUpdatesAfterChoosingAnotherModel() {
+    fun selectedModelBlockUpdatesAfterChoosingAnotherOnPc() {
         val store = MemoryStore()
-        val account = listOf(
-            model("minimax", "MiniMax-M4", "M4", selected = true),
-            model("minimax", "MiniMax-M3", "M3"),
-            model("minimax", "MiniMax-M2", "M2"),
+        val pc = listOf(
+            model("minimax", "MiniMax-M4", "M4", selected = true, providerName = "MiniMax"),
+            model("minimax", "MiniMax-M3", "M3", providerName = "MiniMax"),
+            model("minimax", "MiniMax-M2", "M2", providerName = "MiniMax"),
         )
-        val controller = controller(store, account, emptyList())
-        controller.load()
-        controller.select(ModelTarget.TASK, account[1])
-        renderForTest(controller, ModelTarget.TASK)
+        val gateway = FakeGateway(pc)
+        val controller = controller(store, gateway)
+        render(controller, ModelTarget.ASSISTANT)
 
         assertEquals(1, count("Selected model"))
-        assertEquals(2, count("M3"))
-        assertEquals(1, count("MiniMax · Account"))
-        val caption = top("Selected model")
-        val blockM3 = top("M3", 0)
-        val group = top("MiniMax")
-        val listM3 = top("M3", 1)
-        assertTrue("подпись блока выше модели", caption < blockM3)
-        assertTrue("выбранная модель в блоке выше списка", blockM3 < group)
-        assertTrue("строка списка под заголовком группы", group < listM3)
+        assertEquals(2, count("M4"))
+        assertTrue(controller.state.assistant?.modelId == "MiniMax-M4")
 
         host.compose.onNodeWithText("M2").performClick()
         host.compose.waitForIdle()
         host.compose.mainClock.advanceTimeBy(300)
         host.compose.waitForIdle()
 
-        assertEquals("MiniMax-M2", controller.selected(ModelTarget.TASK)?.modelId)
-        assertTrue(
-            "выбор сохранён в хранилище",
-            store.values["task_model"].orEmpty().contains("MiniMax-M2"),
-        )
+        assertEquals(1, gateway.selectCalls.size)
+        assertEquals("MiniMax-M2", gateway.selectCalls.single().modelId)
+        assertEquals("MiniMax-M2", controller.selected(ModelTarget.ASSISTANT)?.modelId)
+        assertTrue(store.values["assistant_model"].orEmpty().contains("MiniMax-M2"))
         assertEquals(2, count("M2"))
-        assertEquals(1, count("M3"))
+        assertEquals(1, count("M4"))
+        val selectedCaption = top("Selected model")
         val newBlockM2 = top("M2", 0)
+        val group = top("MiniMax")
         val newListM2 = top("M2", 1)
+        assertTrue("подпись блока выше модели", selectedCaption < newBlockM2)
         assertTrue("новый выбор в блоке выше списка", newBlockM2 < group)
         assertTrue("новая выбранная модель осталась в списке", group < newListM2)
-    }
-
-    private fun renderForTest(controller: ModelSettingsController, target: ModelTarget) {
-        host.compose.mainClock.autoAdvance = true
-        host.compose.setContent {
-            BunnyTheme {
-                ModelSettingsContent(
-                    settings = controller,
-                    loggedIn = true,
-                    pcMainId = null,
-                    target = target,
-                )
-            }
-        }
-        host.compose.waitForIdle()
-        host.compose.mainClock.advanceTimeBy(300)
-        host.compose.waitForIdle()
     }
 }

@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatControllerSendBlockTest {
-    private class SettingsHost(var pcMainDialogId: String? = null) : ModelSettingsHost {
+    private class SettingsHost(var pcMainDialogId: String? = "mvs_main") : ModelSettingsHost {
         override val authState: AuthUiState get() = AuthUiState.LoggedIn
         override val pairedPcMainDialogId: String? get() = pcMainDialogId
         override suspend fun <T> authorized(block: suspend (String) -> T): T = block("token")
@@ -31,11 +31,13 @@ class ChatControllerSendBlockTest {
 
     private class SettingsGateway : RcModelsGateway {
         var pcModels: List<CloudModel> = emptyList()
+        var bindings: List<RcDeviceBinding> = listOf(RcDeviceBinding(22L, "PC", "windows", true))
+
         override suspend fun listConsumerBindings(
             accessToken: String,
             deviceId: String,
             consumerType: String,
-        ): List<RcDeviceBinding> = listOf(RcDeviceBinding(22L, "PC", "windows", true))
+        ): List<RcDeviceBinding> = bindings
 
         override suspend fun listModels(
             accessToken: String,
@@ -88,34 +90,34 @@ class ChatControllerSendBlockTest {
         }
     }
 
+    private val pcEmber = CloudModel(
+        providerId = "custom_provider:openrouter",
+        modelId = "fireworks/ember-1",
+        displayName = "Ember-1",
+        selected = true,
+        variant = "thinking",
+        origin = ModelOrigin.PC,
+    )
+
+    private fun models(
+        gateway: SettingsGateway,
+        pcMainDialogId: String? = "mvs_main",
+    ): ModelSettingsController = ModelSettingsController(
+        host = SettingsHost(pcMainDialogId),
+        store = Store(),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        rcModels = gateway,
+        deviceId = { "phone-1" },
+    ).also { it.load() }
+
     @Test
-    fun realSendPathBlocksPcModelUntilExplicitAccountModelChoice() = runBlocking {
-        val accountM4 = CloudModel("minimax", "MiniMax-M4", "M4", false, null)
-        val pcEmber = CloudModel(
-            "custom_provider:openrouter",
-            "fireworks/ember-1",
-            "Ember-1",
-            selected = false,
-            variant = null,
-            origin = ModelOrigin.PC,
-            fromPcCatalog = true,
-        )
-        val settingsHost = SettingsHost(pcMainDialogId = "mvs_main")
-        val settingsGateway = SettingsGateway().apply { pcModels = listOf(pcEmber.copy(selected = true)) }
-        val models = ModelSettingsController(
-            host = settingsHost,
-            store = Store(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            cloudSource = { listOf(accountM4) },
-            rcModels = settingsGateway,
-            deviceId = { "phone-1" },
-        )
-        models.load()
-        assertEquals("fireworks/ember-1", models.state.assistant?.modelId)
-        settingsHost.pcMainDialogId = null
+    fun realSendPathBlocksPcModelWithoutAccountSubstituteAndCanDismiss() = runBlocking {
+        val gateway = SettingsGateway().apply { pcModels = listOf(pcEmber) }
+        val modelController = models(gateway)
+        assertEquals("fireworks/ember-1", modelController.state.assistant?.modelId)
         val network = FakeChatNetwork()
         val chat = ChatController(
-            owner = FakeChatHost(models),
+            owner = FakeChatHost(modelController),
             api = network,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         )
@@ -128,14 +130,28 @@ class ChatControllerSendBlockTest {
         assertEquals("fireworks/ember-1", blocked?.blockedModel?.modelId)
         assertEquals("Привет", blocked?.blockedSend?.text)
 
-        chat.sendWithAccountModel("new", null)
-        assertEquals(1, network.createModels.size)
-        assertEquals("MiniMax-M4", network.createModels.single()?.modelId)
-        val sent = network.sends.single()
-        assertEquals("Привет", sent.content)
-        assertEquals("MiniMax-M4", sent.model?.modelId)
-        assertEquals(ModelOrigin.ACCOUNT, sent.model?.origin)
-        assertEquals(accountM4, models.state.assistant)
+        chat.dismissBlockedModel("new")
         assertNull(chat.conversations["new"]?.blockedModel)
+        assertNull(chat.conversations["new"]?.blockedSend)
+        assertEquals(pcEmber, modelController.state.assistant)
+    }
+
+    @Test
+    fun withoutLoadedPcModelCloudSendIsNotBlocked() = runBlocking {
+        val gateway = SettingsGateway().apply { bindings = emptyList() }
+        val modelController = models(gateway)
+        assertNull(modelController.state.assistant)
+        val network = FakeChatNetwork()
+        val chat = ChatController(
+            owner = FakeChatHost(modelController),
+            api = network,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
+        chat.updateDraft("new", "Привет")
+        chat.sendMessage("new", null)
+        assertNull(chat.conversations["new"]?.blockedModel)
+        assertEquals(1, network.sends.size)
+        assertEquals("Привет", network.sends.single().content)
+        assertNull(network.sends.single().model)
     }
 }

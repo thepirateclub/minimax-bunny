@@ -29,6 +29,7 @@ class RcBindingsLoadTest {
         context = RuntimeEnvironment.getApplication()
         api = FakeRcApi()
         owner = loggedInBunnyController(context, api)
+        api.bindingCalls.clear()
         rc = RcController(context.applicationContext, owner, api)
     }
 
