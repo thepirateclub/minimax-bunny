@@ -1,6 +1,5 @@
 # MiniMax Bunny
 
-[![CI](https://github.com/thepirateclub/minimax-bunny/actions/workflows/ci.yml/badge.svg)](https://github.com/thepirateclub/minimax-bunny/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Made with MiniMax M4](docs/badges/minimax-m4-made-with.svg)
 
@@ -28,8 +27,8 @@ stop working at any time.
 - [Release builds and signing](#release-builds-and-signing)
 - [How it works](#how-it-works)
 - [Limitations and disclaimers](#limitations-and-disclaimers)
-- [Development and verification](#development-and-verification)
 - [Project layout](#project-layout)
+- [Development and verification](#development-and-verification)
 - [Documentation](#documentation)
 - [Licence](#licence)
 
@@ -184,6 +183,19 @@ OkHttp.
 - **Testing scope.** Only JVM and Robolectric tests are present; there are no
   instrumented tests on a real device in this repository.
 
+## Project layout
+
+All paths are relative to the repository root.
+
+- `app/src/main/java/ru/thepirate/bunny/MainActivity.kt` - single Activity entry point.
+- `app/src/main/java/ru/thepirate/bunny/data/` - OAuth, cloud gateway, Remote Control API, parsers and stores.
+- `app/src/main/java/ru/thepirate/bunny/ui/` - Compose screens, components, icons, theme and the mini-game.
+- `app/src/main/res/` - strings (English and Russian), themes, launcher icons and game art.
+- `app/src/debug/java/ru/thepirate/bunny/ui/` - Icon check screen, its debug-only route and strings.
+- `app/src/release/java/ru/thepirate/bunny/ui/` - release stub without the diagnostics screen.
+- `app/src/test/java/ru/thepirate/bunny/` - JVM unit and Robolectric Compose behaviour tests.
+- `docs/badges/` - README badges.
+
 ## Development and verification
 
 ```sh
@@ -191,8 +203,7 @@ OkHttp.
 ./gradlew assembleDebug
 ```
 
-CI runs the same two commands on pushes to `main` and on pull requests, see
-[.github/workflows/ci.yml](.github/workflows/ci.yml).
+CI runs the same two commands on pushes to `main` and on pull requests.
 
 Project rules from [AGENTS.md](AGENTS.md) apply to changes: only Bunny
 functionality, UI strings in `app/src/main/res/values/strings.xml` and
@@ -202,24 +213,6 @@ Robolectric are allowed in `testImplementation` only; in this project they are
 used for the JVM behaviour tests. The release build contains no Icon check
 screen, route or string resources: those live in the `src/debug` source set,
 while `src/release` provides an empty variant stub.
-
-## Project layout
-
-```text
-app/src/main/java/ru/thepirate/bunny/
-  MainActivity.kt          single Activity entry point
-  data/                    OAuth, cloud gateway, Remote Control API, parsers, stores
-  ui/                      Compose screens, components, icons, theme, mini-game
-app/src/main/res/          strings (English, Russian), themes, launcher icons, game art
-app/src/debug/java/ru/thepirate/bunny/ui/
-                           Icon check screen and its debug-only route and strings
-app/src/release/java/ru/thepirate/bunny/ui/
-                           release stub without the diagnostics screen
-app/src/test/java/ru/thepirate/bunny/
-                           JVM unit and Robolectric Compose behaviour tests
-docs/badges/               README badges
-.github/workflows/ci.yml   CI workflow
-```
 
 ## Documentation
 
