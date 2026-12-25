@@ -47,23 +47,6 @@ private fun stepLabelStart(depth: Int): Dp = stepContentStart(depth) + StepTreeI
 
 private fun railOffset(depth: Int): Dp = StepTreeRailStart + StepTreeIndent * depth
 
-/** Ствол от строки-корня «Show/Hide completed steps» вниз к первому шагу. */
-@Composable
-internal fun StepTreeRootStem(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.outline
-    val stroke = with(LocalDensity.current) { StepTreeLineWidth.toPx() }
-    val x = with(LocalDensity.current) { StepTreeRailStart.toPx() }
-    Canvas(modifier = modifier) {
-        drawLine(
-            color = color,
-            start = Offset(x, size.height / 2f),
-            end = Offset(x, size.height),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
 /** Дерево шагов: каждый шаг на своей ветке от общего ствола, раскрытое содержание и подшаги глубже. */
 @Composable
 fun StepTree(
@@ -108,7 +91,6 @@ private fun StepTreeStepRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onToggle)
             .semantics {
                 contentDescription = spoken
@@ -119,6 +101,7 @@ private fun StepTreeStepRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .padding(start = start, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
