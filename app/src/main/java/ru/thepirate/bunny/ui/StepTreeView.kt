@@ -47,23 +47,6 @@ private fun stepLabelStart(depth: Int): Dp = stepContentStart(depth) + StepTreeI
 
 private fun railOffset(depth: Int): Dp = StepTreeRailStart + StepTreeIndent * depth
 
-/** Ствол от строки-корня «Show/Hide completed steps» вниз к первому шагу. */
-@Composable
-internal fun StepTreeRootStem(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.outline
-    val stroke = with(LocalDensity.current) { StepTreeLineWidth.toPx() }
-    val x = with(LocalDensity.current) { StepTreeRailStart.toPx() }
-    Canvas(modifier = modifier) {
-        drawLine(
-            color = color,
-            start = Offset(x, size.height / 2f),
-            end = Offset(x, size.height),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
 /** Дерево шагов: каждый шаг на своей ветке от общего ствола, раскрытое содержание и подшаги глубже. */
 @Composable
 fun StepTree(
@@ -108,7 +91,6 @@ private fun StepTreeStepRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onToggle)
             .semantics {
                 contentDescription = spoken
@@ -119,6 +101,7 @@ private fun StepTreeStepRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .padding(start = start, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -171,10 +154,12 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
     val startPx = with(density) { StepTreeRailStart.toPx() }
     val indentPx = with(density) { StepTreeIndent.toPx() }
     val branchPx = with(density) { StepTreeBranch.toPx() }
-    val detailReach = with(density) { (StepTreeBranch + StepTreeIconColumn).toPx() }
     val rowRail = with(density) { railOffset(row.depth).toPx() }
+    // У строки содержания нет значка: ветке не на что указывать, а принадлежность к шагу
+    // уже показывает вертикальный ствол. Ветка и уголок рисуются только у шага.
+    val hasBranch = row.node !is StepNode.Detail
     Canvas(modifier = modifier) {
-        val centerY = size.height / 2f
+        val anchorY = size.height / 2f
         row.guides.forEach { depth ->
             val x = startPx + indentPx * depth
             drawLine(
@@ -185,7 +170,7 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
                 cap = StrokeCap.Round,
             )
         }
-        val verticalEnd = if (row.isLast) centerY else size.height
+        val verticalEnd = if (row.isLast && hasBranch) anchorY else size.height
         drawLine(
             color = color,
             start = Offset(rowRail, 0f),
@@ -193,13 +178,14 @@ private fun StepTreeGutter(row: StepTreeRow, modifier: Modifier = Modifier) {
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
-        val reach = if (row.node is StepNode.Detail) detailReach else branchPx
-        drawLine(
-            color = color,
-            start = Offset(rowRail, centerY),
-            end = Offset(rowRail + reach, centerY),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
+        if (hasBranch) {
+            drawLine(
+                color = color,
+                start = Offset(rowRail, anchorY),
+                end = Offset(rowRail + branchPx, anchorY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }

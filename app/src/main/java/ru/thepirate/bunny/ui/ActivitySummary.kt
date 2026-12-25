@@ -256,9 +256,6 @@ fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: B
     val stateText = stringResource(if (shownExpanded) R.string.step_detail_expanded else R.string.step_detail_collapsed)
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (shownExpanded) {
-                StepTreeRootStem(modifier = Modifier.matchParentSize())
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
