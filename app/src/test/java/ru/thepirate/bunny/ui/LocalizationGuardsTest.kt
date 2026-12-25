@@ -206,6 +206,10 @@ class LocalizationGuardsTest {
     fun gameStringsExistInBothLocalesWithoutEmoji() {
         val en = enFile.readText()
         val ru = ruFile.readText()
+        val debugEn = File(moduleDir, "src/debug/res/values/strings.xml").takeIf { it.isFile }?.readText().orEmpty()
+        val debugRu = File(moduleDir, "src/debug/res/values-ru/strings.xml").takeIf { it.isFile }?.readText().orEmpty()
+        val enAll = en + debugEn
+        val ruAll = ru + debugRu
         listOf(
             "chat_game_carrots",
             "chat_game_up",
@@ -214,12 +218,14 @@ class LocalizationGuardsTest {
             "chat_game_right",
             "icon_check_section_game",
         ).forEach { name ->
-            assertTrue("$name must exist in English", en.contains("name=\"$name\""))
-            assertTrue("$name must exist in Russian", ru.contains("name=\"$name\""))
+            assertTrue("$name must exist in English", enAll.contains("name=\"$name\""))
+            assertTrue("$name must exist in Russian", ruAll.contains("name=\"$name\""))
         }
+        assertFalse("icon check strings must stay debug-only", en.contains("name=\"icon_check_section_game\""))
+        assertFalse("icon check strings must stay debug-only", ru.contains("name=\"icon_check_section_game\""))
         // Эмодзи в интерфейсе запрещены: морковка интерфейса - готовая картинка game_carrot.png.
-        assertFalse("no carrot emoji anywhere", (en + ru).contains("\uD83E\uDD55"))
-        assertFalse("no emoji anywhere", Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(en + ru))
+        assertFalse("no carrot emoji anywhere", (enAll + ruAll).contains("\uD83E\uDD55"))
+        assertFalse("no emoji anywhere", Regex("[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]").containsMatchIn(enAll + ruAll))
     }
 
     @Test

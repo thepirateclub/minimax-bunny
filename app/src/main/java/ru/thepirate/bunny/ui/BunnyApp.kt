@@ -79,7 +79,6 @@ object Routes {
     const val TASK_MODEL = "settings/task_model"
     const val SCHEDULE_TASK = "settings/schedule_task"
     const val REMOTE_CONTROL = "settings/remote_control"
-    const val ICON_CHECK = "settings/icon_check"
     const val RC_SESSION = "settings/remote_control/session/{sessionId}"
     const val PROJECTS = "projects"
     const val WORKBENCH_TASK = "workbench/task/{sessionId}"
@@ -117,8 +116,7 @@ private fun titleFor(route: String): Int = when (route) {
     Routes.TASK_MODEL -> R.string.settings_task_model
     Routes.SCHEDULE_TASK -> R.string.settings_schedule_task
     Routes.REMOTE_CONTROL -> R.string.settings_remote_control
-    Routes.ICON_CHECK -> R.string.icon_check_title
-    else -> R.string.app_name
+    else -> diagnosticsTitleFor(route) ?: R.string.app_name
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -431,9 +429,7 @@ fun BunnyApp(onLanguageSelected: (UiLanguage) -> Unit = {}) {
                         },
                     )
                 }
-                composable(Routes.ICON_CHECK) {
-                    IconCheckScreen()
-                }
+                diagnosticsRoute()
                 composable(
                     route = Routes.RC_SESSION,
                     arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),

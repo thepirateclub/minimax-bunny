@@ -36,7 +36,7 @@ import ru.thepirate.bunny.data.LanguageSettingsController
 import ru.thepirate.bunny.data.UiLanguage
 import ru.thepirate.bunny.data.PcStatus
 
-private data class SettingsItem(
+internal data class SettingsItem(
     val titleRes: Int,
     val icon: UiIcon,
     val route: String,
@@ -45,7 +45,7 @@ private data class SettingsItem(
     val status: PcStatus? = null,
 )
 
-private data class SettingsSection(val titleRes: Int, val items: List<SettingsItem>)
+internal data class SettingsSection(val titleRes: Int, val items: List<SettingsItem>)
 
 @Composable
 fun EmptyScreen(icon: ImageVector, titleRes: Int, messageRes: Int) {
@@ -73,49 +73,44 @@ fun SettingsScreen(
     val models = controller.models.state
     // В списке только настройки с готовой функцией. Model mode и Schedule task
     // остаются спящими маршрутами в NavHost до реализации.
-    val sections = listOf(
-        SettingsSection(
-            R.string.settings_section_models,
-            listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_bunny_assistant_model,
-                    icon = UiIcon.Picture(R.drawable.game_carrot),
-                    route = Routes.BUNNY_ASSISTANT_MODEL,
-                    subtitle = models.assistant?.let { modelDisplayName(it) },
-                    subtitleRes = R.string.chat_model_default,
-                ),
-                SettingsItem(
-                    titleRes = R.string.settings_task_model,
-                    icon = UiIcon.Vector(ChatIcons.Sparkle),
-                    route = Routes.TASK_MODEL,
-                    subtitle = models.task?.let { modelDisplayName(it) },
-                    subtitleRes = R.string.chat_model_default,
-                ),
-            ),
-        ),
-        SettingsSection(
-            R.string.settings_section_connection,
-            listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_remote_control,
-                    icon = UiIcon.Vector(ChatIcons.Link),
-                    route = Routes.REMOTE_CONTROL,
-                    status = controller.pcStatus,
+    val sections = buildList {
+        add(
+            SettingsSection(
+                R.string.settings_section_models,
+                listOf(
+                    SettingsItem(
+                        titleRes = R.string.settings_bunny_assistant_model,
+                        icon = UiIcon.Picture(R.drawable.game_carrot),
+                        route = Routes.BUNNY_ASSISTANT_MODEL,
+                        subtitle = models.assistant?.let { modelDisplayName(it) },
+                        subtitleRes = R.string.chat_model_default,
+                    ),
+                    SettingsItem(
+                        titleRes = R.string.settings_task_model,
+                        icon = UiIcon.Vector(ChatIcons.Sparkle),
+                        route = Routes.TASK_MODEL,
+                        subtitle = models.task?.let { modelDisplayName(it) },
+                        subtitleRes = R.string.chat_model_default,
+                    ),
                 ),
             ),
-        ),
-        SettingsSection(
-            R.string.settings_section_diagnostics,
-            listOf(
-                SettingsItem(
-                    titleRes = R.string.settings_icon_check,
-                    icon = UiIcon.Vector(ChatIcons.View),
-                    route = Routes.ICON_CHECK,
-                    subtitleRes = R.string.settings_icon_check_subtitle,
+        )
+        add(
+            SettingsSection(
+                R.string.settings_section_connection,
+                listOf(
+                    SettingsItem(
+                        titleRes = R.string.settings_remote_control,
+                        icon = UiIcon.Vector(ChatIcons.Link),
+                        route = Routes.REMOTE_CONTROL,
+                        status = controller.pcStatus,
+                    ),
                 ),
             ),
-        ),
-    )
+        )
+        // Diagnostics (Icon check) is part of debug builds only.
+        diagnosticsSection()?.let { add(it) }
+    }
 
     val languageController = LanguageSettingsController.get(LocalContext.current)
     val currentLanguage = languageController.language

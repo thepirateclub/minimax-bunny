@@ -7,6 +7,12 @@ build/
 # Local configuration
 local.properties
 
+# Release signing material: keys and passwords must stay outside the repository
+*.jks
+*.keystore
+signing.properties
+keystore.properties
+
 # IDE
 .idea/
 *.iml

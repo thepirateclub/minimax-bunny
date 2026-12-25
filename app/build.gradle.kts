@@ -1,9 +1,31 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing is read from properties outside Git: either an explicit
+// -Pbunny.signing.properties=<file> (or BUNNY_SIGNING_PROPERTIES), or a local
+// signing.properties ignored by Git. Without them the release APK is unsigned.
+val signingPropertiesPath = providers.gradleProperty("bunny.signing.properties")
+    .orElse(providers.environmentVariable("BUNNY_SIGNING_PROPERTIES"))
+    .orNull
+val signingPropertiesFile = if (signingPropertiesPath != null) {
+    rootProject.file(signingPropertiesPath)
+} else {
+    rootProject.file("signing.properties")
+}
+val signingProperties = Properties().apply {
+    if (signingPropertiesFile.isFile) {
+        signingPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFile = signingProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+    ?.takeIf { it.isFile }
 
 android {
     namespace = "ru.thepirate.bunny"
@@ -17,9 +39,24 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        val store = releaseStoreFile
+        if (store != null) {
+            create("release") {
+                storeFile = store
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

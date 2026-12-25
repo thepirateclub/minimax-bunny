@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="icon_check_demo_steps">Steps under the answer · expandable example</string>
+    <string name="icon_check_demo_step_read">Read the project rules and the screen list.</string>
+    <string name="icon_check_demo_step_agent">The assistant checked the build and sent a short summary.</string>
+    <string name="icon_check_demo_step_thought">First I looked through the project files, then verified the build.</string>
+    <string name="icon_check_demo_step_answer">A finished answer to check.</string>
+    <string name="nav_icon_check">Icon check</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="settings_icon_check">Icon check</string>
+    <string name="settings_icon_check_subtitle">Every icon and state at its real size</string>
+    <string name="icon_check_title">Icon check</string>
+    <string name="icon_check_hint">Every icon on its real background. Check edges, thickness and alignment.</string>
+    <string name="icon_check_section_menu">Every icon in colour · 24 dp</string>
+    <string name="icon_check_section_actions">Single-colour view · 20 dp</string>
+    <string name="icon_check_section_activity">Small size · 16 dp</string>
+    <string name="icon_check_section_sizes">Sizes on a real background</string>
+    <string name="icon_check_section_panels">Light and dark panel · 20 dp</string>
+    <string name="icon_check_section_carrot">Carrot</string>
+    <string name="icon_check_section_states">State previews</string>
+    <string name="icon_check_section_game">Game art · icon match and field</string>
+    <string name="icon_check_game_icon_title">App icon</string>
+    <string name="icon_check_game_hero_title">Game hero</string>
+    <string name="icon_check_game_hero_note">The hero is the app icon character: blue octopus, white space helmet, bunny ears.</string>
+    <string name="icon_check_game_tiles_title">Game tiles</string>
+    <string name="icon_check_game_carrot_title">Carrot: size in a cell</string>
+    <string name="icon_check_game_carrot_big">Carrot</string>
+    <string name="icon_check_game_carrot_cell">In a 44 dp cell</string>
+    <string name="icon_check_game_preview_start">Field preview · start</string>
+    <string name="icon_check_game_preview_mid">Field preview · carrots in progress</string>
+    <string name="icon_check_game_preview_won">Win screen preview</string>
+    <string name="icon_check_empty_title">Nothing here yet</string>
+    <string name="icon_check_empty_text">This is what an empty screen looks like.</string>
+    <string name="icon_check_error_title">Could not load</string>
+    <string name="icon_check_error_text">Check your connection and try again.</string>
+    <string name="icon_check_inline_error">Could not send the message. Check your connection.</string>
+    <string name="icon_check_retry">Try again</string>
+    <string name="icon_check_demo_wait">Waiting · 24 s example</string>
+    <string name="icon_check_demo_results">Answer results</string>
+    <string name="icon_check_bg_surface">Surface</string>
+    <string name="icon_check_bg_variant">Variant</string>
+    <string name="icon_check_bg_primary">Primary</string>
+</resources>
