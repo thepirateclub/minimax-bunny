@@ -1,15 +1,18 @@
 package ru.thepirate.bunny.ui
 
 import android.content.Context
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -26,6 +29,10 @@ import ru.thepirate.bunny.ui.theme.BunnyTheme
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class InlineCodeUiTest : RoboComposeTest() {
+    private companion object {
+        const val INLINE_CONTENT_TAG = "androidx.compose.foundation.text.inlineContent"
+    }
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
@@ -34,11 +41,11 @@ class InlineCodeUiTest : RoboComposeTest() {
         ReplyStats.resetForTests(context)
     }
 
-    private fun show(messages: List<ChatMessage>) {
+    private fun show(messages: List<ChatMessage>, darkTheme: Boolean = false) {
         val chat = FakeChatUiController()
         chat.conversations["c"] = ConversationState(messages = messages)
         compose.setContent {
-            BunnyTheme(darkTheme = false) {
+            BunnyTheme(darkTheme = darkTheme) {
                 ConversationScreen(
                     chat = chat,
                     loggedIn = true,
@@ -53,7 +60,7 @@ class InlineCodeUiTest : RoboComposeTest() {
     }
 
     private fun assistant(content: String) = ChatMessage(
-        id = "a1",
+        id = "a" + content.hashCode(),
         role = "assistant",
         content = content,
         streaming = false,
@@ -67,12 +74,31 @@ class InlineCodeUiTest : RoboComposeTest() {
         return results.first()
     }
 
+    private fun pillLayout(code: String): TextLayoutResult {
+        val node = compose.onNodeWithText(code).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
+        return results.first()
+    }
+
+    private fun pillStyle(code: String): TextStyle = pillLayout(code).layoutInput.style
+
+    private fun inlineRanges(annotated: AnnotatedString): List<String> =
+        annotated.getStringAnnotations(INLINE_CONTENT_TAG, 0, annotated.length)
+            .map { annotated.text.substring(it.start, it.end) }
+
+    private fun assertPill(code: String, darkTheme: Boolean = false) {
+        val style = pillStyle(code)
+        assertEquals(FontFamily.Monospace, style.fontFamily)
+        assertEquals(inlineCodePillColors(darkTheme).text, style.color)
+    }
+
     private fun rawTagNodes(): Int = listOf("<deliver-assets", "</deliver-assets", "<media").sumOf { tag ->
         compose.onAllNodesWithText(tag, substring = true).fetchSemanticsNodes().size
     }
 
     @Test
-    fun inlineCodeIsRenderedMonospaceWithBackgroundAndWithoutQuotes() {
+    fun inlineCodeIsRenderedAsMonospacePillWithoutQuotes() {
         val content = "Запусти `npm ci` и открой `README.md`."
         val expected = "Запусти npm ci и открой README.md."
         show(listOf(assistant(content)))
@@ -84,21 +110,50 @@ class InlineCodeUiTest : RoboComposeTest() {
         )
         val annotated = layoutOf(expected).layoutInput.text
         assertEquals(expected, annotated.text)
-        assertEquals(2, annotated.spanStyles.size)
-        val first = annotated.spanStyles.single { annotated.text.substring(it.start, it.end) == "npm ci" }
-        assertEquals(FontFamily.Monospace, first.item.fontFamily)
-        assertNotEquals(Color.Unspecified, first.item.background)
-        assertTrue(first.item.background.alpha > 0f)
+        assertEquals(listOf("npm ci", "README.md"), inlineRanges(annotated))
+        assertTrue(annotated.spanStyles.isEmpty())
+        assertPill("npm ci")
+        assertPill("README.md")
+        assertEquals(1, pillLayout("npm ci").lineCount)
     }
 
     @Test
-    fun unclosedBacktickRendersAsPlainCharacterWithoutCodeSpans() {
+    fun inlineCodeUsesPillTextColorOfCurrentTheme() {
+        val content = "Запусти `npm ci`"
+        val expected = "Запусти npm ci"
+        var darkTheme by mutableStateOf(false)
+        val chat = FakeChatUiController()
+        chat.conversations["c"] = ConversationState(messages = listOf(assistant(content)))
+        compose.setContent {
+            BunnyTheme(darkTheme = darkTheme) {
+                ConversationScreen(
+                    chat = chat,
+                    loggedIn = true,
+                    chatKey = "c",
+                    sessionId = null,
+                    onNewChat = null,
+                    onSessionExpired = {},
+                )
+            }
+        }
+        settle()
+        compose.onNodeWithText(expected).assertExists()
+        assertEquals(inlineCodePillColors(false).text, pillStyle("npm ci").color)
+        darkTheme = true
+        settle()
+        assertEquals(inlineCodePillColors(true).text, pillStyle("npm ci").color)
+    }
+
+    @Test
+    fun unclosedBacktickRendersAsPlainCharacterWithoutPills() {
         val content = "Открой `файл и всё"
         show(listOf(assistant(content)))
         compose.onNodeWithText(content).assertExists()
         val annotated = layoutOf(content).layoutInput.text
         assertEquals(content, annotated.text)
         assertTrue(annotated.spanStyles.isEmpty())
+        assertTrue(inlineRanges(annotated).isEmpty())
+        assertEquals(0, compose.onAllNodesWithText("файл и всё").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -108,11 +163,9 @@ class InlineCodeUiTest : RoboComposeTest() {
         show(listOf(assistant(content)))
         compose.onNodeWithText(expected).assertExists()
         val annotated = layoutOf(expected).layoutInput.text
-        assertEquals(1, annotated.spanStyles.size)
-        val span = annotated.spanStyles.single()
-        assertEquals("npm ci", expected.substring(span.start, span.end))
-        assertEquals(FontFamily.Monospace, span.item.fontFamily)
-        assertTrue(span.item.background.alpha > 0f)
+        assertEquals(expected, annotated.text)
+        assertEquals(listOf("npm ci"), inlineRanges(annotated))
+        assertPill("npm ci")
     }
 
     @Test
@@ -127,10 +180,10 @@ class InlineCodeUiTest : RoboComposeTest() {
             compose.onAllNodesWithText("`", substring = true).fetchSemanticsNodes().size,
         )
         val annotated = layoutOf(expected).layoutInput.text
-        assertEquals(1, annotated.spanStyles.size)
-        val span = annotated.spanStyles.single()
-        assertEquals("**a** [x](https://e.test)  b", expected.substring(span.start, span.end))
-        assertEquals(FontFamily.Monospace, span.item.fontFamily)
+        assertEquals(expected, annotated.text)
+        assertEquals(listOf("**a** [x](https://e.test)  b"), inlineRanges(annotated))
+        assertTrue(annotated.spanStyles.isEmpty())
+        assertPill("**a** [x](https://e.test)  b")
     }
 
     @Test
@@ -145,12 +198,20 @@ class InlineCodeUiTest : RoboComposeTest() {
         compose.onNodeWithText("Журнал").assertExists()
         assertEquals("сырая разметка не должна показываться текстом", 0, rawTagNodes())
         assertEquals(0, compose.onAllNodesWithText("`", substring = true).fetchSemanticsNodes().size)
-        val beforeSpans = layoutOf("Запусти npm ci").layoutInput.text.spanStyles
-        assertEquals(1, beforeSpans.size)
-        assertEquals("npm ci", "Запусти npm ci".substring(beforeSpans[0].start, beforeSpans[0].end))
-        val afterSpans = layoutOf("Готово ok").layoutInput.text.spanStyles
-        assertEquals(1, afterSpans.size)
-        assertEquals("ok", "Готово ok".substring(afterSpans[0].start, afterSpans[0].end))
+        val before = layoutOf("Запусти npm ci").layoutInput.text
+        assertEquals(listOf("npm ci"), inlineRanges(before))
+        assertPill("npm ci")
+        val after = layoutOf("Готово ok").layoutInput.text
+        assertEquals(listOf("ok"), inlineRanges(after))
+        assertPill("ok")
+    }
+
+    @Test
+    fun inlineCodeInsideUserQuoteRendersAsPill() {
+        val content = "<user-provided-context>\nЗапусти `npm ci` и всё\n</user-provided-context>\nОбъясни"
+        show(listOf(ChatMessage(id = "u1", role = "user", content = content)))
+        compose.onNodeWithText("Запусти npm ci и всё").assertExists()
+        assertPill("npm ci")
     }
 
     @Test
@@ -162,9 +223,10 @@ class InlineCodeUiTest : RoboComposeTest() {
         assertFalse(expected.contains("**"))
         assertFalse(expected.contains("`"))
         val annotated = layoutOf(expected).layoutInput.text
-        assertEquals(1, annotated.spanStyles.size)
-        val span = annotated.spanStyles.single()
-        assertEquals("код", expected.substring(span.start, span.end))
-        assertEquals(FontFamily.Monospace, span.item.fontFamily)
+        assertEquals(expected, annotated.text)
+        assertEquals(listOf("код"), inlineRanges(annotated))
+        assertTrue(annotated.spanStyles.isEmpty())
+        assertPill("код")
     }
+
 }
