@@ -130,11 +130,13 @@ class ChatLinkUiTest : RoboComposeTest() {
         show("Команда: `$raw` конец") { clicked += it }
         compose.onNodeWithText(visible).assertExists()
         val annotated = layoutOf(visible).layoutInput.text
-        val codeStyle = annotated.spanStyles.single()
-        assertEquals(raw, visible.substring(codeStyle.start, codeStyle.end))
-        assertEquals(FontFamily.Monospace, codeStyle.item.fontFamily)
+        assertEquals(visible, annotated.text)
+        assertEquals(0, annotated.spanStyles.size)
+        val codeLayout = layoutOf(raw)
+        assertEquals(FontFamily.Monospace, codeLayout.layoutInput.style.fontFamily)
         assertTrue(underlinedSubstrings(visible).isEmpty())
-        clickSubstring(visible, raw)
+        compose.onNodeWithText(raw).performTouchInput { click() }
+        settle()
         assertTrue("ссылка внутри кода не должна открывать чат", clicked.isEmpty())
         compose.onNodeWithText(visible).assertExists()
     }
