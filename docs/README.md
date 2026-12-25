@@ -22,5 +22,3 @@ This directory holds the repository documentation and README assets.
   builds contain no Icon check screen.
 - `app/src/test/java/ru/thepirate/bunny/` - JVM unit tests and Robolectric
   Compose behaviour tests.
-- `.github/workflows/ci.yml` - CI: unit tests and debug build on pushes to `main`
-  and on pull requests.
