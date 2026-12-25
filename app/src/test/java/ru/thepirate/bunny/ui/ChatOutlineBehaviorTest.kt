@@ -102,6 +102,7 @@ class ChatOutlineBehaviorTest : RoboComposeTest() {
                 state = ConversationState(draft = draft),
                 enabled = true,
                 onNewChat = {},
+                festive = false,
             )
         }
     }
@@ -307,6 +308,7 @@ class ChatOutlineBehaviorTest : RoboComposeTest() {
                         onAction = {},
                     )
                 },
+                festive = false,
             )
         }
         val bitmap = shot()

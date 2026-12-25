@@ -59,6 +59,7 @@ fun ConversationScreen(
     onSessionExpired: () -> Unit,
     banner: (@Composable () -> Unit)? = null,
     onOpenModels: (() -> Unit)? = null,
+    festive: Boolean = true,
 ) {
     LaunchedEffect(loggedIn) {
         if (!loggedIn) onSessionExpired()
@@ -118,6 +119,9 @@ fun ConversationScreen(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+            if (festive) {
+                FallingLightLayer(modifier = Modifier.matchParentSize())
+            }
             val historyError = state.historyError
             when {
                 historyLoading -> {
