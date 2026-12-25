@@ -2,6 +2,7 @@ package ru.thepirate.bunny.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,6 +80,7 @@ data class ActivityStep(
     @param:StringRes val descriptionRes: Int = 0,
     val id: String = "",
     val detailText: String? = null,
+    val children: List<ActivityStep> = emptyList(),
 )
 
 enum class WaitStage { STARTING, WAITING, THINKING, STEP_RUNNING, AFTER_STEP, STEP_FAILED, ANSWERING }
@@ -217,63 +221,86 @@ fun ActivityLines(steps: List<ActivityStep>, modifier: Modifier = Modifier) {
 /**
  * Единый блок шагов задачи. Во время работы шаги видны живым списком;
  * после завершения все шаги свёрнуты в одну раскрываемую строку. Повторное
- * нажатие сворачивает обратно. Содержимое шагов не выдумывается: только то,
- * что уже есть в [ActivityStep].
+ * нажатие сворачивает обратно. Раскрытая группа показывает шаги деревом:
+ * строка-переключатель - корень, каждый шаг на своей ветке, а раскрытое
+ * содержание шага и его вложенные шаги уходят вглубь. Содержимое шагов не
+ * выдумывается: только то, что уже есть в [ActivityStep].
  */
 @Composable
 fun StepsBlock(steps: List<ActivityStep>, modifier: Modifier = Modifier, live: Boolean = false) {
     if (!stepsBlockVisible(steps.size)) return
-    val collapsedByDefault = stepsCollapsedByDefault(steps.map { it.status })
-    var expanded by rememberSaveable(stepsSyncKey(steps.map { it.status })) {
+    val statuses = steps.map { it.status }
+    val collapsedByDefault = stepsCollapsedByDefault(statuses)
+    var expanded by rememberSaveable(stepsSyncKey(statuses)) {
         mutableStateOf(stepsBlockInitialExpanded(collapsedByDefault))
     }
-    LaunchedEffect(live, stepsSyncKey(steps.map { it.status })) {
+    var openSteps by rememberSaveable(
+        stepsSyncKey(statuses),
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) {
+        mutableStateOf(emptySet<String>())
+    }
+    LaunchedEffect(live, stepsSyncKey(statuses)) {
         expanded = stepsVisibleOnStepsSync(live, collapsedByDefault)
     }
     val shownExpanded = expanded
-    val toggle: () -> Unit = { expanded = nextStepsExpanded(expanded) }
+    val toggle: () -> Unit = {
+        val next = nextStepsExpanded(expanded)
+        expanded = next
+        if (!next) openSteps = emptySet()
+    }
     val titleText = stringResource(if (shownExpanded) R.string.steps_block_collapse else R.string.steps_block_expand)
     val stateText = stringResource(if (shownExpanded) R.string.step_detail_expanded else R.string.step_detail_collapsed)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { toggle() }
-                .semantics {
-                    contentDescription = titleText + ". " + stateText
-                    stateDescription = stateText
-                }
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = ChatIcons.Tasks,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = if (shownExpanded) ChatIcons.ChevronDown else ChatIcons.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (shownExpanded) {
+                StepTreeRootStem(modifier = Modifier.matchParentSize())
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { toggle() }
+                    .semantics {
+                        contentDescription = titleText + ". " + stateText
+                        stateDescription = stateText
+                    }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ChatIcons.Tasks,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (shownExpanded) ChatIcons.ChevronDown else ChatIcons.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (shownExpanded) {
-            steps.forEachIndexed { index, step ->
-                val key = step.id.ifBlank { step.kind.name + "-" + index }
-                ActivityLine(step = step, key = key, modifier = Modifier)
-            }
+            val tree = remember(steps, openSteps) { buildStepsTree(steps, openSteps) }
+            StepTree(
+                nodes = tree,
+                expandedKeys = openSteps,
+                onToggle = { key -> openSteps = if (key in openSteps) openSteps - key else openSteps + key },
+            )
         }
     }
 }
