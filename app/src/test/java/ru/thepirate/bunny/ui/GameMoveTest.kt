@@ -77,7 +77,7 @@ class GameMoveTest {
         host.tapPad(meet.blocked)
         assertEquals("препятствие " + meet.obstacle + " не пускает героя", reached, heroCell())
 
-        val free = GameDir.entries.firstOrNull { GameSolver.step(level, expected.x, expected.y, it) != null }
+        val free = GameDir.entries.firstOrNull { stepFrom(level, expected.x, expected.y, it) != null }
         assertNotNull("рядом с препятствием должна быть свободная клетка", free)
         free ?: return
         host.tapPad(free)

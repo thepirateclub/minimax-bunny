@@ -11,13 +11,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ru.thepirate.bunny.R
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.math.abs
 
 /**
- * Геометрия настоящего поля игры против сетки генератора.
- * Рендер манифест не читает: поле меряется константами GameBoard, сетку задаёт GameLevelGenerator.
- * Тест рендерит публичную игру на экране шириной 1098 dp (mdpi): сетка внутри рамки 3 dp занимает
- * 1092 px, то есть ровно 7 x 6 клеток по 156 px. Каждая клетка обязана стоять на своём месте.
+ * Геометрия настоящего поля игры против манифеста атласа и PNG подложки.
+ * Рендер манифест не читает: поле меряется константами GameBoard, сетка - GameLevelGenerator.
+ * Тест рендерит публичную игру на экране шириной в пиксель ширины поля (mdpi) и сверяет размер поля
+ * и положение каждого тайла с числами манифеста, поэтому вынос констант в другой файл набор не роняет,
+ * а расхождение рендера с манифестом или PNG роняет.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1098dp-h1600dp-mdpi")
@@ -26,49 +29,69 @@ class GameBoardLayoutTest {
     val host = composeHostRule()
 
     @Test
-    fun renderedBoardMatchesGeneratorGrid() {
+    fun renderedBoardMatchesManifestGeometryAndPng() {
+        val moduleDir = listOf(File("."), File("app"))
+            .firstOrNull { File(it, "src/main/assets/game/atlas-manifest.json").isFile }
+            ?: error("module directory not found")
+        val board = JsonReader(File(moduleDir, "src/main/assets/game/atlas-manifest.json").readText())
+            .parse().jsonObject().jsonObject("board")
+        val width = board.jsonInt("w")
+        val height = board.jsonInt("h")
+        val border = board.jsonInt("border")
+        val cell = board.jsonInt("cell")
+        val cols = board.jsonInt("cols")
+        val rows = board.jsonInt("rows")
+        val png = ImageIO.read(File(moduleDir, "src/main/res/drawable-nodpi/" + board.jsonString("drawable") + ".png"))
+            ?: error("board drawable missing")
+        assertEquals("PNG ширина поля", width, png.width)
+        assertEquals("PNG высота поля", height, png.height)
+        assertEquals("сетка генератора по ширине", GameLevelGenerator.COLS, cols)
+        assertEquals("сетка генератора по высоте", GameLevelGenerator.ROWS, rows)
+        assertEquals("клетки укладываются по ширине", cols * cell + 2 * border, width)
+        assertEquals("клетки укладываются по высоте", rows * cell + 2 * border, height)
+
         host.startGame()
         val root = host.compose.onNodeWithTag(GAME_BOARD_TAG).fetchSemanticsNode().boundsInRoot
-        val cols = GameLevelGenerator.COLS
-        val rows = GameLevelGenerator.ROWS
-        val cellW = root.width / cols
-        val cellH = root.height / rows
-        assertClose("пропорции поля", cols.toFloat() / rows.toFloat(), root.width / root.height)
-        assertClose("ширина клетки", 156f, cellW)
-        assertClose("высота клетки", 156f, cellH)
+        assertClose("ширина поля в рендере", width.toFloat(), root.width)
+        assertClose("высота поля в рендере", height.toFloat(), root.height)
 
         val level = GameLevelGenerator.generate(GAME_SEED)
         assertEquals("клеток уровня", cols * rows, level.cells.size)
         val expected = mutableMapOf<String, MutableList<Rect>>()
         fun expect(labelRes: Int, col: Int, row: Int) {
-            val left = root.left + col * cellW
-            val top = root.top + row * cellH
+            val left = root.left + border + col * cell
+            val top = root.top + border + row * cell
             expected.getOrPut(host.text(labelRes)) { mutableListOf() }
-                .add(Rect(left, top, left + cellW, top + cellH))
+                .add(Rect(left, top, left + cell, top + cell))
         }
         level.cells.forEachIndexed { index, gameCell ->
-            val col = index % cols
-            val row = index / cols
-            val ground = if (gameCell == GameCell.GRASS) R.string.chat_game_place_hedge else R.string.chat_game_place_path
-            expect(ground, col, row)
-            when (gameCell) {
-                GameCell.STONE -> expect(R.string.chat_game_place_stone, col, row)
-                GameCell.FENCE -> expect(R.string.chat_game_place_fence, col, row)
-                GameCell.CARROT -> expect(R.string.chat_game_place_carrot, col, row)
-                GameCell.DIRT, GameCell.GRASS -> Unit
+            val label = when (gameCell) {
+                GameCell.STONE -> R.string.chat_game_place_stone
+                GameCell.FENCE -> R.string.chat_game_place_fence
+                GameCell.GRASS -> R.string.chat_game_place_hedge
+                GameCell.PIT -> R.string.chat_game_place_pit
+                GameCell.CARROT -> R.string.chat_game_place_bed
+                GameCell.GOAL -> R.string.chat_game_place_goal_locked
+                GameCell.ARROW_UP, GameCell.ARROW_DOWN, GameCell.ARROW_LEFT, GameCell.ARROW_RIGHT -> R.string.chat_game_place_arrow
+                GameCell.KEY -> R.string.chat_game_place_key
+                GameCell.GATE -> R.string.chat_game_place_gate_locked
+                GameCell.BARRIER_UP, GameCell.BARRIER_DOWN, GameCell.BARRIER_LEFT, GameCell.BARRIER_RIGHT -> R.string.chat_game_place_barrier
+                GameCell.LEVER -> R.string.chat_game_place_lever_off
+                GameCell.BRIDGE_PIT -> R.string.chat_game_place_pit
+                GameCell.HOLE -> R.string.chat_game_place_hole
+                GameCell.EMPTY -> null
             }
+            if (label != null) expect(label, index % cols, index / cols)
         }
         expect(R.string.chat_game_place_hero, level.startX, level.startY)
 
-        val carrotLabel = host.text(R.string.chat_game_place_carrot)
         expected.forEach { (label, rects) ->
             val actual = host.compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().map { it.boundsInRoot }
             assertEquals("тайлы «" + label + "»", rects.size, actual.size)
             rects.forEach { rect ->
-                // Морковка рисуется с запасом: её прозрачная подложка шире клетки, поэтому сверяется центр узла.
                 assertTrue(
                     "тайл «" + label + "» должен стоять в " + rect + ", получено " + actual,
-                    actual.any { if (label == carrotLabel) rect.contains(it.center) else close(it, rect) },
+                    actual.any { close(it, rect) },
                 )
             }
         }
@@ -79,6 +102,6 @@ class GameBoardLayoutTest {
     }
 
     private fun close(first: Rect, second: Rect): Boolean =
-        abs(first.left - second.left) < 1.5f && abs(first.top - second.top) < 1.5f &&
-            abs(first.right - second.right) < 1.5f && abs(first.bottom - second.bottom) < 1.5f
+        abs(first.left - second.left) < 0.5f && abs(first.top - second.top) < 0.5f &&
+            abs(first.right - second.right) < 0.5f && abs(first.bottom - second.bottom) < 0.5f
 }

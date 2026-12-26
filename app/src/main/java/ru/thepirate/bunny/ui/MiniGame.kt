@@ -45,16 +45,20 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
             round.best,
             round.collected.size,
             round.level.cells.size,
-        ) + round.level.cells.map { it.ordinal } + round.collected.sorted()
+        ) + round.level.cells.map { it.ordinal } + round.collected.sorted() +
+            listOf(if (round.hasKey) 1 else 0, if (round.bridgeOpen) 1 else 0)
     },
     restore = { values ->
         val startX = values[0]
         val startY = values[1]
         val cellCount = values.getOrElse(10) { GameLevelGenerator.COLS * GameLevelGenerator.ROWS }
         val ordinals = values.subList(11, 11 + cellCount)
-        val cells = ordinals.map { ordinal -> GameCell.entries.getOrElse(ordinal) { GameCell.DIRT } }
+        val cells = ordinals.map { ordinal -> GameCell.entries.getOrElse(ordinal) { GameCell.EMPTY } }
         val collectedCount = values.getOrElse(9) { 0 }
         val collected = values.drop(11 + cellCount).take(collectedCount).toSet()
+        val tail = 11 + cellCount + collectedCount
+        val hasKey = values.getOrElse(tail) { 0 } == 1
+        val bridgeOpen = values.getOrElse(tail + 1) { 0 } == 1
         GameRound(
             level = GameLevelGenerator.Level(
                 cells = cells,
@@ -65,6 +69,8 @@ private val GameRoundSaver = listSaver<GameRound, Int>(
             y = values[3],
             carrotsGot = values[4],
             collected = collected,
+            hasKey = hasKey,
+            bridgeOpen = bridgeOpen,
             elapsedSec = values[5],
             playing = values[6] == 1,
             won = values[7] == 1,
@@ -107,7 +113,7 @@ internal fun gameTimerTicks(playing: Boolean, won: Boolean, rulesOpen: Boolean):
     playing && !won && !rulesOpen
 
 /**
- * Мини-игра во время ожидания: клеточное поле, собрать все морковки.
+ * Мини-игра во время ожидания: клеточное поле, собрать морковки, потом встать на мишень.
  * Рекорд читается из ReplyStats.bestScore и при старте нормализуется в том же хранилище.
  */
 @Composable
@@ -224,7 +230,7 @@ internal fun GameContent(
             GameWonPanel(round = round, onAgain = onAgain, onClose = onClose)
         } else {
             Spacer(Modifier.height(6.dp))
-            GameHintPanel(
+            GameGoalPanel(
                 round = round,
                 onOpenRules = { setDialogOpen(true) },
             )

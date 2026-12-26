@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import ru.thepirate.bunny.R
 
 /**
- * Панели мини-игры через настоящую композицию CarrotCatchGame: подсказка на экране, окно правил и экран победы.
+ * Панели мини-игры через настоящую композицию CarrotCatchGame: панель цели, окно правил и экран победы.
  * Тест идёт по публичной игре и видимым строкам, поэтому переименование композаблов, вынос вызовов
  * и констант в другие файлы набор не роняют, а удаление панели или всегда ложное условие роняют.
  */
@@ -37,11 +37,20 @@ class GamePanelsTest {
         host.compose.onAllNodesWithContentDescription(host.padLabel(it)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun assertHintPanel(carrotsLeft: Int) {
-        assertTrue("цель на экране", exists(R.string.chat_game_goal_title))
-        assertTrue("подсказка про управление", exists(R.string.chat_game_goal_hint))
-        assertTrue("сколько осталось", exists(R.string.chat_game_carrots_left, carrotsLeft))
-        assertTrue("кнопка правил", exists(R.string.chat_game_rules_show))
+    private fun assertGoalLocked() {
+        assertTrue("шаг сбора", exists(R.string.chat_game_goal_step_carrots))
+        assertTrue("шаг мишени", exists(R.string.chat_game_goal_step_target))
+        assertTrue("мишень закрыта", exists(R.string.chat_game_goal_locked))
+        assertFalse("подсказки открытой мишени нет", exists(R.string.chat_game_goal_open_hint))
+        assertFalse("статуса Open нет", exists(R.string.chat_game_goal_open))
+    }
+
+    private fun assertGoalOpen() {
+        assertTrue("шаг сбора", exists(R.string.chat_game_goal_step_carrots))
+        assertTrue("подсказка открытой мишени", exists(R.string.chat_game_goal_open_hint))
+        assertTrue("статус Open", exists(R.string.chat_game_goal_open))
+        assertFalse("статуса Locked нет", exists(R.string.chat_game_goal_locked))
+        assertFalse("шага мишени нет", exists(R.string.chat_game_goal_step_target))
     }
 
     private fun assertRulesClosed() {
@@ -73,14 +82,16 @@ class GamePanelsTest {
             R.string.chat_game_close,
         ).forEach { assertTrue(host.text(it), exists(it)) }
         assertTrue("рекорд на экране победы", exists(R.string.chat_game_best, GameLevelGenerator.CARROT_COUNT))
-        assertFalse("подсказки нет", exists(R.string.chat_game_goal_title))
-        assertFalse("подсказки нет", exists(R.string.chat_game_goal_hint))
+        assertFalse("панели цели нет", exists(R.string.chat_game_goal_step_carrots))
+        assertFalse("панели цели нет", exists(R.string.chat_game_goal_step_target))
+        assertFalse("панели цели нет", exists(R.string.chat_game_goal_locked))
+        assertFalse("панели цели нет", exists(R.string.chat_game_goal_open))
     }
 
     @Test
-    fun playingShowsHintBoardAndPadWithoutRulesOrWinPanels() {
+    fun playingShowsGoalBoardAndPadWithoutRulesOrWinPanels() {
         host.startGame()
-        assertHintPanel(carrotsLeft = GameLevelGenerator.CARROT_COUNT)
+        assertGoalLocked()
         assertEquals("поле игры", 1, boards())
         assertEquals("четыре кнопки стрелок", 4, pads())
         assertRulesClosed()
@@ -99,22 +110,17 @@ class GamePanelsTest {
     }
 
     @Test
-    fun hintCountsDownAsCarrotsAreCollected() {
+    fun goalPanelSwitchesToOpenTargetAfterLastCarrot() {
         host.startGame()
-        host.play(gameSolution().take(movesUntilCarrots(2)))
-        assertHintPanel(carrotsLeft = GameLevelGenerator.CARROT_COUNT - 2)
-        assertFalse(
-            "прежнее число не показывается",
-            exists(R.string.chat_game_carrots_left, GameLevelGenerator.CARROT_COUNT),
-        )
-        assertTrue("счётчик в шапке", exists(R.string.chat_game_carrots, 2, GameLevelGenerator.CARROT_COUNT))
+        host.play(gameSolution().take(movesUntilCarrots(GameLevelGenerator.CARROT_COUNT)))
+        assertGoalOpen()
         assertEquals("поле на месте", 1, boards())
         assertEquals("стрелки на месте", 4, pads())
         assertNoWinPanel()
     }
 
     @Test
-    fun winPanelReplacesHintBoardAndPadAndRulesCannotOpen() {
+    fun winPanelReplacesGoalBoardAndPadAndRulesCannotOpen() {
         host.startGame()
         host.play(gameSolution())
         assertWinPanel()
@@ -125,13 +131,13 @@ class GamePanelsTest {
     }
 
     @Test
-    fun playAgainStartsNewRoundWithHintPanel() {
+    fun playAgainStartsNewRoundWithGoalPanel() {
         host.startGame()
         host.play(gameSolution())
         assertWinPanel()
         host.compose.onNodeWithText(host.text(R.string.chat_game_again)).performClick()
         host.settle()
-        assertHintPanel(carrotsLeft = GameLevelGenerator.CARROT_COUNT)
+        assertGoalLocked()
         assertEquals("поле нового раунда", 1, boards())
         assertEquals("стрелки нового раунда", 4, pads())
         assertTrue("счётчик нового раунда", exists(R.string.chat_game_carrots, 0, GameLevelGenerator.CARROT_COUNT))
@@ -143,7 +149,12 @@ class GamePanelsTest {
             R.string.chat_game_rule_move,
             R.string.chat_game_rule_collect,
             R.string.chat_game_rule_block,
-            R.string.chat_game_rule_win,
+            R.string.chat_game_rule_arrow,
+            R.string.chat_game_rule_key,
+            R.string.chat_game_rule_barrier,
+            R.string.chat_game_rule_bridge,
+            R.string.chat_game_rule_hole,
+            R.string.chat_game_rule_target,
         )
     }
 }
