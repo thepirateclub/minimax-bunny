@@ -480,9 +480,9 @@ object GameLevelGenerator {
         return Level(cells.toList(), skeleton.level.startX, skeleton.level.startY)
     }
 
-    /** Запасной уровень, если перебор заготовок не дал решения: уровень генератора с seed 1, записанный в коде,
-     * чтобы запасной уровень не зависел от удачи перебора. Счётчики как у обычного уровня, тупиков нет,
-     * каждый объект что-то решает. */
+    /** Запасной уровень, если перебор заготовок не дал решения: готовая раскладка из строк вручную заданной
+     * карты, старт с клетки (0, 3), без участия генератора и без зависимости от удачи перебора. Счётчики как
+     * у обычного уровня, тупиков нет, каждый объект что-то решает. */
     internal fun fallbackLevel(): Level {
         val rows = listOf(
             listOf(GameCell.CARROT, GameCell.HOLE, GameCell.STONE, GameCell.EMPTY, GameCell.EMPTY, GameCell.FENCE, GameCell.GOAL),
